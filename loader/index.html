@@ -2363,6 +2363,7 @@
           <button class="tab" role="tab" data-tab="itc"><b>Input Reco</b><span>GSTR-2B vs purchases</span></button>
           <button class="tab" role="tab" data-tab="flow"><b>GST ledger flow</b><span>Portal ledgers vs books</span></button>
           <button class="tab" role="tab" data-tab="revenue"><b>Revenue reco</b><span>Books vs GSTR-1 vs 3B</span></button>
+          <button class="tab" role="tab" data-tab="filing"><b>Filing</b><span>GSTR-1 preparation</span></button>
           <button class="tab" role="tab" data-tab="annual"><b>Annual return</b><span>GSTR-9 / 9C</span></button>
         </div>
       </nav>
@@ -2376,6 +2377,26 @@
     <section id="wizhome" class="wizhomebox"></section>
     <div id="wizbar" class="wizbar"></div>
     <main>
+      <section class="card" id="fi-client" data-tabs="filing">
+        <h2><span class="num">1</span> Client workbook</h2>
+        <div id="fiClient"></div>
+      </section>
+      <section class="card" id="fi-sales" data-tabs="filing">
+        <h2><span class="num">2</span> Sales</h2>
+        <div id="fiSales"></div>
+      </section>
+      <section class="card" id="fi-json" data-tabs="filing">
+        <h2><span class="num">3</span> Check and GSTR-1 JSON</h2>
+        <div id="fiJson"></div>
+      </section>
+      <section class="card" id="fi-sign" data-tabs="filing">
+        <h2><span class="num">4</span> Sign-off</h2>
+        <div id="fiSign"></div>
+      </section>
+      <section class="card" id="fi-save" data-tabs="filing">
+        <h2><span class="num">5</span> Save workbook</h2>
+        <div id="fiSave"></div>
+      </section>
       <section class="card" id="c-files" data-tabs="itc annual flow revenue">
         <h2><span class="num">1</span> Add files <span class="muted shared">shared by all tabs</span></h2>
         <div id="drop">

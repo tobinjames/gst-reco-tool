@@ -12,6 +12,7 @@ import { meter, statusLine, tile } from './dash';
 import { workpaperCells, wpTabOf } from './annualwp';
 import WPROW from './wprows.json';
 import { FlowTab } from './flow/ui';
+import { FilingTab } from './filing/tab';
 import { RevenueTab } from './revenue/ui';
 import { Wizard, wizardOn } from './wizard';
 import { demoFiles } from './demo';
@@ -51,12 +52,12 @@ document.querySelectorAll('button.gtab').forEach(
     }),
 );
 let files: InFile[] = [];
-type Tab = 'itc' | 'annual' | 'flow' | 'revenue';
+type Tab = 'itc' | 'annual' | 'flow' | 'revenue' | 'filing';
 type Mode = 'itc' | 'annual';
 let tab: Tab = (() => {
   try {
     const t = localStorage.getItem('jjmode') as Tab;
-    return ['itc', 'annual', 'flow', 'revenue'].includes(t) ? t : 'itc';
+    return ['itc', 'annual', 'flow', 'revenue', 'filing'].includes(t) ? t : 'itc';
   } catch {
     return 'itc';
   }
@@ -77,6 +78,11 @@ const HERO: Record<Tab, [string, string, string]> = {
     'Books against GSTR-1 against GSTR-3B for the year: a dashboard, a statement from books to GSTR-1 and from GSTR-1 to 3B, and the reason for every difference.',
     'GSTR-1 JSON / ZIP (every month of the year, and April–October of the next year) · GSTR-3B PDFs · sales register (.xlsx / .csv, any format), or a day book / GL dump if there is no proper sales register · or just your saved revenue workbook: it brings back its files, settings and reasons',
   ],
+  filing: [
+    'GSTR-1 <em>filing</em>',
+    'One workbook per client: load the sales register or type invoices in, check them, make the GSTR-1 JSON for the portal, and keep who prepared and who reviewed it.',
+    "The client's filing workbook (saved from this tab last time) · or start a new one with the GSTIN · sales register (.xlsx / .csv, any format) or invoices typed in by hand",
+  ],
   flow: [
     'GST <em>ledger flow</em>',
     'Opening, output tax, input tax, payments, refunds, reversals and closing, as per books and as per the portal, with the reasons for each difference worked out from the entries.',
@@ -84,7 +90,13 @@ const HERO: Record<Tab, [string, string, string]> = {
   ],
 };
 /** the manual's section for each tab */
-const HELP_SECTION: Record<Tab, string> = { itc: 'h-itc', flow: 'h-flow', revenue: 'h-rev', annual: 'h-annual' };
+const HELP_SECTION: Record<Tab, string> = {
+  itc: 'h-itc',
+  flow: 'h-flow',
+  revenue: 'h-rev',
+  annual: 'h-annual',
+  filing: 'h-filing',
+};
 /** the mode the reconciliation code works in (the flow tab has no matching review) */
 const mode = (): Mode => (tab === 'itc' ? 'itc' : 'annual');
 function setTab(t: Tab) {
@@ -117,6 +129,7 @@ function setTab(t: Tab) {
   $('result').innerHTML = '';
   settings.render(t);
   render();
+  if (t === 'filing') filing.refresh();
   if (WIZ) wiz.setTab(t);
 }
 document.querySelectorAll('button.tab').forEach(
@@ -607,6 +620,7 @@ const TAB_NAME: Record<Tab, string> = {
   annual: 'Annual return',
   flow: 'GST ledger flow',
   revenue: 'Revenue reco',
+  filing: 'Filing',
 };
 /** shown at the top of the Matching settings step after a workpaper was dropped */
 function restoredHtml(): string {
@@ -669,6 +683,10 @@ if (WIZ) {
     const t = e.target as HTMLElement;
     if (t.closest?.('#drop, #drop2, .dz') || !e.dataTransfer?.files.length) return;
     e.preventDefault();
+    if (tab === 'filing') {
+      for (const f of Array.from(e.dataTransfer.files)) void filing.dropped(f);
+      return;
+    }
     addFiles(e.dataTransfer.files);
   });
 }
@@ -1303,6 +1321,9 @@ const flow = new FlowTab(
   }),
   () => render(),
 );
+
+// ---------- filing tab (its own workbook and file handling: see src/filing)
+const filing = new FilingTab({ onDirty: d => (wiz.saved = !d), goTo: id => wiz.goTo(id) });
 
 // ---------- revenue reconciliation tab
 const revenue = new RevenueTab(() => ({

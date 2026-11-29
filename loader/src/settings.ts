@@ -5,7 +5,7 @@
 import { DEFAULT_MATCH, MATCH_PRESETS, MatchOptions } from './recon';
 import { esc, store } from './util';
 
-import type { TabId } from './tabs';
+import { TABS, type TabId } from './tabs';
 export type { TabId };
 
 /** Revenue reco: how a books customer without a GSTIN gets one from GSTR-1 */
@@ -166,6 +166,7 @@ const supNames: Section = {
   fixed: ['Lines whose invoice no. and amount agree with one 2B document take that supplier GSTIN.'],
 };
 const DEFS: Record<TabId, Section[]> = {
+  filing: [], // the filing tab has no matching settings yet (purchases matching comes with its module)
   itc: [
     {
       id: 'inv',
@@ -455,7 +456,7 @@ export class SettingsCard {
     this.rendering = true;
     this.box.innerHTML = `<details class="rv-set" ${open ? 'open' : ''}><summary><b>${isDefault ? 'Standard settings' : 'Your settings'}</b> <span class="muted">${esc(lines.join(' · '))}</span></summary>
       <div class="rv-set-in">${DEFS[tab].map(section).join('')}
-      <div class="row" style="justify-content:space-between"><span class="muted">Saved in this browser for the ${tab === 'itc' ? 'Input Reco' : tab === 'annual' ? 'Annual return' : tab === 'flow' ? 'GST ledger flow' : 'Revenue reco'} tab, written to the workbook's Instructions sheet, and saved in the workbook so dropping it back in restores them.</span>
+      <div class="row" style="justify-content:space-between"><span class="muted">Saved in this browser for the ${TABS[tab].name} tab, written to the workbook's Instructions sheet, and saved in the workbook so dropping it back in restores them.</span>
       ${isDefault ? '' : '<button class="small ghost" data-setreset>Back to standard settings</button>'}</div></div></details>`;
     this.rendering = false;
     const q = (sel: string) => this.box.querySelectorAll(sel) as NodeListOf<any>;
