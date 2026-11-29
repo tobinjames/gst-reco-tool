@@ -3,7 +3,7 @@
 // Run: npx tsx test/filing-gstr1.test.ts (or npm test for all)
 import assert from 'assert/strict';
 import { readFileSync } from 'fs';
-import { MemoryStore, SignOffError, recordStep, withCheckChar, LockedPeriodError } from '../src/filing/common';
+import { MemoryStore, Row, SignOffError, recordStep, withCheckChar, LockedPeriodError } from '../src/filing/common';
 import { manualRows, applySales, planSales } from '../src/filing/sales';
 import {
   buildGstr1,
@@ -30,7 +30,7 @@ const inv = (o: any) =>
   );
 
 // one of everything
-const rows = [
+const rows: Row[] = [
   ...inv({ docNo: 'INV-0001', partyGstin: KL, partyName: 'Local' }),
   ...inv({
     docNo: 'INV-0002',
