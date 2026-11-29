@@ -6,6 +6,17 @@ import { esc, inr } from '../util';
 import { ExcelStore, Row, SchemaError, SECTION_CODES, gstinOk, stateOk, STATES, recordStep, SignOffError } from './common';
 import { generateGstr1, markPrepared, GenerateResult } from './gstr1';
 import {
+  buildSalesPack,
+  clientConfirmation,
+  recordClientConfirmed,
+  recordPack,
+  rs,
+  SalesPack,
+  Variant,
+  ConfirmHow,
+} from './clientpack';
+import { LOADER_VERSION } from '../version';
+import {
   applySales,
   manualRows,
   planSales,
@@ -67,6 +78,8 @@ export class FilingTab {
   private gen: GenerateResult | null = null;
   private manualIssues: Issue[] = [];
   private closing = false;
+  private pack: { period: string; pack: SalesPack; recorded: boolean } | null = null;
+  private packVariant: Variant | '' = '';
 
   constructor(private h: FilingHooks) {}
 
@@ -116,6 +129,7 @@ export class FilingTab {
     this.drawClient();
     this.drawSales();
     this.drawJson();
+    this.drawPack();
     this.drawSign();
     this.drawSave();
   }
@@ -517,7 +531,7 @@ export class FilingTab {
           this.touch();
           this.say(
             'json',
-            `<p class="ok">Downloaded ${g.files.map(f => esc(f.name)).join(', ')}. The period is marked prepared by ${esc(who)}. Upload the file on the GST portal, then ask someone to review in step 4.</p>`,
+            `<p class="ok">Downloaded ${g.files.map(f => esc(f.name)).join(', ')}. The period is marked prepared by ${esc(who)}. Upload the file on the GST portal, then ask someone to review in step 5.</p>`,
           );
           this.gen = null;
         } catch (e: any) {
@@ -544,13 +558,124 @@ export class FilingTab {
       ${g.files.length ? `<button id="fiJsonGo">Download JSON${g.files.length > 1 ? ` (${g.files.length} files)` : ''} and mark prepared</button>` : '<p class="warn-error">Fix the problems above to get the JSON.</p>'}`;
   }
 
-  // ------------------------------------------------------------------ 4. sign-off
+  // ------------------------------------------------------------------ 4. client pack
+  private async drawPack() {
+    const box = $('fiPack');
+    if (this.needStore('fiPack')) return;
+    const periods = await this.store!.listPeriods();
+    const conf = await clientConfirmation(this.store!, this.period);
+    const pk = this.pack && this.pack.period === this.period ? this.pack : null;
+    const word: Record<string, string> = {
+      b2b: 'business customers (B2B)',
+      b2c: 'retail customers (B2C)',
+      mixed: 'both business and retail customers',
+    };
+    box.innerHTML = `<p class="muted">Before GSTR-1 is filed, send the client a short summary of the sales and GST to confirm, with the detailed workings in Excel. Made here from the workbook; nothing leaves this computer.</p>
+      ${this.periodPicker('fiPPeriod', periods)}
+      <label>Kind of client <select id="fiPVariant"><option value="">Choose from the sales</option><option value="b2b">Business customers only</option><option value="b2c">Retail customers only</option><option value="mixed">Both</option></select></label>
+      <label>Ask the client to reply by <input id="fiPReply" placeholder="dd-mm-yyyy" size="10"></label>
+      <button id="fiPMake">Make the client pack for ${fmtP(this.period)}</button>${this.msgOf('pack')}
+      ${
+        pk
+          ? `<h3>${esc(pk.pack.ref)}: sales to ${word[pk.pack.analysis.variant]}</h3>
+        <p>Sales <b>${rs(pk.pack.analysis.total.taxable)}</b> · GST <b>${rs(pk.pack.analysis.total.tax)}</b> · ${pk.pack.analysis.documents} documents${pk.pack.analysis.confirm.length ? ` · ${pk.pack.analysis.confirm.length} point(s) for the client to look at` : ''}</p>
+        <p><button id="fiPPdf">Download the summary (PDF)</button> <button id="fiPXls" class="ghost">Download the workings (Excel)</button></p>
+        ${pk.pack.ref.includes('DRAFT') ? '<p class="muted">The JSON is not made yet, so this pack is a DRAFT. Make the pack again after Check &amp; JSON to tie it to the JSON.</p>' : ''}`
+          : ''
+      }
+      <h3>Client's confirmation</h3>
+      ${
+        conf.confirmed
+          ? conf.current
+            ? `<p class="ok">Confirmed: ${esc(conf.by)} (pack ${esc(conf.ref)}).</p>`
+            : `<p class="warn-error">The client confirmed pack ${esc(conf.ref)}, but a newer pack ${esc(conf.lastPackRef)} was made since. Send the new one.</p>`
+          : '<p class="muted">Not recorded yet. Filing is not blocked, but the sign-off step will remind you.</p>'
+      }
+      <label>Confirmed by (at the client) <input id="fiCBy" size="18"></label>
+      <label>How <select id="fiCHow"><option>Mail</option><option>Signed copy</option><option>Phone</option><option>Other</option></select></label>
+      <button id="fiCGo" class="small">Record: client confirmed</button>`;
+    const per = $('fiPPeriod');
+    per.onchange = () => {
+      this.period = per.value.trim();
+      this.gen = null;
+      this.refresh();
+    };
+    const vsel = $('fiPVariant');
+    vsel.value = this.packVariant;
+    vsel.onchange = () => (this.packVariant = vsel.value);
+    $('fiPMake').onclick = async () => {
+      try {
+        this.say('pack', '');
+        const s = this.store!;
+        const row = (await s.readRows('Periods', r => r['Return Period'] === this.period))[0];
+        const sha = this.gen?.files.length ? this.gen.files[0].sha : String(row?.['JSON SHA-256'] ?? '').split(',')[0];
+        const checks = (this.gen?.check.issues ?? []).map(i => `${i.msg}`);
+        const pack = await buildSalesPack(s, this.period, {
+          gstin: this.gstin,
+          legalName: s.client('Legal Name'),
+          who: getWho() || 'James & James LLP',
+          jsonSha: sha || undefined,
+          today: todayIso(),
+          version: LOADER_VERSION,
+          fy: fyLabel(todayIso()),
+          checks,
+          replyBy: $('fiPReply').value.trim() || undefined,
+          variant: (this.packVariant || undefined) as Variant | undefined,
+        });
+        if (!pack.analysis.rows) throw new Error(`There are no sales rows for ${fmtP(this.period)}.`);
+        this.pack = { period: this.period, pack, recorded: false };
+      } catch (e: any) {
+        this.fail('pack', e);
+      }
+      this.refresh();
+    };
+    const get = async (kind: 'pdf' | 'xlsx') => {
+      try {
+        const p = this.pack!.pack;
+        if (kind === 'pdf') download(p.pdfName, p.pdf as unknown as BlobPart, 'application/pdf');
+        else download(p.xlsxName, p.xlsx as unknown as BlobPart, XLSX);
+        if (!this.pack!.recorded) {
+          this.pack!.recorded = true;
+          await recordPack(this.store!, this.period, getWho() || 'James & James LLP', p.ref);
+          this.touch();
+        }
+      } catch (e: any) {
+        this.fail('pack', e);
+      }
+      this.refresh();
+    };
+    if ($('fiPPdf')) {
+      $('fiPPdf').onclick = () => get('pdf');
+      $('fiPXls').onclick = () => get('xlsx');
+    }
+    $('fiCGo').onclick = async () => {
+      try {
+        const ref = this.pack && this.pack.period === this.period ? this.pack.pack.ref : conf.lastPackRef;
+        if (!ref) throw new Error('Make and download the client pack first, so the confirmation is tied to it.');
+        await recordClientConfirmed(this.store!, {
+          period: this.period,
+          who: getWho() || 'James & James LLP',
+          client: $('fiCBy').value,
+          how: $('fiCHow').value as ConfirmHow,
+          ref,
+        });
+        this.touch();
+        this.say('pack', '<p class="ok">Recorded in the sign-off log.</p>');
+      } catch (e: any) {
+        this.fail('pack', e);
+      }
+      this.refresh();
+    };
+  }
+
+  // ------------------------------------------------------------------ 5. sign-off
   private async drawSign() {
     const box = $('fiSign');
     if (this.needStore('fiSign')) return;
     const s = this.store!;
     const periods = await s.readRows('Periods');
     const log = await s.readRows('SignOff');
+    const clientOk = new Set(log.filter(r => r['Action'] === 'Client confirmed').map(r => String(r['Period'])));
     box.innerHTML = `${this.msgOf('sign')}${
       periods.length
         ? `<div class="tablewrap"><table><tr><th>Period</th><th>GSTR-1</th><th>Prepared</th><th>Reviewed</th><th>ARN</th><th></th></tr>${periods
@@ -571,7 +696,7 @@ export class FilingTab {
                 String(r['Reviewed At'] ?? '')
                   .slice(0, 16)
                   .replace('T', ' '),
-              )}</span></td><td>${esc(r['ARN'] ?? '')}</td><td>${act}</td></tr>`;
+              )}</span></td><td>${esc(r['ARN'] ?? '')}</td><td>${act}${st !== 'Filed' && !clientOk.has(p) ? ' <span class="muted">client confirmation not recorded (step 4)</span>' : ''}</td></tr>`;
             })
             .join(
               '',
@@ -621,7 +746,7 @@ export class FilingTab {
     );
   }
 
-  // ------------------------------------------------------------------ 5. save
+  // ------------------------------------------------------------------ 6. save
   private drawSave() {
     const box = $('fiSave');
     if (this.needStore('fiSave')) return;

@@ -8,7 +8,7 @@ export const ALLOWED: Record<string, string[]> = {
   gstr1: ['common', 'config'],
   purchases: ['common'],
   itc: ['common', 'config'],
-  vendorconfirm: ['common'],
+  clientpack: ['common', 'config'],
   gstr3b: ['common'],
   config: [],
 };
