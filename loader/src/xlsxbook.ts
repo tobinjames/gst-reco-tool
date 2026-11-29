@@ -63,6 +63,21 @@ export interface SheetSpec {
   heights?: Record<number, number>;
   /** drop-down lists: cells (e.g. "T6:T500") and the list (a range like "Lists!$A$2:$A$20") */
   lists?: { sqref: string; list: string }[];
+  /** protect the sheet with a password (Excel's sheet protection: stops accidental edits, not a security feature) */
+  protect?: { password: string };
+}
+
+/** the 16-bit hash Excel stores for a sheet protection password (legacy algorithm) */
+export function sheetPasswordHash(p: string): string {
+  let h = 0;
+  for (let i = p.length - 1; i >= 0; i--) {
+    h = ((h >> 14) & 1) | ((h << 1) & 0x7fff);
+    h ^= p.charCodeAt(i);
+  }
+  h = ((h >> 14) & 1) | ((h << 1) & 0x7fff);
+  h ^= p.length;
+  h ^= 0xce4b;
+  return h.toString(16).toUpperCase().padStart(4, '0');
 }
 
 export const col = (i: number) => {
@@ -117,9 +132,12 @@ function sheetXml(sh: SheetSpec) {
   const dv = sh.lists?.length
     ? `<dataValidations count="${sh.lists.length}">${sh.lists.map(l => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="warning" sqref="${l.sqref}"><formula1>${xmlEsc(l.list)}</formula1></dataValidation>`).join('')}</dataValidations>`
     : '';
+  const prot = sh.protect
+    ? `<sheetProtection password="${sheetPasswordHash(sh.protect.password)}" sheet="1" objects="1" scenarios="1"/>`
+    : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sh.tab ? `<sheetPr><tabColor rgb="FF${sh.tab}"/></sheetPr>` : ''}<sheetViews><sheetView workbookViewId="0" showGridLines="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="13.5"/>
-<cols>${widths.map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData>${af}${dv}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToHeight="0" paperSize="9"/></worksheet>`;
+<cols>${widths.map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData>${prot}${af}${dv}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToHeight="0" paperSize="9"/></worksheet>`;
 }
 
 /** J&J workpaper look: Aptos throughout (Tobin, Nov 2026), brand blue #2C388E for titles, headers and links */
