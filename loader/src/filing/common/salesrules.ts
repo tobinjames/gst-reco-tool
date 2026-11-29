@@ -1,8 +1,10 @@
+// Sales-row checks shared by the sales module (when rows are entered) and the gstr1 module (before the JSON is made).
 // Checks before anything is saved or turned into JSON. Each issue says in plain words what is wrong and how to fix it.
 // 'block' stops the JSON, 'warn' is for the user to look at.
-import { Row, SECTION_CODES, dateInPeriod, gstinOk, stateOk } from '../common';
+import { Row, SECTION_CODES } from './contract';
+import { dateInPeriod, gstinOk, stateOk } from './validators';
+import { TAX_COLS, num, r2 } from './numbers';
 import { ALLOWED_RATES, B2CL_LIMIT, DOC_NO_MAX, DOC_NO_RE, VALUE_TOLERANCE } from '../config';
-import { TAX_COLS, num, r2 } from './derive';
 
 export interface Issue {
   level: 'block' | 'warn';

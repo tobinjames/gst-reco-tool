@@ -1,11 +1,9 @@
 // Section code, supply type, return period and tax split of a sales row: the tool PROPOSES, the user confirms (an override
 // is just a different Section Code in the row). All rules read the dated config.
-import { Row, SECTION_CODES, SectionCode, gstinOk, periodOfDate, stateOk } from '../common';
+import { Row, SECTION_CODES, SectionCode, TAX_COLS, num, periodOfDate, r2, stateOk } from '../common';
 import { B2CL_LIMIT } from '../config';
 
-export const r2 = (x: number) => Math.round(x * 100) / 100;
-export const num = (v: unknown) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
-export const TAX_COLS = ['IGST', 'CGST', 'SGST/UTGST', 'Cess'] as const;
+export { r2, num, TAX_COLS };
 
 /** the supply type words registers use (see register.ts) mapped to section codes */
 const FROM_TYPE: Record<string, SectionCode> = {
