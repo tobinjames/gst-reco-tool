@@ -37,7 +37,10 @@ export function checkBoundaries(files: Record<string, string>): Violation[] {
         .join('/');
       const tp = target.split('/');
       const intoFiling = tp[0] === 'filing';
-      if (inFiling && parts.length >= 3) {
+      if (inFiling && parts.length === 2) {
+        // the tab shell (filing/tab.ts) puts the modules on screen: it may use every module, never the bridge
+        if (tp[0] === 'filingbridge') out.push({ file, import: imp, why: 'filing modules may not import the annual bridge' });
+      } else if (inFiling && parts.length >= 3) {
         const mod = parts[1];
         if (intoFiling && tp.length >= 2 && tp[1] !== mod && tp[1] !== 'common' && !(ALLOWED[mod] ?? []).includes(tp[1]))
           out.push({ file, import: imp, why: `module "${mod}" may not import "${tp[1]}"` });
