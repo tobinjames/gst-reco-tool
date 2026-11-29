@@ -19,6 +19,12 @@ export const TABS = {
     help: 'h-rev',
     demo: 'revenue',
   },
+  filing: {
+    name: 'Filing',
+    home: ['Prepare GSTR-1', 'Keep one workbook per client, load sales, check them and make the GSTR-1 JSON.'],
+    help: 'h-filing',
+    demo: 'itc',
+  },
   annual: {
     name: 'Annual return',
     home: ['Prepare GSTR-9', 'Build the annual return workbook and the upload file.'],

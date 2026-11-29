@@ -67,6 +67,38 @@ export const STEPS: Record<TabId, Step[]> = {
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['c-build'] },
   ],
+  filing: [
+    {
+      id: 'client',
+      title: 'Client workbook',
+      hint: "Open the client's filing workbook, or start a new one. Everything you do is kept in this workbook.",
+      cards: ['fi-client'],
+    },
+    {
+      id: 'sales',
+      title: 'Sales',
+      hint: 'Load the sales register or type invoices in by hand.',
+      cards: ['fi-sales'],
+    },
+    {
+      id: 'review',
+      title: 'Check & JSON',
+      hint: 'Check the period, see the section totals, then download the GSTR-1 JSON.',
+      cards: ['fi-json'],
+    },
+    {
+      id: 'signoff',
+      title: 'Sign-off',
+      hint: 'Record who prepared and reviewed it, and the acknowledgement once it is filed.',
+      cards: ['fi-sign'],
+    },
+    {
+      id: 'save',
+      title: 'Save workbook',
+      hint: "Download the updated workbook and keep it safe: it is the client's record.",
+      cards: ['fi-save'],
+    },
+  ],
   annual: [
     {
       id: 'files',
@@ -189,6 +221,15 @@ export interface Need {
   optional?: boolean;
 }
 export const NEEDS: Record<TabId, Need[]> = {
+  filing: [
+    {
+      label: "The client's filing workbook (or start a new one)",
+      kinds: ['Filing workbook'],
+      from: 'saved from this tab last time',
+      optional: true,
+    },
+    { label: 'Sales register', kinds: ['Register'], from: 'Tally, Zoho or Excel, or type the invoices in', optional: true },
+  ],
   itc: [
     { label: 'GSTR-2B (one JSON per month)', kinds: ['GSTR-2B'], from: 'GST portal → Returns → GSTR-2B → Download', of: 12 },
     { label: 'Purchase register', kinds: ['Register'], from: 'Tally, Zoho or Excel' },

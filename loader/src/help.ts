@@ -44,6 +44,7 @@ export const HELP_SECTIONS: [string, string][] = [
   ['h-itc', 'Input Reco'],
   ['h-flow', 'GST ledger flow'],
   ['h-rev', 'Revenue reco'],
+  ['h-filing', 'Filing (GSTR-1)'],
   ['h-annual', 'Annual return (GSTR-9 / 9C)'],
   ['h-settings', 'Matching settings explained'],
   ['h-wp', 'Saving and reusing a workpaper'],
@@ -76,6 +77,7 @@ export function helpHtml(): string {
       <tr><td><a href="#help/h-itc" data-help="h-itc">Input Reco</a></td><td>Is the ITC in my purchase books the same as the ITC the suppliers filed (GSTR-2B)?</td><td>GSTR-2B JSON, purchase register</td></tr>
       <tr><td><a href="#help/h-flow" data-help="h-flow">GST ledger flow</a></td><td>Do the credit, cash and liability ledgers on the portal agree with the GST ledgers in my books, and why not?</td><td>Three portal ledgers, GST ledgers or a GL dump from the books</td></tr>
       <tr><td><a href="#help/h-rev" data-help="h-rev">Revenue reco</a></td><td>Is the turnover in my books the same as in GSTR-1 and GSTR-3B?</td><td>GSTR-1, GSTR-3B, sales register (or day book / GL dump)</td></tr>
+      <tr><td><a href="#help/h-filing" data-help="h-filing">Filing</a></td><td>Prepare GSTR-1: one workbook per client, sales in, checks, JSON for the portal, who prepared and reviewed</td><td>The client's filing workbook (or start one), the sales register or invoices typed in</td></tr>
       <tr><td><a href="#help/h-annual" data-help="h-annual">Annual return</a></td><td>Prepare GSTR-9 and 9C, and the upload JSON</td><td>Best: the three workpapers above, plus the portal GSTR-9 JSON</td></tr>
     </table>
     <h3>The usual order for a year-end</h3>
@@ -204,6 +206,19 @@ export function helpHtml(): string {
       ${reasons}
     </table>
     <p>In <b>Entries and reasons</b> you can filter (customer, type, month, invoice date, reason, search, differences only) and pick a reason and a remark for one entry or in bulk. In the workbook, the yellow columns <i>Your reason</i>, <i>B2CS month</i> and <i>Remark</i> have drop-downs and are read back when the workbook is dropped again.</p>
+  </section>
+
+  <section id="h-filing">
+    <h2>Filing: GSTR-1 preparation</h2>
+    <p><b>Purpose:</b> keep one workbook per client (one GSTIN) that grows with every month: the sales rows, the JSON that was made, who prepared and who reviewed, and the acknowledgement once filed. Filed periods are locked for good: a correction is an amendment in a later period.</p>
+    <ol>
+      <li><b>Client workbook:</b> open last time's <i>Filing_&lt;GSTIN&gt;.xlsx</i> or start a new one with the GSTIN. Enter your name: it goes to the sign-off log.</li>
+      <li><b>Sales:</b> load the sales register (any Excel/CSV, columns are found automatically and can be changed) or type invoices in. The tool proposes the section (b2b, b2cl, b2cs, cdnr, export...) and the return period; you can change both. Problems are listed with how to fix them. Nothing is saved until you press Save; a register loaded again shows what is new, changed or missing.</li>
+      <li><b>Check &amp; JSON:</b> pick the period, press Check, compare the section totals with the portal, then download the JSON and upload it on the GST portal. Problems that would make the portal reject the file stop the download.</li>
+      <li><b>Sign-off:</b> someone other than the preparer marks it reviewed, then enter the ARN when it is filed. The log only grows.</li>
+      <li><b>Save workbook:</b> download the updated workbook and keep it safe. It is the client's record; the page does not keep it.</li>
+    </ol>
+    <p class="muted">Not built yet: e-commerce 9(5) supplies, amendments of notes and advances, the GSTR-1 preview check, and GSTR-3B.</p>
   </section>
 
   <section id="h-annual">

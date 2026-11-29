@@ -49,6 +49,7 @@ export type Kind =
   | 'Books ledger'
   | 'Revenue workbook'
   | 'Flow workbook'
+  | 'Filing workbook'
   | 'Customer list'
   | 'Unknown';
 export interface InFile {
@@ -146,6 +147,8 @@ async function classifyInner(
         const wbk = (kind: Kind, note: string): InFile[] => [
           { name, kind, bytes, note, saved, gstin: saved?.gstin || undefined, fy: saved?.fy || undefined },
         ];
+        if (rd.has('Client') && rd.has('Sales') && rd.has('SignOff') && rd.has('Periods'))
+          return wbk('Filing workbook', 'Filing workbook: open it in the Filing tab');
         if (rd.has('RAW_GSTR1') && rd.has('Basic')) return wbk('Workbook', 'Annual return workbook');
         if (rd.has('Rev_Items') && rd.has('Books_to_GSTR1'))
           return wbk('Revenue workbook', 'Revenue reconciliation workbook: your reasons are read back');
