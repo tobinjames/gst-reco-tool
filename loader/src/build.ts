@@ -1,5 +1,5 @@
 // Orchestrates: classify input files → parse → write workbook
-import { SavedState, readState } from './state';
+import { NewerWorkpaperError, SavedState, readState } from './state';
 import JSZip from 'jszip';
 import { step } from './progress';
 import { G1File, isGstr1, processGstr1 } from './gstr1';
@@ -155,7 +155,8 @@ async function classifyInner(
             'Flow workbook',
             saved ? 'GST ledger flow workbook' : 'GST ledger flow workbook from an older version: nothing to read back',
           );
-      } catch {
+      } catch (e) {
+        if (e instanceof NewerWorkpaperError) return [{ name, kind: 'Unknown', note: e.message }];
         return [
           {
             name,
