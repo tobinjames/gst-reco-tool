@@ -13,6 +13,25 @@ export const TOOL_VERSION = 'filing 0.1';
 
 export class SchemaError extends Error {}
 
+/** what a migration sees: the rows of every sheet as read, and the column names found in row 1 of each */
+export interface RawBook {
+  tables: Partial<Record<TableName, Row[]>>;
+  heads: Partial<Record<TableName, Set<string>>>;
+}
+/**
+ * Workbooks made under an earlier schema are upgraded when opened. SCHEMA_MIGRATIONS['1.0'] turns a 1.0 book into the next
+ * schema (add the new sheets/columns to `heads`, fill in defaults in `tables`, set Client "Schema Version"). Add a step here
+ * with every schema bump, and keep a saved workbook of the old schema in test/filing-workbooks/ (see its README).
+ * Old workbooks must keep opening: that is a standing rule of the project.
+ */
+export const SCHEMA_MIGRATIONS: Record<string, { to: string; run: (b: RawBook) => void }> = {};
+const vnum = (v: string) => v.split('.').map(Number);
+const newer = (a: string, b: string) => {
+  const [x, y] = [vnum(a), vnum(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+
 export interface OpenResult {
   store: ExcelStore;
   /** things worth telling the user: columns the contract does not know (left out), sheets missing */
@@ -52,12 +71,11 @@ export class ExcelStore extends MemoryStore {
   static async open(bytes: Uint8Array, now?: () => string): Promise<OpenResult> {
     const rd = await Reader.open(bytes);
     const warnings: string[] = [];
-    const tables: Partial<Record<TableName, Row[]>> = {};
+    const book: RawBook = { tables: {}, heads: {} };
     for (const name of TABLE_NAMES) {
       const d = TABLES[name];
       if (!rd.has(d.sheet)) {
         if (name === 'Client') throw new SchemaError('This is not a filing workbook: the Client sheet is missing.');
-        warnings.push(`Sheet ${d.sheet} is missing; it is treated as empty.`);
         continue;
       }
       const cells = await rd.sheet(d.sheet);
@@ -74,8 +92,45 @@ export class ExcelStore extends MemoryStore {
           row.set(k, v);
         }
       }
-      const known = new Set(d.columns);
-      const have = new Set(head.values());
+      book.heads[name] = new Set(head.values());
+      book.tables[name] = [...raw.entries()]
+        .sort((a, b) => a[0] - b[0])
+        .map(([, cols]) => {
+          const out: Row = {};
+          for (const [k, v] of cols) {
+            const col = head.get(k);
+            if (col) out[col] = v;
+          }
+          return out;
+        })
+        .filter(r => Object.keys(r).length);
+    }
+    // schema version: older books are upgraded step by step, a newer one is refused plainly
+    let sv = String(book.tables.Client?.find(r => r.Field === 'Schema Version')?.Value ?? '');
+    if (!sv) throw new SchemaError('This is not a filing workbook: the Client sheet has no schema version.');
+    if (newer(sv, SCHEMA_VERSION))
+      throw new SchemaError(
+        `This workbook was made by a newer version of the tool (schema ${sv}). Open the latest version of the tool to use it.`,
+      );
+    while (sv !== SCHEMA_VERSION) {
+      const m = SCHEMA_MIGRATIONS[sv];
+      if (!m) throw new SchemaError(`This workbook is schema ${sv}, which this tool cannot upgrade to ${SCHEMA_VERSION}.`);
+      m.run(book);
+      const f = book.tables.Client?.find(r => r.Field === 'Schema Version');
+      if (f) f.Value = m.to;
+      warnings.push(`The workbook was upgraded from schema ${sv} to ${m.to}.`);
+      sv = m.to;
+    }
+    const tables: Partial<Record<TableName, Row[]>> = {};
+    for (const name of TABLE_NAMES) {
+      const d = TABLES[name];
+      const rows = book.tables[name];
+      if (!rows) {
+        warnings.push(`Sheet ${d.sheet} is missing; it is treated as empty.`);
+        continue;
+      }
+      const known = new Set(d.columns),
+        have = book.heads[name]!;
       const missing = d.columns.filter(c => !have.has(c));
       if (missing.length)
         throw new SchemaError(
@@ -86,21 +141,8 @@ export class ExcelStore extends MemoryStore {
         warnings.push(
           `Sheet ${d.sheet}: column ${extra.map(e => `"${e}"`).join(', ')} is not part of the contract and is ignored.`,
         );
-      tables[name] = [...raw.entries()]
-        .sort((a, b) => a[0] - b[0])
-        .map(([, cols]) => {
-          const out: Row = {};
-          for (const [k, v] of cols) {
-            const col = head.get(k);
-            if (col && known.has(col)) out[col] = v;
-          }
-          return out;
-        })
-        .filter(r => Object.keys(r).length);
+      tables[name] = rows.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => known.has(k))));
     }
-    const sv = tables.Client?.find(r => r.Field === 'Schema Version')?.Value;
-    if (sv !== SCHEMA_VERSION)
-      throw new SchemaError(`This workbook is schema ${sv ?? 'unknown'}; this tool reads schema ${SCHEMA_VERSION}.`);
     const store = new ExcelStore(now);
     store.loadState(tables);
     return { store, warnings };
