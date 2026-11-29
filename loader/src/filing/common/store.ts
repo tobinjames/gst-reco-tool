@@ -1,7 +1,7 @@
 // ClientStore: the only way filing modules read and write client data. v1 is a workbook (ExcelStore, next); a database
 // adapter can follow without touching any module. All calls are async for that reason. MemoryStore is the reference
 // behaviour (and the test double): stable ids, no deletion, locked periods, append-only sign-off log.
-import { Cell, PERIOD_STATUS, Row, SCHEMA_VERSION, TABLES, TableDef, TableName } from './contract';
+import { Cell, PERIOD_STATUS, Row, SCHEMA_VERSION, TABLES, TABLE_NAMES, TableDef, TableName } from './contract';
 
 export type Filter = (row: Row) => boolean;
 export type ReturnKind = 'gstr1' | 'gstr3b';
@@ -35,12 +35,34 @@ const def = (t: TableName): TableDef => TABLES[t];
 
 export class MemoryStore implements ClientStore {
   readonly schemaVersion = SCHEMA_VERSION;
-  private t: Record<string, Row[]> = {};
-  private locks = new Set<string>(); // `${kind}:${period}`
-  private seq: Record<string, number> = {};
-  constructor(private now: () => string = () => new Date().toISOString()) {}
+  protected t: Record<string, Row[]> = {};
+  protected locks = new Set<string>(); // `${kind}:${period}`
+  protected seq: Record<string, number> = {};
+  constructor(protected now: () => string = () => new Date().toISOString()) {}
 
-  private rows(t: TableName): Row[] {
+  /** replace the content (used by adapters that read a saved copy): locks come from the Periods table, counters from the ids */
+  protected loadState(tables: Partial<Record<TableName, Row[]>>) {
+    this.t = {};
+    this.locks = new Set();
+    this.seq = {};
+    for (const name of TABLE_NAMES) {
+      const d = def(name);
+      const rows = (tables[name] ?? []).map(r => ({ ...r }));
+      this.t[name] = rows;
+      if (name === 'SignOff') this.seq.SignOff = rows.reduce((m, r) => Math.max(m, Number(r.Seq) || 0), 0);
+      else if (d.idColumn && d.idPrefix)
+        this.seq[name] = rows.reduce((m, r) => {
+          const n = Number(String(r[d.idColumn!] ?? '').slice(d.idPrefix!.length));
+          return n > m ? n : m;
+        }, 0);
+    }
+    for (const r of this.t.Periods) {
+      if (r['GSTR-1 Status'] === 'Filed') this.locks.add(`gstr1:${r['Return Period']}`);
+      if (r['GSTR-3B Status'] === 'Filed') this.locks.add(`gstr3b:${r['Return Period']}`);
+    }
+  }
+
+  protected rows(t: TableName): Row[] {
     return (this.t[t] ??= []);
   }
   private checkLock(t: TableName, row: Row) {

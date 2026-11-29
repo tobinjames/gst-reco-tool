@@ -2,3 +2,4 @@
 export * from './contract';
 export * from './store';
 export { contractMarkdown } from './contractdoc';
+export * from './excelstore';
