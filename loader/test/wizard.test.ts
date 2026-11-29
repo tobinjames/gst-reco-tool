@@ -3,9 +3,9 @@ import { STEPS, NEEDS, canVisit, firstBlocked, Ctx } from '../src/wizard';
 
 const ctx = (o: Partial<Ctx> = {}): Ctx => ({ kinds: new Set(), hasWorkpaper: false, gstin: '', nFiles: 0, ...o });
 
-// every tab starts with Add files, which can always be visited
+// every tab starts with Add files (the filing tab with the client workbook: it has its own file handling), which can always be visited
 for (const t of Object.keys(STEPS) as (keyof typeof STEPS)[]) {
-  assert.equal(STEPS[t][0].id, 'files', t);
+  assert.equal(STEPS[t][0].id, t === 'filing' ? 'client' : 'files', t);
   assert.ok(canVisit(STEPS[t], 0, ctx()), t);
 }
 // nothing loaded: Next is blocked on step 1 with a plain-language reason
