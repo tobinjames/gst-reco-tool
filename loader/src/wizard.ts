@@ -87,6 +87,12 @@ export const STEPS: Record<TabId, Step[]> = {
       cards: ['fi-json'],
     },
     {
+      id: 'pack',
+      title: 'Client pack',
+      hint: 'Send the client a summary of the sales and GST to confirm, with the workings in Excel.',
+      cards: ['fi-pack'],
+    },
+    {
       id: 'signoff',
       title: 'Sign-off',
       hint: 'Record who prepared and reviewed it, and the acknowledgement once it is filed.',
