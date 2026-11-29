@@ -1,0 +1,24 @@
+{
+  "v1.0/Filing_demo.xlsx": {
+    "client": "32AAACJ1234K1Z5",
+    "rows": {
+      "Client": 7,
+      "Periods": 1,
+      "Sales": 3,
+      "Purchases": 1,
+      "GSTR2B": 1,
+      "Match": 1,
+      "ITC": 0,
+      "Vendor_Confirm": 0,
+      "GSTR3B": 0,
+      "SignOff": 2,
+      "Lists": 0
+    },
+    "periods": [
+      "102026",
+      "112026",
+      "122099"
+    ],
+    "warnings": []
+  }
+}
