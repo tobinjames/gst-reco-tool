@@ -180,6 +180,15 @@ books files (sales / purchase register, GL dump, customer list) may be replaced.
 - Fixed: ITC / GSTR-9 workbooks saved by v0.14 opened as damaged in Excel (hidden _JJ sheets used an undeclared r: prefix). ITC file name periods are sorted.
 - scripts/annual_wp.ts <folder> <out.xlsx> builds an annual workbook from saved workpapers without the browser (registers are not mapped there).
 
+## Old workpapers keep working (standing rule, Tobin 29 Nov 2026)
+
+"Whenever we update the tool, the old Excel prepared using the tool should keep working on the future updates." Live cases are being tested before go-live, so this is a release gate.
+
+- `test/workpapers/vX.YY/` holds workbooks each released version really made; `test/compat.test.ts` opens all of them with the current build (recognised, settings and source files read back, ITC workbook refreshes, GSTR-9 JSON generated, Rev_Items read) and compares with `expected.json`. It also fails if there is no folder for the current `LOADER_VERSION`.
+- The hidden state carries `v` (format) and `app` (tool version). To change the state layout: raise `STATE_FORMAT` and add the step to `MIGRATIONS` in `src/state.ts`; old workbooks are then upgraded when opened. A workbook from a newer tool than the one open gets a plain "open the latest version" message instead of being ignored.
+- Never change a workbook's sheet or column names without keeping the old ones readable. Do not edit old fixtures to make the test pass.
+- **Release checklist:** bump `LOADER_VERSION`, save the workbooks the new version makes into `test/workpapers/v<new>/`, run `npx tsx test/compat.test.ts --update`, review the diff. The filing workbook follows the same rule (schema-version migrations on open, plus its own fixtures).
+
 ## Key decisions (agreed with Tobin)
 - No macros and no Excel 365 functions (SUMIFS/INDEX/MATCH only). The browser does the parsing, because Power Query "From PDF" isn't available to every user.
 - Hosting: the single HTML on a shared drive works offline; optional Cloudflare Pages at gst.jjglobal.in behind Cloudflare Access.

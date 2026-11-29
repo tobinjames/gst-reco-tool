@@ -11,6 +11,7 @@ import JSZip from 'jszip';
 import { Reader, rc } from './xlsx';
 import { store, xmlEsc } from './util';
 import type { TabId } from './settings';
+import { LOADER_VERSION } from './version';
 
 export const STATE_SHEET = '_JJState';
 export const FILES_SHEET = '_JJFiles';
@@ -23,8 +24,37 @@ export interface SavedFile {
   kind: string;
   size: number;
 }
+/** Format of the hidden state: raise it only when the layout of SavedState changes, and add the step to MIGRATIONS so that
+ * workpapers made by every earlier version still open (see docs/HANDOVER.md, "Old workpapers keep working"). */
+export const STATE_FORMAT = 1;
+/** MIGRATIONS[n] turns a state of format n into format n + 1 (none yet: format 1 is the first) */
+export const MIGRATIONS: Record<number, (s: any) => any> = {};
+/** a workpaper made by a newer version of the tool than this one */
+export class NewerWorkpaperError extends Error {
+  constructor(public app?: string) {
+    super(
+      `This workpaper was made by a newer version of the tool${app ? ` (v${app})` : ''}. Open the latest version of the tool to use it.`,
+    );
+  }
+}
+/** bring a saved state of any earlier format up to STATE_FORMAT; a newer one is refused with a plain message */
+export function migrateState(s: any, migrations = MIGRATIONS, current = STATE_FORMAT): any {
+  let v = Number(s?.v) || 1;
+  if (v > current) throw new NewerWorkpaperError(s?.app);
+  while (v < current) {
+    const m = migrations[v];
+    if (!m) throw new Error(`No migration from workpaper format ${v} to ${v + 1}`);
+    s = { ...m(s), v: v + 1 };
+    v++;
+  }
+  return s;
+}
+
 export interface SavedState {
-  v: 1;
+  /** state format (STATE_FORMAT when written) */
+  v: number;
+  /** the version of the tool that wrote it */
+  app?: string;
   tab: TabId;
   gstin: string;
   fy: string;
@@ -70,7 +100,8 @@ export function packState(tab: TabId, gstin: string, fy: string, savedAt: string
   const files = extra.files;
   return {
     state: {
-      v: 1,
+      v: STATE_FORMAT,
+      app: LOADER_VERSION,
       tab,
       gstin,
       fy,
@@ -193,8 +224,10 @@ export async function readState(rd: Reader): Promise<SavedState | null> {
   if (!rd.has(STATE_SHEET)) return null;
   try {
     const s = JSON.parse(await joined(rd, STATE_SHEET));
-    return s && s.v === 1 && s.keys ? s : null;
-  } catch {
+    if (!s || !s.keys || !(Number(s.v) >= 1)) return null;
+    return migrateState(s);
+  } catch (e) {
+    if (e instanceof NewerWorkpaperError) throw e;
     return null;
   }
 }
