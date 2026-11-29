@@ -12,4 +12,4 @@ Ways to make them without the page (demo data): `OUT=<file> npx tsx test/flow.te
 `npx tsx scripts/e2e.ts` / `scripts/annual_wp.ts` (Annual return). Real client files must be anonymised first (`scripts/anonymise.ts`).
 
 Never edit or delete an old fixture to make a test pass: fix the code or add a migration (see `MIGRATIONS` in `src/state.ts`).
-v0.14 and v0.15 come from the demo company; v0.16 to v0.18 were not kept.
+Only the current release (v0.19, first covered version) is kept; each later release adds its own folder and the older ones stay.
