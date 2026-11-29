@@ -3,7 +3,7 @@ import { dirname, join, normalize, sep } from 'path';
 
 /** which other filing folders a module may import (common is the shared contract and store) */
 export const ALLOWED: Record<string, string[]> = {
-  common: [],
+  common: ['config'],
   sales: ['common', 'config'],
   gstr1: ['common', 'config'],
   purchases: ['common'],
