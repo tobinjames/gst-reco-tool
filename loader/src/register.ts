@@ -516,6 +516,8 @@ function purchaseType(raw: string, gstin: string, tax: number, dflt: string) {
 
 export interface Normalised {
   rows: any[][];
+  /** the source row of each output row (same order), for callers that need other columns of it */
+  src: any[][];
   stats: {
     lines: number;
     docs: number;
@@ -543,6 +545,7 @@ export function normalise(kind: RegKind, rows: any[][], headerRow: number, map: 
     tdsCols = adjCol(/\btds\b/),
     tcsCols = adjCol(/\btcs\b/);
   const out: any[][] = [];
+  const src: any[][] = [];
   const docs = new Set<string>();
   const st: Normalised['stats'] = {
     lines: 0,
@@ -683,9 +686,10 @@ export function normalise(kind: RegKind, rows: any[][], headerRow: number, map: 
         '',
       ]);
     }
+    src.push(r);
     st.lines++;
     docs.add(`${gstin}|${no}|${dt}`);
   }
   st.docs = docs.size;
-  return { rows: out, stats: st };
+  return { rows: out, src, stats: st };
 }
