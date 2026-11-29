@@ -26,6 +26,6 @@ assert.equal(itc[0].missing!(ctx({ hasWorkpaper: true, gstin: 'X', nFiles: 1 }))
 assert.match(STEPS.flow[0].missing!(ctx({ kinds: new Set(['Portal ledger']) }))!, /Books ledger/);
 // results with several views are sub-tabs; every tab lists what it needs
 assert.deepEqual(STEPS.revenue[4].sub, ['rv-st1', 'rv-st2', 'rv-items']);
-assert.deepEqual(STEPS.flow[4].cards, []);
+assert.deepEqual(STEPS.flow[4].cards, ['dash-flow']);
 for (const t of Object.keys(STEPS) as (keyof typeof STEPS)[]) assert.ok(NEEDS[t].length >= 2, t);
 console.log('wizard ok');
