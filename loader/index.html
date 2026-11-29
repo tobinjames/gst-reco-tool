@@ -1465,6 +1465,328 @@
           break-inside: auto;
         }
       }
+      /* wizard (?ui=wizard) */
+      .wizbar,
+      .wizfoot {
+        display: none;
+      }
+      body.wiz .wizbar {
+        display: block;
+        max-width: 1100px;
+        margin: 0 auto 14px;
+        padding: 0 16px;
+      }
+      body.wiz .wizfoot {
+        display: flex;
+        position: sticky;
+        bottom: 0;
+        gap: 14px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 16px;
+        background: var(--card);
+        border-top: 1px solid var(--line);
+      }
+      .card.offstep {
+        display: none !important;
+      }
+      .wiz-steps {
+        display: flex;
+        gap: 6px;
+        list-style: none;
+        margin: 0 0 14px;
+        padding: 0;
+        flex-wrap: wrap;
+      }
+      .wiz-steps li {
+        flex: 1;
+        min-width: 110px;
+      }
+      .wiz-steps button {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: #fff;
+        color: #555;
+        cursor: pointer;
+        font: inherit;
+      }
+      .wiz-steps button:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .wiz-steps .wn {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #e6e8f3;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .wiz-steps li.cur button {
+        border-color: #2c388e;
+        color: #2c388e;
+        font-weight: 700;
+      }
+      .wiz-steps li.cur .wn,
+      .wiz-steps li.done .wn {
+        background: #2c388e;
+        color: #fff;
+      }
+      .wiz-head {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        align-items: flex-start;
+      }
+      .wiz-head p {
+        margin: 4px 0 0;
+        color: #555;
+      }
+      .wiz-add {
+        white-space: nowrap;
+        border: 1px solid #2c388e;
+        background: #fff;
+        color: #2c388e;
+        border-radius: 8px;
+        padding: 8px 12px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .wiz-add span {
+        background: #2c388e;
+        color: #fff;
+        border-radius: 999px;
+        padding: 0 7px;
+        margin-left: 4px;
+      }
+      .wiz-next {
+        background: #2c388e;
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 18px;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .wiz-next:disabled {
+        background: #aab0d4;
+        cursor: not-allowed;
+      }
+      .wiz-back {
+        border: 1px solid var(--line);
+        color: #2c388e;
+        background: #fff;
+        border-radius: 8px;
+        padding: 10px 16px;
+        font: inherit;
+        cursor: pointer;
+      }
+      .wiz-back:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      .wiz-why {
+        flex: 1;
+        text-align: right;
+        color: #b45309;
+        font-size: 13px;
+      }
+      /* wizard extras */
+      .wiz-strip {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin-top: 12px;
+        padding: 12px 16px;
+        border-radius: 12px;
+        border: 1px solid;
+      }
+      .wiz-strip .dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        flex: none;
+      }
+      .wiz-strip.ok {
+        background: #ecfdf3;
+        border-color: #86efac;
+      }
+      .wiz-strip.ok .dot {
+        background: #16a34a;
+      }
+      .wiz-strip.warn {
+        background: #fffbeb;
+        border-color: #fcd34d;
+      }
+      .wiz-strip.warn .dot {
+        background: #d97706;
+      }
+      .wiz-strip.bad {
+        background: #fef2f2;
+        border-color: #fca5a5;
+      }
+      .wiz-strip.bad .dot {
+        background: #dc2626;
+      }
+      .tq {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin: 8px 0;
+      }
+      .tq input {
+        max-width: 320px;
+      }
+      .wizhomebox {
+        display: none;
+      }
+      body.wizhome .wizhomebox {
+        display: block;
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 28px 16px 60px;
+      }
+      body.wizhome .hero,
+      body.wizhome main,
+      body.wizhome .wizbar,
+      body.wizhome .wizfoot {
+        display: none !important;
+      }
+      .home-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 14px;
+        margin: 18px 0;
+      }
+      .home-card {
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 20px;
+        background: #fff;
+        color: #222;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        cursor: pointer;
+        font: inherit;
+        box-shadow: var(--shadow);
+      }
+      .home-card:hover {
+        border-color: #2c388e;
+      }
+      .home-card b {
+        font-size: 18px;
+        color: #2c388e;
+      }
+      .home-card span {
+        color: #555;
+      }
+      .home-card em {
+        font-style: normal;
+        font-weight: 600;
+        color: #2c388e;
+        margin-top: auto;
+      }
+      .home-last {
+        display: flex;
+        gap: 16px;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px 20px;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        margin-bottom: 16px;
+        flex-wrap: wrap;
+      }
+      .wiz-acts {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .wiz-check {
+        margin: 12px 0 0;
+        padding: 14px 18px;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      .wiz-check ul {
+        list-style: none;
+        margin: 8px 0;
+        padding: 0;
+        display: grid;
+        gap: 8px;
+      }
+      .wiz-check li {
+        display: flex;
+        gap: 10px;
+      }
+      .wiz-check .ck {
+        font-weight: 700;
+      }
+      .wiz-check li.ok .ck {
+        color: #15803d;
+      }
+      .wiz-check li.miss .ck {
+        color: #b91c1c;
+      }
+      .wiz-sub {
+        display: flex;
+        gap: 6px;
+        margin-top: 14px;
+        flex-wrap: wrap;
+      }
+      .wiz-sub button {
+        border: 1px solid var(--line);
+        background: #fff;
+        color: #2c388e;
+        border-radius: 8px;
+        padding: 8px 14px;
+        font: inherit;
+        cursor: pointer;
+      }
+      .wiz-sub button.on {
+        background: #2c388e;
+        color: #fff;
+        border-color: #2c388e;
+      }
+      .wiz-note summary {
+        cursor: pointer;
+        color: #2c388e;
+        font-weight: 600;
+      }
+      .wiz-note textarea {
+        width: 320px;
+        max-width: 80vw;
+        font: inherit;
+      }
+      .wizfoot {
+        flex-wrap: wrap;
+      }
+      /* big review tables: header stays in view while scrolling */
+      body.wiz .tablewrap {
+        max-height: 70vh;
+        overflow: auto;
+      }
+      body.wiz .tablewrap thead th,
+      body.wiz .tablewrap tr:first-child th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #f3f4fa;
+      }
       .card.offtab {
         display: none !important;
       }
@@ -2028,7 +2350,7 @@
         >
           <span class="gq">?</span> Help &amp; guide
         </button>
-        <span class="pill v">v0.17</span>
+        <span class="pill v">v0.20</span>
         <span class="pill"
           ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
             <rect x="5" y="11" width="14" height="10" rx="2" />
@@ -2051,8 +2373,10 @@
       <p class="herohelp"><a id="heroHelp" href="#help">How this tab works and what to do →</a></p>
     </section>
     <section id="helpview" aria-label="Help and guide"></section>
+    <section id="wizhome" class="wizhomebox"></section>
+    <div id="wizbar" class="wizbar"></div>
     <main>
-      <section class="card" data-tabs="itc annual flow revenue">
+      <section class="card" id="c-files" data-tabs="itc annual flow revenue">
         <h2><span class="num">1</span> Add files <span class="muted shared">shared by all tabs</span></h2>
         <div id="drop">
           <b>Drop files here</b> or click to choose<br /><span class="muted"
@@ -2340,7 +2664,7 @@
         </p>
         <div id="regs"></div>
       </section>
-      <section class="card" data-tabs="itc annual flow revenue">
+      <section class="card" id="c-client" data-tabs="itc annual flow revenue">
         <h2><span class="num">3</span> Confirm client &amp; year</h2>
         <div class="row">
           <label>Financial year<select id="fy"></select></label>
@@ -2372,7 +2696,7 @@
         </p>
         <div id="rv"></div>
       </section>
-      <section class="card" data-tabs="itc annual">
+      <section class="card" id="c-build" data-tabs="itc annual">
         <h2><span class="num">5</span> Build workbook</h2>
         <div class="row"><button id="build" disabled>Build workbook</button><span id="status" class="muted"></span></div>
         <div id="result" style="margin-top: 14px"></div>
@@ -2471,6 +2795,7 @@
         </div>
         <div id="rvResult" style="margin-top: 14px"></div>
       </section>
+      <div id="wizfoot" class="wizfoot"></div>
     </main>
     <footer>
       <span>Raw data goes to the RAW_ sheets; Books, Basis choices and adjustments are kept when you drop your own workbook.</span

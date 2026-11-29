@@ -47,6 +47,7 @@ import { FLOW_GUIDE } from './guide';
 import { readTable } from '../register';
 import { Settings, describe } from '../settings';
 import { meter, ranked, stackedBars, statusLine, tile, short } from '../dash';
+import { collectNotes } from '../wizard';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const fmt = (v: number) => (Math.abs(v) < 0.005 ? '–' : inr(v));
@@ -144,6 +145,28 @@ export class FlowTab {
       <tr><th class="cvl">GSTR-3B<span>optional, for 3B checks</span></th><td class="cv ${threeB.length ? 'ok' : 'opt'} wide">${threeB.length ? `✓ ${threeB.length} month(s)` : '– optional'}</td></tr></table>`;
   }
 
+  /** one line for the status strip on the Results step */
+  summary(): { level: 'ok' | 'warn' | 'bad'; text: string } | null {
+    if (!this.res || !this.year) return null;
+    const unx = this.year.closing
+      .flatMap(x => x.lines)
+      .filter(
+        l => l.kind === 'unexplained' && Object.values(l.amt as Record<string, number>).some(v => Math.abs(v) >= 0.5),
+      ).length;
+    const bad = this.res.checks.filter(c => !c.ok).length;
+    if (unx || bad)
+      return {
+        level: 'bad',
+        text: `${unx ? `${unx} difference(s) not explained` : ''}${unx && bad ? ' · ' : ''}${bad ? `${bad} cross-check(s) failed` : ''}. Open the Reconciliation and Cross-checks tabs.`,
+      };
+    if (this.res.warns.length)
+      return {
+        level: 'warn',
+        text: `Everything is explained, but there are ${this.res.warns.length} message(s) under Cross-checks.`,
+      };
+    return { level: 'ok', text: 'Every difference is explained and all cross-checks pass.' };
+  }
+
   refresh() {
     const c = this.ctx();
     if (!c.active) return;
@@ -237,6 +260,11 @@ export class FlowTab {
     const agree = BLOCKS.filter(b => b !== 'fee').filter(b => Math.abs(tot(r.flowBooks, b) - tot(r.flowPortal, b)) < 1).length;
     const nFix = y.setup.filter(x => x.level === 'fix').length,
       nChk = r.checks.filter(c => !c.ok).length;
+    const unxClose = y.closing
+      .flatMap(x => x.lines)
+      .filter(
+        l => l.kind === 'unexplained' && Object.values(l.amt as Record<string, number>).some(v => Math.abs(v) >= 0.5),
+      ).length;
     const closing = (label: string, b: Block) => {
       const bb = tot(r.flowBooks, b),
         pp = tot(r.flowPortal, b),
@@ -244,8 +272,8 @@ export class FlowTab {
       return tile(label, fmt(bb), `portal ${fmt(pp)} · difference ${fmt(d)}`, Math.abs(d) < 1 ? 'ok' : 'warn');
     };
     const tiles = `<div class="kpis">${closing('ITC closing (books)', 'itc')}${closing('Liability closing (books)', 'liab')}${closing('Cash ledger closing (books)', 'cash')}
-      ${tile('Unexplained', String(unex.length), unex.length ? `item(s), ${fmt(unT)} in total` : 'every difference is explained', unex.length ? 'bad' : 'ok')}</div>`;
-    const meters = `<div class="dash-grid">${meter('Differences explained', pct, `${r.items.length - unex.length} of ${r.items.length} items explained · ${agree} of 3 closings agree with the portal`, pct >= 99 ? 'ok' : pct >= 80 ? 'warn' : 'bad')}</div>`;
+      ${tile('Closing differences not explained', String(unxClose), unxClose ? 'see Reconciliation: books to portal' : 'every closing difference is explained', unxClose ? 'bad' : 'ok')}</div>`;
+    const meters = `<div class="dash-grid">${meter('Entries with a reason', pct, `${r.items.length - unex.length} of ${r.items.length} differing entries have a reason · ${agree} of 3 closings agree with the portal`, pct >= 99 ? 'ok' : pct >= 80 ? 'warn' : 'bad')}</div>`;
     // differences by month, before they are explained, stacked by block
     const blockOfBucket = (id: string) => BUCKETS.find(x => x.id === id)?.block;
     const months = r.months;
@@ -271,7 +299,7 @@ export class FlowTab {
       .sort((a, b) => mag(b) - mag(a))
       .slice(0, 8)
       .map(i => ({ label: i.text, sub: `${i.category} · ${BLOCK_LABEL[i.block]}`, val: mag(i) }));
-    const rank = ranked('Largest unexplained items', top, 'Nothing is unexplained.');
+    const rank = ranked('Largest entries without a reason', top, 'Every differing entry has a reason.');
     const todo = [
       statusLine(
         nFix ? 'bad' : 'ok',
@@ -989,6 +1017,7 @@ export class FlowTab {
         to: this.inp.to,
         builtAt: nowTxt(),
         audit: this.st.audit,
+        notes: collectNotes('flow', c.gstin, c.fy),
         year: this.year,
         itc: this.itc,
         settings: c.settings ? describe('flow', c.settings()) : undefined,

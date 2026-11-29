@@ -59,6 +59,10 @@ From `loader/`: `npm ci` once, then
 ## Help & guide (v0.16)
 `loader/src/help.ts` is the in-app manual: a **Help & guide** button in the top bar (and a "How this tab works" link under each tab's title) opens a full-page view with a side menu: start here, shared steps, one section per tab (matching logic, reasons, workbook), matching settings, saving and reusing a workpaper, getting the files, FAQ. Deep links: `#help/h-itc`, `h-flow`, `h-rev`, `h-annual`, `h-settings`, `h-wp`, `h-files`. The export steps are rendered from `flow/guide.ts` and `revenue/guide.ts`, and the reasons table from `revenue/engine.ts`, the presets from `recon.ts`: when logic or menu paths change, update the prose in help.ts too.
 
+## Wizard UI (v0.18)
+
+The page is a step-by-step wizard (`loader/src/wizard.ts`), the old stacked page is still available with `?ui=classic`. Each tab is a list of steps in `STEPS`; a step shows some of the existing cards (hidden with `.offstep`, card ids must stay in sync with `STEPS`) and, for results with several views, `sub` cards as sub-tabs. Next is disabled until `missing(ctx)` is null (plain-language reason shown). Features: start screen ("What do you want to do?" + last client), per-tab file checklist (`NEEDS`), "Try with demo files" (`src/demo.ts`, files in `src/demo/`, made-up company), "Add files" button on every step and drop anywhere, saved workpaper jumps to the Review/Results step, per-step notes (browser + workpaper keys `jjnote:`; written to the Instructions sheet of the Revenue and Flow workbooks under "Notes by the preparer", not yet to the Input Reco / Annual workbooks), warning on closing with unsaved work, sticky table headers. v0.19 adds a status strip (ok / check / needs attention) on the Results step (`summary()` of Review, FlowTab, RevenueTab), a search box over every long table without its own filter (`src/tablesearch.ts`) and plain "what to do" wording for file and column errors (notes in `build.ts`, throws in `books.ts`, `portal.ts`, `gen9.ts`). Engine messages deeper in the engines are still technical. Dark mode was declined.
+
 ## UI (v0.8)
 The loader page was restyled (rounded cards, step badges, sticky top bar, mode cards with icons) keeping #2C388E and Onest. The top bar carries the firm logo (loader/src/brand/logo-blue.svg, inlined into index.html; black and white versions alongside); the favicon is the logo's ampersand mark. Step 2 has a "Where do I get these files?" guide (tabs: GST portal, Tally Prime, Zoho Books, other software) in loader/index.html; menu paths are as of Nov 2026, so recheck them when the portal or software changes.
 
@@ -175,6 +179,15 @@ books files (sales / purchase register, GL dump, customer list) may be replaced.
 - Annual return tab, recommended route: drop the saved Input Reco, Revenue reco and GST ledger flow workpapers. They bring their source files (state.ts), the Input Reco match codes/remarks carry to the annual Recon_Purchases (build.ts reconStateFor), its matching settings are copied to the annual tab, and the **Workpapers** sheet compares each workpaper's headline figures (src/annualwp.ts reads them; rows in src/wprows.json from build_workbook.py) with the GSTR-9 cells (difference + OK / Look at, counted on Summary). Direct from returns and registers still works, labelled not recommended. A flow workpaper from before v0.15 (no Summary) only gives a warning.
 - Fixed: ITC / GSTR-9 workbooks saved by v0.14 opened as damaged in Excel (hidden _JJ sheets used an undeclared r: prefix). ITC file name periods are sorted.
 - scripts/annual_wp.ts <folder> <out.xlsx> builds an annual workbook from saved workpapers without the browser (registers are not mapped there).
+
+## Old workpapers keep working (standing rule, Tobin 29 Nov 2026)
+
+"Whenever we update the tool, the old Excel prepared using the tool should keep working on the future updates." Live cases are being tested before go-live, so this is a release gate.
+
+- `test/workpapers/vX.YY/` holds workbooks each released version really made; `test/compat.test.ts` opens all of them with the current build (recognised, settings and source files read back, ITC workbook refreshes, GSTR-9 JSON generated, Rev_Items read) and compares with `expected.json`. It also fails if there is no folder for the current `LOADER_VERSION`.
+- The hidden state carries `v` (format) and `app` (tool version). To change the state layout: raise `STATE_FORMAT` and add the step to `MIGRATIONS` in `src/state.ts`; old workbooks are then upgraded when opened. A workbook from a newer tool than the one open gets a plain "open the latest version" message instead of being ignored.
+- Never change a workbook's sheet or column names without keeping the old ones readable. Do not edit old fixtures to make the test pass.
+- **Release checklist:** bump `LOADER_VERSION`, save the workbooks the new version makes into `test/workpapers/v<new>/`, run `npx tsx test/compat.test.ts --update`, review the diff. The filing workbook follows the same rule (schema-version migrations on open, plus its own fixtures).
 
 ## Key decisions (agreed with Tobin)
 - No macros and no Excel 365 functions (SUMIFS/INDEX/MATCH only). The browser does the parsing, because Power Query "From PDF" isn't available to every user.

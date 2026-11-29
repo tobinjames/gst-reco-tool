@@ -13,6 +13,9 @@ import { workpaperCells, wpTabOf } from './annualwp';
 import WPROW from './wprows.json';
 import { FlowTab } from './flow/ui';
 import { RevenueTab } from './revenue/ui';
+import { Wizard, wizardOn } from './wizard';
+import { demoFiles } from './demo';
+import { initTableSearch } from './tablesearch';
 import { SettingsCard } from './settings';
 import { closeHelp, initHelp } from './help';
 import { Restored, addStateSheets, applyState, packState, readSavedFiles, setStateProvider, undoState } from './state';
@@ -114,8 +117,15 @@ function setTab(t: Tab) {
   $('result').innerHTML = '';
   settings.render(t);
   render();
+  if (WIZ) wiz.setTab(t);
 }
-document.querySelectorAll('button.tab').forEach((b: any) => (b.onclick = () => setTab(b.dataset.tab)));
+document.querySelectorAll('button.tab').forEach(
+  (b: any) =>
+    (b.onclick = () => {
+      if (WIZ) wiz.home = false;
+      setTab(b.dataset.tab);
+    }),
+);
 
 /** the client's GSTIN: as typed, else the most frequent one in the files */
 function clientGstin(): string {
@@ -136,6 +146,26 @@ const activeFiles = () => {
   const o = new Set(otherGstin());
   return files.filter(f => !o.has(f));
 };
+
+const WIZ = wizardOn();
+const wiz = new Wizard({
+  ctx: () => {
+    const af = activeFiles();
+    const count: Record<string, number> = {};
+    for (const f of af) count[f.kind] = (count[f.kind] || 0) + 1;
+    return {
+      kinds: new Set(af.map(f => f.kind)),
+      hasWorkpaper: af.some(f => f.saved),
+      gstin: clientGstin(),
+      nFiles: af.length,
+      count,
+    };
+  },
+  openTab: t => setTab(t),
+  summary: t => (t === 'flow' ? flow.summary() : t === 'revenue' ? revenue.summary() : review.summary()),
+  demo: t => addFiles(demoFiles(t)),
+});
+if (WIZ) document.body.classList.add('wiz');
 
 async function parsePdf(b: Uint8Array, name: string) {
   const doc = await pdfjs.getDocument({ data: b }).promise;
@@ -210,6 +240,7 @@ function render() {
   renderRegisters();
   flow.refresh();
   revenue.refresh();
+  if (WIZ) wiz.apply();
 }
 
 // ---------- month-wise coverage grid
@@ -499,11 +530,14 @@ async function addFilesNow(all: File[]) {
       replaced.push(`${old.name} → ${x.name}`);
     }
   }
+  wiz.saved = false;
   // the tabs work everything out again from the files: once, after the last file
   await step('Matching and working out the reconciliation…', undefined, `${files.length} file(s) loaded`);
   // a dropped workpaper opens its own tab, except on the Annual return tab, which is built from the other tabs' workpapers
   if (wpTab && wpTab !== tab && tab !== 'annual') setTab(wpTab);
   else render();
+  // a saved workpaper brings its files and settings: go straight on to the review
+  if (WIZ && wpTab) wiz.afterRestore();
   const msg = [
     dup ? `${dup} duplicate file(s) skipped` : '',
     replaced.length ? `Replaced the workpaper's copy: ${replaced.join(', ')}` : '',
@@ -625,6 +659,19 @@ drop.ondrop = (e: DragEvent) => {
   drop.classList.remove('over');
   if (e.dataTransfer?.files) addFiles(e.dataTransfer.files);
 };
+
+// wizard: files can be dropped anywhere on the page, on any step
+if (WIZ) {
+  document.addEventListener('dragover', (e: DragEvent) => {
+    if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+  });
+  document.addEventListener('drop', (e: DragEvent) => {
+    const t = e.target as HTMLElement;
+    if (t.closest?.('#drop, #drop2, .dz') || !e.dataTransfer?.files.length) return;
+    e.preventDefault();
+    addFiles(e.dataTransfer.files);
+  });
+}
 
 $('build').onclick = () => withProgress('Building the workbook…', buildNow);
 const buildNow = async () => {
@@ -1046,7 +1093,9 @@ function registerRows(fy: string, lenient = false) {
     if (!st) continue;
     if (fieldsOf(st.kind).some(x => x.required && !isMapped(st.map[x.id]))) {
       if (lenient) continue;
-      throw new Error(`${f.name}: map the required columns first`);
+      throw new Error(
+        `${f.name}: choose which column holds the date, invoice number and amount (step Client & year, Map register columns), then try again`,
+      );
     }
     const n = normalise(st.kind, st.sheets[st.sheet].rows, st.header, st.map, defaults(st), fy);
     (out[st.kind] ||= []).push(...n.rows);
@@ -1304,6 +1353,21 @@ setStateProvider(t => {
 });
 
 setTab(tab);
+if (WIZ) {
+  initTableSearch();
+  // start on the "what do you want to do" screen; a #help link still opens the manual
+  if (!location.hash.startsWith('#help')) wiz.showHome();
+  // saving a file (workbook, JSON) means nothing is lost on closing; new files or changes make it unsaved again
+  document.addEventListener('click', e => {
+    if ((e.target as HTMLElement).closest?.('a[download]')) wiz.saved = true;
+  });
+  window.addEventListener('beforeunload', e => {
+    if (!wiz.saved && files.length) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+}
 initHelp();
 // leaving the manual with its own button: show the tab again as it was
 window.addEventListener('jj-help-closed', () =>
