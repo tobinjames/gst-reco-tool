@@ -1,0 +1,101 @@
+{
+  "v0.14/GSTR9_32AAACJ1234K1Z5_2025-26.xlsx": {
+    "kind": "Workbook",
+    "note": "Annual return workbook",
+    "tab": "annual",
+    "gstin": "32AAACJ1234K1Z5",
+    "fy": "2025-26",
+    "keys": 3,
+    "files": 28
+  },
+  "v0.14/GST_Flow_32AAACJ1234K1Z5_2025-26.xlsx": {
+    "kind": "Flow workbook",
+    "note": "GST ledger flow workbook",
+    "tab": "flow",
+    "gstin": "32AAACJ1234K1Z5",
+    "fy": "2025-26",
+    "keys": 3,
+    "files": 17
+  },
+  "v0.14/ITC_Recon_32AAACJ1234K1Z5_012026-122025.xlsx": {
+    "kind": "Workbook",
+    "note": "ITC reconciliation workbook",
+    "tab": "itc",
+    "gstin": "32AAACJ1234K1Z5",
+    "fy": "2025-26",
+    "keys": 2,
+    "files": 14
+  },
+  "v0.14/Revenue_Reco_32AAACJ1234K1Z5_2025-26.xlsx": {
+    "kind": "Revenue workbook",
+    "note": "Revenue reconciliation workbook: your reasons are read back",
+    "tab": "revenue",
+    "gstin": "32AAACJ1234K1Z5",
+    "fy": "2025-26",
+    "keys": 5,
+    "files": 16
+  },
+  "v0.15/GSTR9_direct_32AAACJ1234K1Z5_2025-26.xlsx": {
+    "kind": "Workbook",
+    "note": "Annual return workbook",
+    "tab": "annual",
+    "gstin": "32AAACJ1234K1Z5",
+    "fy": "2025-26",
+    "keys": 3,
+    "files": 28
+  },
+  "v0.15/GST_Flow_32AAACJ1234K1Z5_2025-26.xlsx": {
+    "kind": "Flow workbook",
+    "note": "GST ledger flow workbook",
+    "tab": "flow",
+    "gstin": "32AAACJ1234K1Z5",
+    "fy": "2025-26",
+    "keys": 3,
+    "files": 17
+  },
+  "v0.15/ITC_Recon_32AAACJ1234K1Z5_042025-042026.xlsx": {
+    "kind": "Workbook",
+    "note": "ITC reconciliation workbook",
+    "tab": "itc",
+    "gstin": "32AAACJ1234K1Z5",
+    "fy": "2025-26",
+    "keys": 2,
+    "files": 14
+  },
+  "v0.15/Revenue_Reco_32AAACJ1234K1Z5_2025-26.xlsx": {
+    "kind": "Revenue workbook",
+    "note": "Revenue reconciliation workbook: your reasons are read back",
+    "tab": "revenue",
+    "gstin": "32AAACJ1234K1Z5",
+    "fy": "2025-26",
+    "keys": 5,
+    "files": 16
+  },
+  "v0.19/GST_Flow_demo.xlsx": {
+    "kind": "Flow workbook",
+    "note": "GST ledger flow workbook from an older version: nothing to read back",
+    "tab": null,
+    "gstin": null,
+    "fy": null,
+    "keys": 0,
+    "files": 0
+  },
+  "v0.19/ITC_Recon_demo.xlsx": {
+    "kind": "Workbook",
+    "note": "ITC reconciliation workbook",
+    "tab": null,
+    "gstin": null,
+    "fy": null,
+    "keys": 0,
+    "files": 0
+  },
+  "v0.19/Revenue_Reco_demo.xlsx": {
+    "kind": "Revenue workbook",
+    "note": "Revenue reconciliation workbook: your reasons are read back",
+    "tab": null,
+    "gstin": null,
+    "fy": null,
+    "keys": 0,
+    "files": 0
+  }
+}
