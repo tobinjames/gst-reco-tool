@@ -1,5 +1,5 @@
 // Demo files for practising: a made-up company (not a real client), bundled so the page still works offline.
-import type { TabId } from './wizard';
+import { TABS, type TabId } from './tabs';
 
 const text = import.meta.glob('./demo/*/*.{json,csv}', { query: '?raw', import: 'default', eager: true }) as Record<
   string,
@@ -16,7 +16,7 @@ const fromDataUrl = (u: string): Uint8Array => Uint8Array.from(atob(u.slice(u.in
 
 /** the demo files of a tab, as File objects ready for the file drop */
 export function demoFiles(tab: TabId): File[] {
-  const dir = tab === 'annual' ? 'itc' : tab;
+  const dir = TABS[tab].demo;
   const out: File[] = [];
   const mk = (path: string, data: BlobPart) => {
     const name = path.split('/').pop()!;
