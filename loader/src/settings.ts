@@ -5,7 +5,8 @@
 import { DEFAULT_MATCH, MATCH_PRESETS, MatchOptions } from './recon';
 import { esc, store } from './util';
 
-export type TabId = 'itc' | 'annual' | 'flow' | 'revenue';
+import type { TabId } from './tabs';
+export type { TabId };
 
 /** Revenue reco: how a books customer without a GSTIN gets one from GSTR-1 */
 export interface CustSettings {

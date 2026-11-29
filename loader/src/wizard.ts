@@ -2,7 +2,8 @@
 // hides the rest with the `offstep` class, so the cards and their logic are untouched. The old stacked page is still
 // available with ?ui=classic.
 import { store } from './util';
-export type TabId = 'itc' | 'flow' | 'revenue' | 'annual';
+import { TABS, type TabId } from './tabs';
+export type { TabId };
 /** what the wizard needs to know about the page to decide if a step is ready */
 export interface Ctx {
   kinds: Set<string>; // file kinds loaded for this tab
@@ -213,19 +214,9 @@ export const NEEDS: Record<TabId, Need[]> = {
     { label: 'Registers', kinds: ['Register'], from: 'Tally, Zoho or Excel', optional: true },
   ],
 };
-const HOME: Record<TabId, [string, string]> = {
-  itc: ['Check purchase ITC', 'Compare GSTR-2B with your purchase register, month by month.'],
-  revenue: ['Check sales and revenue', 'Compare books, GSTR-1 and GSTR-3B for the year.'],
-  flow: ['Check the GST ledgers', 'Compare the portal ledgers with the GST accounts in your books.'],
-  annual: ['Prepare GSTR-9', 'Build the annual return workbook and the upload file.'],
-};
-const TAB_NAME: Record<TabId, string> = {
-  itc: 'Input Reco',
-  revenue: 'Revenue reco',
-  flow: 'GST ledger flow',
-  annual: 'Annual return',
-};
-const HELP: Record<TabId, string> = { itc: 'h-itc', flow: 'h-flow', revenue: 'h-rev', annual: 'h-annual' };
+const HOME = Object.fromEntries(Object.entries(TABS).map(([k, t]) => [k, t.home])) as unknown as Record<TabId, [string, string]>;
+const TAB_NAME = Object.fromEntries(Object.entries(TABS).map(([k, t]) => [k, t.name])) as Record<TabId, string>;
+const HELP = Object.fromEntries(Object.entries(TABS).map(([k, t]) => [k, t.help])) as Record<TabId, string>;
 const escH = (x: string) => x.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const el = (id: string) => document.getElementById(id);
 export const noteKey = (tab: string, step: string, gstin: string, fy: string) => `jjnote:${tab}:${step}:${gstin || '-'}:${fy}`;
