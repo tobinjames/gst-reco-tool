@@ -119,6 +119,14 @@ export interface AnalyseOptions {
   /** a single invoice at or above this share of the period's taxable sales is listed to confirm */
   largeShare?: number;
 }
+/** Indian grouping for the words of the pack: 1234567 -> 12,34,567 */
+const ind = (v: number) => {
+  const [i, d] = Math.abs(Math.round(v * 100) / 100)
+    .toFixed(v % 1 ? 2 : 0)
+    .split('.');
+  const rest = i.slice(0, -3);
+  return (v < 0 ? '-' : '') + (rest ? rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' : '') + i.slice(-3) + (d ? '.' + d : '');
+};
 const pct = (a: number, b: number) => (b ? a / b : 0);
 const fmtPct = (x: number) => {
   const a = Math.abs(x) * 100;
@@ -264,7 +272,7 @@ export function analyseSales(all: Row[], period: string, opts: AnalyseOptions = 
   const cn = credit.docs.size;
   if (cn)
     confirm.push(
-      `${cn} credit note${cn > 1 ? 's reduce' : ' reduces'} the sales and tax by Rs ${r2(credit.money.taxable)} taxable and Rs ${r2(credit.money.igst + credit.money.cgst + credit.money.sgst + credit.money.cess)} tax. Please confirm they were really issued.`,
+      `${cn} credit note${cn > 1 ? 's take' : ' takes'} Rs ${ind(credit.money.taxable)} off your sales (Rs ${ind(credit.money.igst + credit.money.cgst + credit.money.sgst + credit.money.cess)} of GST). Please confirm ${cn > 1 ? 'they were' : 'it was'} really issued.`,
     );
   if (debit.docs.size) confirm.push(`${debit.docs.size} debit note${debit.docs.size > 1 ? 's' : ''} add to the sales.`);
   const amended = rows.filter(r => r['Original Doc No']);
@@ -284,7 +292,7 @@ export function analyseSales(all: Row[], period: string, opts: AnalyseOptions = 
   for (const d of [...byDoc.values()].sort((a, b) => b.v - a.v).slice(0, 3))
     if (salesTaxable > 0 && d.v / salesTaxable >= largeShare && byDoc.size > 3)
       confirm.push(
-        `Invoice ${d.no} (${d.party}) is Rs ${r2(d.v)}, ${fmtPct(d.v / salesTaxable)} of the month's sales. Please confirm it.`,
+        `Invoice ${d.no} (${d.party}) is Rs ${ind(d.v)}, ${fmtPct(d.v / salesTaxable)} of the month's sales. Please confirm it.`,
       );
   const earlierDated = rows.filter(r => {
     const d = String(r['Doc Date'] || '');

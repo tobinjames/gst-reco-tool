@@ -129,12 +129,12 @@ async function main() {
     rs(a.total.taxable),
     rs(a.total.tax),
     'Alpha Traders',
-    'Your confirmation',
+    'Is this correct?',
     pack.ref,
-    'Series gap at INV-0003',
   ])
     assert.ok(text.includes(must), `PDF should contain "${must}"`);
-  assert.ok(doc.numPages >= 2 && doc.numPages <= 3, `pages ${doc.numPages}`);
+  assert.equal(doc.numPages, 1, 'the client summary is one page');
+  assert.ok(!text.includes('Series gap'), 'technical checks stay out of the client page');
 
   const x = await Reader.open(pack.xlsx);
   for (const s of [
@@ -149,6 +149,11 @@ async function main() {
     'Sales rows',
   ])
     assert.ok(x.has(s), `sheet ${s}`);
+  const conf = await x.sheet('To confirm');
+  assert.ok(
+    [...conf.values()].some(c => c.v === 'Series gap at INV-0003'),
+    'the checks are in the workings',
+  );
   const srow = await x.sheet('Sales rows');
   let sumS = 0,
     n = 0;
