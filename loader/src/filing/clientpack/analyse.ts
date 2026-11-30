@@ -47,6 +47,12 @@ export const periodName = (p: string, short = false) => {
   const m = MONTHS[+p.slice(0, 2) - 1] ?? p;
   return `${short ? m.slice(0, 3) : m} ${p.slice(2)}`;
 };
+/** "October 2026", or for a quarterly filer "July to September 2026" (the return period of a quarter is its last month) */
+export const periodLabel = (p: string, quarter = false) => {
+  if (!quarter) return periodName(p);
+  const m = +p.slice(0, 2);
+  return `${MONTHS[(m + 9) % 12]} to ${MONTHS[m - 1]} ${p.slice(2)}`;
+};
 export const prevPeriod = (p: string) =>
   p.slice(0, 2) === '01' ? `12${+p.slice(2) - 1}` : `${String(+p.slice(0, 2) - 1).padStart(2, '0')}${p.slice(2)}`;
 export const sameLastYear = (p: string) => `${p.slice(0, 2)}${+p.slice(2) - 1}`;
@@ -87,6 +93,8 @@ export interface Party {
 }
 export interface SalesAnalysis {
   period: string;
+  /** the words for the period: the month, or the three months of a quarter */
+  label: string;
   variant: Variant;
   /** B2B share of the taxable sales, 0..1 */
   b2bShare: number;
@@ -114,6 +122,8 @@ export interface SalesAnalysis {
 export interface AnalyseOptions {
   /** force a variant (the user may override the choice) */
   variant?: Variant;
+  /** a quarterly filer: the period is a quarter */
+  quarter?: boolean;
   /** how many periods in the trend chart */
   trendLength?: number;
   /** a single invoice at or above this share of the period's taxable sales is listed to confirm */
@@ -323,6 +333,7 @@ export function analyseSales(all: Row[], period: string, opts: AnalyseOptions = 
   if (newParties) changes.push(`${newParties} new customer${newParties > 1 ? 's' : ''} this month.`);
   return {
     period,
+    label: periodLabel(period, opts.quarter),
     variant,
     b2bShare,
     total,

@@ -613,6 +613,7 @@ export class FilingTab {
         const pack = await buildSalesPack(s, this.period, {
           gstin: this.gstin,
           legalName: s.client('Legal Name'),
+          frequency: this.freq,
           who: getWho() || 'James & James LLP',
           jsonSha: sha || undefined,
           today: todayIso(),
