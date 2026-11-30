@@ -115,6 +115,16 @@ export class Page {
     else if (fill) this.ops.push(`${col(fill)} rg ${p} f`);
     else if (stroke) this.ops.push(`${col(stroke)} RG ${lw} w ${p} S`);
   }
+  /** rounded rectangle (r = corner radius) */
+  rrect(x: number, y: number, w: number, h: number, r: number, fill?: Rgb, stroke?: Rgb, lw = 0.5) {
+    const k = 0.5523 * r,
+      X = x,
+      Y = A4.h - y - h;
+    const path = `${f(X + r)} ${f(Y)} m ${f(X + w - r)} ${f(Y)} l ${f(X + w - r + k)} ${f(Y)} ${f(X + w)} ${f(Y + r - k)} ${f(X + w)} ${f(Y + r)} c ${f(X + w)} ${f(Y + h - r)} l ${f(X + w)} ${f(Y + h - r + k)} ${f(X + w - r + k)} ${f(Y + h)} ${f(X + w - r)} ${f(Y + h)} c ${f(X + r)} ${f(Y + h)} l ${f(X + r - k)} ${f(Y + h)} ${f(X)} ${f(Y + h - r + k)} ${f(X)} ${f(Y + h - r)} c ${f(X)} ${f(Y + r)} l ${f(X)} ${f(Y + r - k)} ${f(X + r - k)} ${f(Y)} ${f(X + r)} ${f(Y)} c h`;
+    if (fill && stroke) this.ops.push(`${col(fill)} rg ${col(stroke)} RG ${lw} w ${path} B`);
+    else if (fill) this.ops.push(`${col(fill)} rg ${path} f`);
+    else if (stroke) this.ops.push(`${col(stroke)} RG ${lw} w ${path} S`);
+  }
   line(x1: number, y1: number, x2: number, y2: number, color: Rgb = [0.8, 0.82, 0.88], lw = 0.5) {
     this.ops.push(`${col(color)} RG ${lw} w ${f(x1)} ${f(A4.h - y1)} m ${f(x2)} ${f(A4.h - y2)} l S`);
   }
