@@ -29,6 +29,9 @@ New features of the current tool for the firm's staff to **prepare GSTR-1 and GS
 | 10 | Detect non-eligible ITC from purchase register / 2B by keywords (insurance, vehicle, auto, hotel, restaurant, others); only a suggestion, user confirms | §7.6 |
 | 11 | At year end the single file feeds the current annual return tool | §5, companion plan |
 | 12 | Also GSTR-3B preparation (title of the project) | §7.7 |
+| 13 | Before filing GSTR-1: a client dashboard (sales, GST, major parties) as a PDF to share for confirmation, for B2C-only, B2B-only and mixed clients; detailed Excel workings of the filing for the client (Tobin, 29 Nov 2026) | §7.8, §7.8.1 |
+| 14 | Before filing GSTR-3B: client summary for confirmation: no purchase register → party-wise 2B credits; with a register → comparison and missed credits; 3B summary of payable, ITC and cash, with late fee and interest highlighted; detailed 3B Excel workings (Tobin, 29 Nov 2026) | §7.8, §7.8.2, §7.7 |
+| 15 | Client data never goes into the public repository | §4a |
 
 ## 3. Honest limits (read before promising anything to staff)
 
@@ -48,6 +51,9 @@ New features of the current tool for the firm's staff to **prepare GSTR-1 and GS
 - Reasons / decisions are derived or chosen from lists, with logged overrides; no free-text accounting reasons.
 - Keep `npm run check` green, add real-file test cases (anonymised), and update the in-app Help whenever logic changes.
 - Do not produce source zips; the repo is the source of truth. Deliver the built HTML and the PR link.
+
+### 4a. Client data stays out of the repository (added 29 Nov 2026)
+The repository is public (it serves the GitHub Pages site). Rules: (1) the tool runs in the browser and never sends client data anywhere; (2) test fixtures and demo files are **fictional** (the demo company) or properly anonymised with `scripts/anonymise.ts`, never a real client's file; (3) `.gitignore` keeps client workbooks and packs (`Filing_*.xlsx`, client packs, PDFs) out of commits; (4) real client files used for checking stay on Tobin's computer or the project files, not in a pull request or an issue; (5) a pack's PDF and Excel are saved by the user to the client's folder, not by the tool.
 
 ## 5. Workbook contract (version 1)
 
@@ -131,6 +137,7 @@ Derivation rules the tool should propose (all editable in config): GSTIN present
 - Outputs per period: matched / in 2B only / in books only / mismatched, supplier-wise totals, claimable ITC by head (the current tool's Summary logic: MIN of books and 2B on matched rows).
 
 ### 7.5 Client vendor confirmation (when no purchase register)
+*(Implemented inside the `clientpack` module, §7.8.2; the text below is the specification of the statement, the Excel and the re-import.)*
 - Trigger: a period (or range) with 2B loaded and no register. The tool builds a **vendor-wise statement from `GSTR2B`**: supplier, GSTIN, number of invoices, taxable, tax by head, with a blocked-credit hint column.
 - **PDF summary** for the client (Aptos is not embeddable in PDF without the font file; use an embedded open font or the firm's licensed font file *(decision needed)*): client and period header, firm letterhead/logo, plain explanation ("These are purchases the GST portal shows against you; please confirm which are genuinely yours"), vendor-wise table (top N and "others"), totals, confirm/dispute tick boxes, signature and date, return-by date. Generate in the browser with a small PDF library (e.g. pdf-lib or jsPDF, pinned version).
 - **Excel detail** for the client: one row per 2B invoice with columns *Client response* (Confirmed / Not ours / Different amount / Not received yet), *Amount per client*, *Remarks*, with drop-down lists, locked columns for the data, a Version/Round id and a cell protecting the round id so a wrong file is not re-imported. Readable by a non-accountant: supplier name first, plain headings, no codes.
@@ -149,7 +156,44 @@ Derivation rules the tool should propose (all editable in config): GSTIN present
 - Compute from workbook data: 3.1(a) outward taxable, (b) zero-rated, (c) nil/exempt, (d) inward RCM (purchases flagged RCM), (e) non-GST; 3.2 inter-state to unregistered / composition / UIN by POS; 4(A) ITC available (from 2B matched, claim period = this period; import of goods and services; RCM; ISD), 4(B) reversals (rules 38, 42, 43, 17(5) blocked, others), 4(D) ineligible; 5 inward nil/exempt/non-GST; 6.1 tax payable vs paid by ITC / cash with set-off order. Compare with the **auto-drafted 3B** values if the user supplies the portal's 3B JSON or PDF *(the portal's auto-population and editability rules changed in 2025; verify what is still editable)*.
 - Values **actually filed** are entered/imported afterwards and stored beside the prepared ones with the difference. The annual tool reads the filed values, not the prepared ones.
 - 3B JSON generation for the portal's offline upload: phase 3 (§12), after GSTR-1 and matching are solid.
-- Interest and late fee are out of scope in v1 (show a reminder only).
+- **Interest and late fee are in scope** (changed 29 Nov 2026, Tobin): the 3B working shows the tax payable, the ITC used and the **cash to pay** by head, and highlights **late fee** (GSTR-1 and GSTR-3B, by days late and turnover band, nil-return rate) and **interest under section 50** (on the tax paid in cash late; the higher rate on ITC claimed in excess). Inputs: due date (a dated `config` table, QRMP dates by state group), the **date of filing** the user plans (default today), and for interest the tax that is paid late. Rates, caps and dates are `config` entries marked *(verify)*, never hard-coded in the module.
+- **Cash to pay needs the opening balances** of the electronic credit and cash ledgers. Two ways, the user's choice: drop the portal's Credit and Cash ledger exports (the GST ledger flow tab already reads them: reuse that reader), or type the balances in. Without them the summary shows the liability and the ITC used, and says "cash to pay depends on the ledger balances".
+
+### 7.8 Client confirmation packs (added 29 Nov 2026, Tobin)
+
+Before filing, the client sees a plain summary and confirms. Each pack is **a PDF for the client plus an Excel with the detailed workings**, made in the browser from the workbook tables (nothing is sent anywhere), and the confirmation is recorded in the sign-off log.
+
+**New module `clientpack`** (all client-facing outputs). It only **reads** the contract tables (`Sales`, `Purchases`, `GSTR2B`, `Match`, `ITC`, `GSTR3B`, `Periods`) and writes `Vendor_Confirm` and `SignOff`; it contains no tax rules (those stay in `sales`, `gstr1`, `itc`, `gstr3b`). It absorbs the vendor statement of §7.5 (the party-wise credit summary is the same output); re-import of the returned Excel stays here too. Shared PDF and Excel helpers live in `clientpack/common-out` (not in the other modules).
+
+#### 7.8.1 Before GSTR-1: sales summary dashboard
+- **PDF: one simple page** (Tobin, 30 Nov 2026: simple, modern, understandable by an SME owner; **current month or quarter only**; **no charts**; **no confirmation box**, the client replies by message). A quarterly (QRMP) client's pack covers the quarter. Contents: "Your sales for <month or quarter>", two big boxes (total sales, GST on these sales), the tax by type in one line, then one part chosen from the data (the user can override):
+  - *B2B-only client*: biggest customers (top 4 and "others") with share bars.
+  - *B2C-only client*: sales by GST rate.
+  - *Mixed client*: businesses against retail, and the top 3 business customers.
+  - A yellow "Please have a look at" note (at most two points: credit notes, amendments, one very large invoice, invoices dated in another month), then "Does this look right? Please reply to us by <date>". The technical checks, state split, HSN and document series stay in the Excel workings, not on the page. A pack reference (period + short fingerprint of the JSON) sits in the footer.
+- **Excel workings for the client** (the same workbook style as the other workpapers: Index, Instructions, readable formulas): Summary, Section-wise (B2B, B2CL, B2CS, exports, notes, advances, nil/exempt) with the invoice lines, Party-wise, Month and rate trend, HSN summary, Document series, Amendments, and the checks list. Values come from the Sales rows the JSON is built from, so the workings equal the JSON (round-trip test, as §10.5).
+- It is made after *Check & JSON* and before *Mark prepared*; the user may produce it as often as the data changes (each carries its fingerprint).
+
+#### 7.8.2 Before GSTR-3B: credits and tax summary
+Three parts, shown in this order in one PDF (and one workings Excel):
+1. **Credits to take (ITC).**
+   - *No purchase register* (the client does not share one): **party-wise summary of the credits in GSTR-2B** (supplier, GSTIN, invoices, taxable, tax by head, blocked-credit hint), top suppliers and others, with the confirmation block: all credits in 2B will be taken unless the client marks a supplier or invoice as not theirs. The detailed Excel lists every 2B invoice with the Confirmed / Not ours / Different amount / Not received columns (§7.5) and is re-imported.
+   - *Purchase register available*: **comparison** matched / in 2B only (**missed credits**: the client has the credit in 2B but has not booked the purchase, with supplier and amount) / in books only (**do not claim yet**: not in 2B) / value differences, supplier-wise, plus the ITC claimable by head. Missed credits and "in books only" are listed first because they need the client's answer.
+   - Blocked-credit suggestions of §7.6 (confirmed ones) and reversals shown as "credit we will not take, and why".
+2. **3B summary** (one page): outward liability by head (from the sales that went into the GSTR-1), RCM, **ITC available and used** by head, the **set-off** (ITC against IGST, CGST, SGST in the legal order), **cash to pay by head**, and carry-forward of ITC. Comparison with the previous month. **Late fee and interest are highlighted** (red box) with the days, rate and basis, or "none: filed in time", and the cash needed including them.
+3. **Confirmation block**: the amounts the client approves (cash to pay and ITC taken), name, signature, date, reference.
+- **Excel 3B workings** like the GSTR-1 workings: Index, each 3B table (3.1, 3.2, 4, 5, 6.1) with the rows and where each number comes from (sheet, row ids), ITC detail, set-off, interest and late-fee working with the dates used, and the differences against the portal's auto-drafted 3B when supplied.
+- Needs `gstr3b`, `itc`, `purchases` (§12 phases 2 and 3); the party-wise 2B summary needs only `GSTR2B` and can ship earlier.
+
+#### 7.8.3 Confirmation and record
+- A pack is **evidence, not a signature**: the client replies by mail or signs the printed PDF. The user records it with a button *Client confirmed* (name, date, how: mail / signed copy / phone) which adds a sign-off entry carrying the pack reference. Filing can proceed without it, but the *Sign-off* step shows "client confirmation missing" as a warning (not a block).
+- The PDF and Excel are **not stored in the workbook** (size, privacy); only the pack reference, who made it, when, and the confirmation entry are.
+
+#### 7.8.4 Build notes
+- **PDF generation in the browser** with a small pinned library (pdf-lib with an embedded open font so the rupee sign and Indian digit grouping print; or a hand-written writer using the built-in Helvetica and "Rs"). Charts are drawn as vector bars and lines (no canvas, no images except the J&J logo). *(Decision for Tobin: library with embedded font, or no library and "Rs".)*
+- Branding: J&J logo (blue/black/white) and #2C388E (existing rule). Client-facing wording is plain; no match codes or internal jargon.
+- Excel with `xlsxbook.ts` and `wpfront.ts` (workpaper format rules: Aptos, index, readable formulas).
+- Tests: the PDF text is extracted with pdf.js (already in the loader) and compared with the numbers of the workbook; the variant choice is tested on B2B-only, B2C-only and mixed fixtures; the workings Excel is read back and equals the JSON/3B values.
 
 ## 8. Sign-off log: who prepared, who reviewed
 
@@ -207,7 +251,8 @@ loader/src/filing/
   gstr1/         GSTR-1 JSON generator, pre-generation validation, optional preview comparison, GSTR-1 summary
   purchases/     saving Input Reco matches (match codes) into Purchases / GSTR2B / Match sheets; no matching logic of its own
   itc/           blocked-credit (Sec 17(5)) keyword engine, suggestions, confirmations, schedule
-  vendorconfirm/ vendor-wise statement, client PDF summary, client Excel detail, re-import of responses
+  clientpack/    client confirmation packs (PDF + Excel workings): GSTR-1 sales dashboard, 2B credits (party-wise or comparison), 3B summary;
+                 vendor-wise statement and re-import of responses (was `vendorconfirm`)
   gstr3b/        3B working from workbook data, filed-value capture, later the 3B JSON
   config/        dated GSTN config: JSON schema versions, thresholds, HSN rules, keyword groups, section codes
 loader/src/filingbridge/   annual-return reader and adapter (reads the workbook, returns the rows the annual tab already uses)
@@ -220,7 +265,7 @@ loader/src/filingbridge/   annual-return reader and adapter (reads the workbook,
 | `gstr1` | reads Sales, Periods; writes Periods (JSON name, fingerprint) | `common`, `gstr1.ts` (the existing reader, for round-trip tests and preview) | `sales` (reads the Sales sheet, not its code) | tests: round trip, validations, preview; Help section |
 | `purchases` | writes Purchases, GSTR2B, Match | `common`, `recon.ts`, `gstr2b.ts`, `review.ts`, `settings.ts` | `itc`, `vendorconfirm` | golden test equal to Input Reco |
 | `itc` | reads Purchases, GSTR2B; writes ITC | `common`, `config` | `purchases` code | keyword tests with false-positive cases |
-| `vendorconfirm` | reads GSTR2B; writes Vendor_Confirm | `common`, PDF library | `itc`, `purchases` code | PDF and Excel round trip |
+| `clientpack` | reads Sales, Purchases, GSTR2B, Match, ITC, GSTR3B, Periods; writes Vendor_Confirm, SignOff | `common`, `config`, PDF library, `xlsxbook.ts`, `wpfront.ts` | `sales`, `gstr1`, `itc`, `purchases`, `gstr3b` code | PDF text and Excel round trips; variant tests |
 | `gstr3b` | reads Sales, Purchases, ITC, Match; writes GSTR3B | `common`, `gstr3b.ts` reader | `gstr1` code | tests on demo samples |
 | `filingbridge` | reads the whole workbook; writes nothing | `common` contract only, `gstr1.ts`, `gstr2b.ts`, `register.ts` shapes | UI code | equivalence tests (companion plan §7) |
 
@@ -299,8 +344,9 @@ Now: the table list and columns, stable `Row Id`s, period and lock status on eve
 |---|---|---|
 | 0 (2 days) | Freeze workbook contract and `ClientStore` interface; set up `filing/` skeleton, `common`, import-boundary test, tab behind a flag; decide open questions | contract doc merged, empty tab registered |
 | 1 | `sales` (upload, manual entry, section codes) and `gstr1` (JSON, validation), sign-off log in `common` | JSON accepted by the portal on a test client |
-| 2 | `purchases` (save Input Reco matches into the workbook), `itc` (blocked credit), `vendorconfirm` | matching equals Input Reco on the golden case |
-| 3 | `gstr3b` (working, filed-value capture), optional preview check in `gstr1`, Close-the-year in `common`, optional Cloudflare Access login for the hosted copy | reviewer flow works end to end with 2 people |
+| 1b | `clientpack`: GSTR-1 client dashboard (PDF, three variants) and Excel workings, client-confirmed record (§7.8.1, §7.8.3) | Tobin and a staff member can send a pack to a live client before filing |
+| 2 | `purchases` (save Input Reco matches into the workbook), `itc` (blocked credit), `clientpack` credits part: party-wise 2B summary (no register) and comparison with missed credits (§7.8.2 part 1) | matching equals Input Reco on the golden case |
+| 3 | `gstr3b` (working, filed-value capture, interest and late fee), `clientpack` 3B summary and workings (§7.8.2 parts 2 and 3), optional preview check in `gstr1`, Close-the-year in `common`, optional Cloudflare Access login for the hosted copy | reviewer flow works end to end with 2 people |
 | 4 | `filingbridge` (annual-return adapter, companion plan), later 3B JSON | annual numbers unchanged vs the register route; workbook vs portal differences listed |
 
 Each row is one or more pull requests, one module each, with its own tests, Help section and module README.
@@ -329,7 +375,7 @@ Still open (3 is answered, kept for numbering):
 
 You are building a new tool inside the GitHub repo `tobinjames/gst-reco-tool` (private; owner is James & James LLP, Tobin James). Read first, in this order: `docs/HANDOVER.md`, `docs/filing-tool/01-filing-tool-prompt-and-handover.md` (Part A is your specification and says what is open), `docs/filing-tool/02-annual-return-integration-plan.md`. Then read `loader/src/register.ts`, `recon.ts`, `gstr2b.ts`, `gstr1.ts`, `xlsxbook.ts`, `state.ts`, `wpfront.ts`, `util.ts` and `loader/test/`.
 
-**What to build.** New features inside the existing loader (`loader/`), as a new tab under `loader/src/filing/`, split into separate modules (`common`, `sales`, `gstr1`, `purchases`, `itc`, `vendorconfirm`, `gstr3b`, `config`, plus `filingbridge` for the annual return) as laid out in §10.2 of the handover: each module has its own folder, engine, steps, tests, Help section and README, and modules talk to each other only through the contract tables via `ClientStore` (workbook sheets now, a database later), never through each other's code, and never read or write sheets directly. Follow the pattern of `flow/` and `revenue/` and register the tab through `wizard.ts`. Do not create a separate app. Reuse `register.ts`, `recon.ts`, `gstr2b.ts`, `gstr1.ts`, `xlsxbook.ts`, `state.ts`, `wpfront.ts`, `util.ts` and the Input Reco matching rather than rewriting them. One Excel workbook per client GSTIN holds all periods and grows with every filing. It must: take a sales register or manual entry; derive a section code (b2b, b2cl, b2cs, …) and return period per row, editable by the user; validate and generate the GSTR-1 JSON in the current GSTN format (use official sample payloads, never guess field names); optionally compare a portal GSTR-1 preview with the data; keep purchase-register vs 2B match codes in the workbook using the Input Reco matching; produce client vendor confirmation (PDF summary and Excel detail, re-importable) when there is no purchase register; suggest blocked credit (Sec 17(5)) by keywords showing the hit and the usual exceptions, which the user confirms or overrides; prepare GSTR-3B figures and record the values actually filed; keep a sign-off log (who prepared, who reviewed) in a sheet protected with a password. A filed period is locked for good (corrections are amendments in a later period). The workbook layout in §5 of the handover is a contract with the annual return: do not change it without a schema version bump and a migration.
+**What to build.** New features inside the existing loader (`loader/`), as a new tab under `loader/src/filing/`, split into separate modules (`common`, `sales`, `gstr1`, `purchases`, `itc`, `clientpack`, `gstr3b`, `config`, plus `filingbridge` for the annual return) as laid out in §10.2 of the handover: each module has its own folder, engine, steps, tests, Help section and README, and modules talk to each other only through the contract tables via `ClientStore` (workbook sheets now, a database later), never through each other's code, and never read or write sheets directly. Follow the pattern of `flow/` and `revenue/` and register the tab through `wizard.ts`. Do not create a separate app. Reuse `register.ts`, `recon.ts`, `gstr2b.ts`, `gstr1.ts`, `xlsxbook.ts`, `state.ts`, `wpfront.ts`, `util.ts` and the Input Reco matching rather than rewriting them. One Excel workbook per client GSTIN holds all periods and grows with every filing. It must: take a sales register or manual entry; derive a section code (b2b, b2cl, b2cs, …) and return period per row, editable by the user; validate and generate the GSTR-1 JSON in the current GSTN format (use official sample payloads, never guess field names); optionally compare a portal GSTR-1 preview with the data; keep purchase-register vs 2B match codes in the workbook using the Input Reco matching; produce client vendor confirmation (PDF summary and Excel detail, re-importable) when there is no purchase register; suggest blocked credit (Sec 17(5)) by keywords showing the hit and the usual exceptions, which the user confirms or overrides; prepare GSTR-3B figures and record the values actually filed; keep a sign-off log (who prepared, who reviewed) in a sheet protected with a password. A filed period is locked for good (corrections are amendments in a later period). The workbook layout in §5 of the handover is a contract with the annual return: do not change it without a schema version bump and a migration.
 
 **Rules.**
 - Plan before coding. Post the plan (phases, risks, questions) and wait for Tobin's go. Build in the phases of §12; each phase is a pull request that passes `npm run check`.
