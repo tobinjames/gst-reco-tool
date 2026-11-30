@@ -3,7 +3,7 @@
 import { C, SheetSpec, serial, writeBook } from '../../xlsxbook';
 import { FrontMeta, SheetInfo, how, indexSheet, instructionsSheet, heading, sheetLink } from '../../wpfront';
 import { Row, r2 } from '../common';
-import { GROUPS, SalesAnalysis, groupOf, periodName, signOf } from './analyse';
+import { SalesAnalysis, groupOf, signOf } from './analyse';
 
 export interface WorkingsInfo {
   legalName: string;
@@ -23,11 +23,11 @@ const sec = (t: string, n: number): C[] => [{ v: t, s: 'sec' }, ...Array(n - 1).
 
 export async function salesWorkings(a: SalesAnalysis, periodRows: Row[], info: WorkingsInfo): Promise<Uint8Array> {
   const meta: FrontMeta = {
-    title: `GSTR-1 workings: ${periodName(a.period)}`,
+    title: `GSTR-1 workings: ${a.label}`,
     legalName: info.legalName,
     gstin: info.gstin,
     fy: info.fy,
-    period: periodName(a.period),
+    period: a.label,
     builtAt: info.builtAt,
     version: info.version,
     extra: [
@@ -47,7 +47,7 @@ export async function salesWorkings(a: SalesAnalysis, periodRows: Row[], info: W
 
   // ---- Sales rows (source data)
   const src: C[][] = [
-    ...heading(`Sales rows of ${periodName(a.period)}`, meta),
+    ...heading(`Sales rows of ${a.label}`, meta),
     [
       {
         v: 'One row per invoice and rate, exactly as held in the client workbook. Columns R to X are worked out: credit notes count negative, advances move tax only.',
@@ -128,7 +128,7 @@ export async function salesWorkings(a: SalesAnalysis, periodRows: Row[], info: W
 
   // ---- Summary
   const S: C[][] = [
-    ...heading(`Summary of ${periodName(a.period)}`, meta),
+    ...heading(`Summary of ${a.label}`, meta),
     [],
     hdr(['', 'Taxable value', 'GST', 'How it is worked out']),
     [
@@ -175,7 +175,6 @@ export async function salesWorkings(a: SalesAnalysis, periodRows: Row[], info: W
     [sheetLink('Party-wise'), '', '', how('customers ranked by sales')],
     [sheetLink('Rates and states'), '', '', how('sales by GST rate and by state of supply')],
     [sheetLink('HSN summary'), '', '', how('as filed in the HSN table')],
-    [sheetLink('Trend'), '', '', how('this period against earlier ones')],
     [sheetLink('To confirm'), '', '', how('points the client is asked to look at')],
   ];
 
@@ -299,21 +298,6 @@ export async function salesWorkings(a: SalesAnalysis, periodRows: Row[], info: W
       ]);
     });
 
-  // ---- Trend
-  const Tr: C[][] = [
-    ...heading('This period against the earlier ones', meta),
-    [{ v: 'Figures of the earlier periods come from the same client workbook (Sales table, rows not void).', s: 'note' }],
-    hdr(['Period', 'Taxable value', 'GST', 'Documents']),
-    ...a.trend.map((t): C[] => [
-      { v: periodName(t.period), s: t.here ? 'bold' : undefined },
-      { v: t.taxable, s: 'num' },
-      { v: t.tax, s: 'num' },
-      t.docs,
-    ]),
-    [],
-    ...a.changes.map((c): C[] => [{ v: c, s: 'wrap' }]),
-  ];
-
   // ---- To confirm
   const Cf: C[][] = [
     ...heading('Points for the client to confirm, and checks made', meta),
@@ -334,7 +318,6 @@ export async function salesWorkings(a: SalesAnalysis, periodRows: Row[], info: W
     { name: 'Party-wise', role: 'Working', about: 'Customers with a GSTIN, largest first, with their share.' },
     { name: 'Rates and states', role: 'Working', about: 'Sales by GST rate and by state of supply.' },
     { name: 'HSN summary', role: 'Working', about: 'Sales by HSN/SAC and rate, as reported in the HSN table of GSTR-1.' },
-    { name: 'Trend', role: 'Working', about: 'The period against the earlier months.' },
     { name: 'To confirm', role: 'Reference', about: 'Points the client is asked to confirm and the checks made before filing.' },
     { name: SRC, role: 'Source data', about: 'The sales rows the GSTR-1 JSON is built from.' },
   ];
@@ -342,10 +325,7 @@ export async function salesWorkings(a: SalesAnalysis, periodRows: Row[], info: W
     {
       heading: 'What this is',
       lines: [
-        [
-          'Purpose',
-          `The workings behind the sales summary sent to the client before GSTR-1 for ${periodName(a.period)} is filed.`,
-        ],
+        ['Purpose', `The workings behind the sales summary sent to the client before GSTR-1 for ${a.label} is filed.`],
         ['Source', 'The sheet Sales rows. Everything else is a formula over it.'],
         ['Reference', `Pack reference ${info.ref} ties this file to the summary PDF and to the GSTR-1 JSON it describes.`],
       ],
@@ -372,7 +352,6 @@ export async function salesWorkings(a: SalesAnalysis, periodRows: Row[], info: W
     { name: 'Party-wise', rows: P, widths: [7, 34, 20, 16, 14, 14] },
     { name: 'Rates and states', rows: R, widths: [30, 16, 14, 10] },
     { name: 'HSN summary', rows: H, widths: [14, 9, 16, 13, 13, 13, 11] },
-    { name: 'Trend', rows: Tr, widths: [26, 16, 14, 12] },
     { name: 'To confirm', rows: Cf, widths: [120] },
     srcSheet,
   ]);

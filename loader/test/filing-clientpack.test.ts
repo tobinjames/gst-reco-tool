@@ -91,14 +91,14 @@ async function main() {
     assert.ok(Math.abs(a.total.taxable - jt) < 0.5, `${kind}: taxable ${a.total.taxable} vs json ${jt}`);
     assert.ok(Math.abs(a.total.tax - jx) < 0.5, `${kind}: tax ${a.total.tax} vs json ${jx}`);
     assert.equal(a.variant, kind, `variant of a ${kind} client`);
-    assert.ok(a.trend.length === 2 && a.trend[1].here);
-    assert.ok(a.previous && a.previous.period === '092026');
     if (kind === 'b2c') assert.equal(a.topParties.length, 0);
     else assert.equal(a.topParties[0].name, 'Alpha Traders');
   }
   const mixed = analyseSales(sales('mixed'), P);
   assert.ok(mixed.confirm.some(c => /credit note/.test(c)));
   assert.equal(analyseSales(sales('b2b'), P, { variant: 'mixed' }).variant, 'mixed', 'the user may override');
+  assert.equal(analyseSales(sales('b2b'), '062026', { quarter: true }).label, 'April to June 2026');
+  assert.equal(analyseSales(sales('b2b'), P).label, 'October 2026');
   assert.equal(rs(1234567), 'Rs 12,34,567');
   assert.equal(rs(-5), '-Rs 5');
 
@@ -129,7 +129,7 @@ async function main() {
     rs(a.total.taxable),
     rs(a.total.tax),
     'Alpha Traders',
-    'Is this correct?',
+    'Does this look right?',
     pack.ref,
   ])
     assert.ok(text.includes(must), `PDF should contain "${must}"`);
@@ -144,7 +144,6 @@ async function main() {
     'Party-wise',
     'Rates and states',
     'HSN summary',
-    'Trend',
     'To confirm',
     'Sales rows',
   ])

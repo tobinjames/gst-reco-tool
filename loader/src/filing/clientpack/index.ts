@@ -11,6 +11,8 @@ export { rs } from './salespdf';
 export interface SalesPackOptions extends AnalyseOptions {
   gstin: string;
   legalName: string;
+  /** Monthly or QRMP: a quarterly filer's pack covers the quarter */
+  frequency?: 'Monthly' | 'QRMP';
   /** who makes the pack */
   who: string;
   /** SHA-256 of the GSTR-1 JSON the pack describes (first 8 characters go into the reference); none before the JSON is made */
@@ -40,7 +42,7 @@ export function packRef(period: string, jsonSha?: string) {
 /** make the GSTR-1 client pack of one period from the workbook; nothing is written until `recordPack` is called */
 export async function buildSalesPack(store: ClientStore, period: string, o: SalesPackOptions): Promise<SalesPack> {
   const all = await store.readRows('Sales');
-  const analysis = analyseSales(all, period, o);
+  const analysis = analyseSales(all, period, { ...o, quarter: o.frequency === 'QRMP' });
   const ref = packRef(period, o.jsonSha);
   const info: PackInfo = {
     legalName: o.legalName,

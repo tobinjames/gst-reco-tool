@@ -1,8 +1,8 @@
-// The GSTR-1 client summary: ONE A4 page a small-business owner can read in a minute and confirm. Big numbers, plain words,
-// one chart, who the sales were to, a few things to look at, and a clear "Is this correct?" box. The detail is in the Excel workings.
+// The GSTR-1 client summary: ONE A4 page a small-business owner can read in a minute and confirm by reply. Big numbers, plain words,
+// who the sales were to and a few things to look at. No charts, no tick boxes. The detail is in the Excel workings.
 import { Doc, Page, A4, BRAND, hex, fit, textWidth, Rgb } from './pdf';
 import { LOGO_PATHS } from './logo';
-import { SalesAnalysis, periodName } from './analyse';
+import { SalesAnalysis } from './analyse';
 
 export interface PackInfo {
   legalName: string;
@@ -70,41 +70,6 @@ function row(p: Page, y: number, label: string, share: number, amount: string, s
   p.text(M + W, y + 9, amount, { size: 10, bold: true, color: INK, align: 'right' });
   return y + 22;
 }
-/** last months as soft bars, this month in the brand colour */
-function chart(p: Page, y: number, a: SalesAnalysis) {
-  const h = 76,
-    n = a.trend.length;
-  if (n < 2) return y;
-  const max = Math.max(...a.trend.map(t => Math.max(t.taxable, 0)), 1);
-  const slot = W / n,
-    bw = Math.min(54, slot - 18);
-  a.trend.forEach((t, i) => {
-    const x = M + i * slot + (slot - bw) / 2;
-    const bh = Math.max(4, (Math.max(t.taxable, 0) / max) * (h - 26));
-    p.rrect(x, y + h - 14 - bh, bw, bh, 4, t.here ? BRAND : LIGHT);
-    p.text(x + bw / 2, y + h - 19 - bh, shortMoney(t.taxable), {
-      size: 8,
-      bold: !!t.here,
-      color: t.here ? BRAND : MUTED,
-      align: 'center',
-    });
-    p.text(x + bw / 2, y + h, periodName(t.period, true), {
-      size: 8.5,
-      bold: !!t.here,
-      color: t.here ? INK : MUTED,
-      align: 'center',
-    });
-  });
-  return y + h + 14;
-}
-/** 7,68,100 -> "7.7 L", 1,25,00,000 -> "1.25 Cr" for chart labels */
-function shortMoney(v: number) {
-  const a = Math.abs(v);
-  if (a >= 1e7) return `${(v / 1e7).toFixed(2)} Cr`;
-  if (a >= 1e5) return `${(v / 1e5).toFixed(1)} L`;
-  if (a >= 1e3) return `${(v / 1e3).toFixed(0)} K`;
-  return String(Math.round(v));
-}
 function card(p: Page, x: number, y: number, w: number, h: number, label: string, value: string, sub?: string, accent = false) {
   p.rrect(x, y, w, h, 10, accent ? BRAND : SOFT);
   p.text(x + 16, y + 22, label, { size: 9.5, color: accent ? hex('DDE1F2') : MUTED });
@@ -114,9 +79,9 @@ function card(p: Page, x: number, y: number, w: number, h: number, label: string
 
 export function salesPdf(a: SalesAnalysis, info: PackInfo): Uint8Array {
   const doc = new Doc();
-  doc.title = `Sales summary ${periodName(a.period)} - ${info.legalName}`;
+  doc.title = `Sales summary ${a.label} - ${info.legalName}`;
   const p = doc.add();
-  const month = periodName(a.period);
+  const month = a.label;
 
   // header
   p.svg(LOGO_PATHS, M, 30, 0.1, BRAND);
@@ -141,27 +106,17 @@ export function salesPdf(a: SalesAnalysis, info: PackInfo): Uint8Array {
   );
   card(p, M + cw + 12, y, cw, 82, 'GST on these sales', rs(a.total.tax), 'to be reported in your GSTR-1');
   y += 100;
-  // one plain sentence about the change
-  const d = a.previous && a.previous.taxable ? (a.total.taxable - a.previous.taxable) / a.previous.taxable : null;
-  if (d !== null && a.previous) {
-    const up = d >= 0;
-    const pill = `${up ? 'Up' : 'Down'} ${pct(Math.abs(d))} from ${periodName(a.previous.period)}`;
-    const pw = textWidth(pill, 9.5, true) + 24;
-    p.rrect(M, y - 12, pw, 20, 10, up ? hex('E4F5EC') : hex('FDECEA'));
-    p.text(M + 12, y + 2, pill, { size: 9.5, bold: true, color: up ? GOOD : hex('B3261E') });
-    if (a.newParties)
-      p.text(M + pw + 12, y + 2, `${a.newParties} new customer${a.newParties > 1 ? 's' : ''}`, { size: 9.5, color: MUTED });
-    y += 26;
-  } else y += 6;
-
-  // trend
-  if (a.trend.length >= 2) {
-    y = section(p, y + 6, 'Last few months', 'taxable sales');
-    y = chart(p, y + 4, a);
-  }
+  // the tax by type, in one plain line
+  const parts = [
+    ['CGST', a.total.cgst],
+    ['SGST', a.total.sgst],
+    ['IGST', a.total.igst],
+    ['Cess', a.total.cess],
+  ].filter(([, v]) => v);
+  p.text(M, y + 4, parts.map(([k, v]) => `${k} ${rs(v as number)}`).join('     '), { size: 10, color: MUTED });
+  y += 34;
 
   // who the sales were to
-  y += 10;
   const b2b = a.byGroup.find(g => g.group === 'B2B')?.money.taxable ?? 0,
     b2c = a.byGroup.find(g => g.group === 'B2C')?.money.taxable ?? 0;
   if (a.variant === 'b2b') {
@@ -181,6 +136,7 @@ export function salesPdf(a: SalesAnalysis, info: PackInfo): Uint8Array {
     y = row(p, y, 'Businesses (with GSTIN)', b2b / (b2b + b2c || 1), rs(b2b), true);
     y = row(p, y, 'Retail customers', b2c / (b2b + b2c || 1), rs(b2c), true);
     y += 4;
+    if (a.topParties.length) p.text(M, (y += 8), 'Biggest business customers', { size: 9, color: MUTED }), (y += 8);
     for (const t of a.topParties.slice(0, 3)) y = row(p, y, t.name, t.share, rs(t.taxable));
   }
 
@@ -200,36 +156,29 @@ export function salesPdf(a: SalesAnalysis, info: PackInfo): Uint8Array {
     }
     y += h + 12;
   }
-  // confirm
-  const cy = Math.max(y + 2, 560);
-  p.rrect(M, cy, W, 148, 12, undefined, BRAND, 1.4);
-  p.text(M + 20, cy + 28, 'Is this correct?', { size: 15, bold: true, color: BRAND });
-  p.text(M + 20, cy + 46, `If yes, we will file your GSTR-1 for ${month} with these figures.`, { size: 10, color: INK });
-  tick(p, M + 20, cy + 62, 'Yes, go ahead');
-  tick(p, M + 150, cy + 62, 'No, I have a question');
-  if (info.dueNote) p.text(M + 20, cy + 92, fit(info.dueNote, W - 40, 8.5), { size: 8.5, color: MUTED });
-  p.line(M + 20, cy + 112, M + 250, cy + 112, MUTED);
-  p.text(M + 20, cy + 124, 'Name and signature', { size: 8.5, color: MUTED });
-  p.line(M + 275, cy + 112, M + 400, cy + 112, MUTED);
-  p.text(M + 275, cy + 124, 'Date', { size: 8.5, color: MUTED });
-  if (info.replyBy)
-    p.text(M + W - 20, cy + 28, `Please reply by ${info.replyBy}`, { size: 9.5, bold: true, color: INK, align: 'right' });
-  p.text(M + 20, cy + 142, `Reference ${info.ref}`, { size: 8, color: MUTED });
+  // closing line: the client simply replies to the message that carried this page
+  const cy = y + 14;
+  const ask = wrap(
+    `Please reply to us${info.replyBy ? ` by ${info.replyBy}` : ''} to confirm, or tell us what to change. We file your GSTR-1 after you confirm.`,
+    W - 40,
+    10,
+  );
+  const ch = 52 + ask.length * 13 + (info.dueNote ? 16 : 0);
+  p.rrect(M, cy, W, ch, 12, SOFT);
+  p.text(M + 20, cy + 28, 'Does this look right?', { size: 14, bold: true, color: BRAND });
+  ask.forEach((t, i) => p.text(M + 20, cy + 48 + i * 13, t, { size: 10, color: INK }));
+  if (info.dueNote) p.text(M + 20, cy + 48 + ask.length * 13 + 6, fit(info.dueNote, W - 40, 8.5), { size: 8.5, color: MUTED });
 
   return doc.build(pg => {
     pg.text(
       M,
       A4.h - 28,
-      `Prepared by ${info.preparedBy || 'James & James LLP'}, Chartered Accountants, on ${info.preparedOn}. Full workings are in the Excel file sent with this page.`,
+      `Prepared by ${info.preparedBy || 'James & James LLP'}, Chartered Accountants, on ${info.preparedOn}. Full workings are in the Excel file sent with this page.   Ref. ${info.ref}`,
       {
         size: 7.5,
         color: MUTED,
       },
     );
   });
-}
-function tick(p: Page, x: number, y: number, label: string) {
-  p.rrect(x, y, 14, 14, 3, undefined, MUTED, 1);
-  p.text(x + 22, y + 11, label, { size: 10.5, color: INK });
 }
 export type { Rgb };
