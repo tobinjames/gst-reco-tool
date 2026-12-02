@@ -319,7 +319,7 @@ export function helpHtml(): string {
     <h3>Good to know about registers</h3>
     <ul>
       <li>Any .xlsx or .csv works. Title rows above the header are fine; the tool finds the header row.</li>
-      <li>Zoho exports one row per item line; lines are added up to invoice level. Zoho Bills and Expenses exports are recognised by their headings and the mapping is pre-filled (expenses: taxable value less tax when the amount includes tax; reverse-charge tax worked out from its rate). Zoho Detailed General Ledger and Manual Journals exports are read as books ledgers for the GST ledger flow and Revenue reco tabs.</li>
+      <li>Zoho exports one row per item line; lines are added up to invoice level. Zoho Bills and Expenses exports are recognised by their headings and the mapping is pre-filled (expenses: Expense Amount is the invoice value, taxable value is that less tax; reverse-charge tax worked out from its rate). Zoho Detailed General Ledger and Manual Journals exports are read as books ledgers for the GST ledger flow and Revenue reco tabs.</li>
       <li>Include credit notes, debit notes and returns, and make sure the mapping step knows which rows they are.</li>
       <li>Load several registers together when ITC is booked outside the purchase register (journals, payment vouchers, expenses).</li>
     </ul>
