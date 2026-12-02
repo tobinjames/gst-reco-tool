@@ -66,6 +66,14 @@ export const FLOW_GUIDE: GuideItem[] = [
   },
   {
     source: 'zoho',
+    title: 'Manual Journals',
+    steps: [
+      'Accountant → Manual Journals → menu (☰) → Export Journals (XLSX), date range the financial year.',
+      'Drop it here with the Detailed General Ledger: GST set-off entries and ITC reversals booked by journal are picked up. A journal export alone is also read as a ledger.',
+    ],
+  },
+  {
+    source: 'zoho',
     title: 'Account Transactions (one account)',
     steps: [
       'Reports → Account Transactions → filter the account (e.g. Input CGST), date range the financial year.',

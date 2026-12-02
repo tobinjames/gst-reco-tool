@@ -20,6 +20,7 @@ import { SettingsCard } from './settings';
 import { closeHelp, initHelp } from './help';
 import { Restored, addStateSheets, applyState, packState, readSavedFiles, setStateProvider, undoState } from './state';
 import { Reader } from './xlsx';
+import { isAutoHeader, zohoPrepare, ZohoKind } from './zoho';
 import { applyAliases, nameKey, supplierSuggestions, suppliersFrom2B } from './suppliers';
 import {
   FieldDef,
@@ -815,6 +816,8 @@ interface RegState {
   kind: RegKind;
   map: Mapping;
   d: Record<string, string>;
+  /** Zoho Books Bills / Expenses sheets: the mapping read from the Zoho column names, per sheet */
+  zoho?: Map<number, { kind: ZohoKind; map: Mapping }>;
 }
 const regState = new Map<InFile, RegState>();
 const sigOf = (st: RegState) =>
@@ -822,6 +825,7 @@ const sigOf = (st: RegState) =>
   st.kind +
   ':' +
   (st.sheets[st.sheet].rows[st.header] || [])
+    .filter(v => !isAutoHeader(v))
     .map(v =>
       String(v ?? '')
         .trim()
@@ -835,11 +839,28 @@ async function initReg(f: InFile) {
   const sheets = await readTable(f.name, f.bytes!);
   const { sheet, header, kind } = pickRegister(f.name, sheets);
   const st: RegState = { sheets, sheet, header, kind, map: {}, d: {} };
+  // Zoho Books Bills / Expenses: add the worked-out columns (taxable value, invoice no., reverse-charge tax) and remember the Zoho mapping
+  sheets.forEach((sh, i) => {
+    const hd = detectHeader(sh.rows, PURCHASE_FIELDS);
+    const z = zohoPrepare(sh.rows, hd);
+    if (!z) return;
+    sh.rows = z.rows;
+    (st.zoho ||= new Map()).set(i, { kind: z.kind, map: z.map });
+    if (i === sheet) {
+      st.kind = 'purchases';
+      st.header = hd;
+    }
+  });
   remap(st);
   regState.set(f, st);
 }
 function remap(st: RegState) {
-  st.map = store.get(sigOf(st)) || guessMappingFull(st.sheets[st.sheet].rows, st.header, fieldsOf(st.kind));
+  const z = st.kind === 'purchases' ? st.zoho?.get(st.sheet) : undefined;
+  st.map =
+    store.get(sigOf(st)) ||
+    (z
+      ? { ...guessMappingFull(st.sheets[st.sheet].rows, st.header, fieldsOf(st.kind)), ...z.map }
+      : guessMappingFull(st.sheets[st.sheet].rows, st.header, fieldsOf(st.kind)));
   st.d = { ...(store.get(dKeyOf(st)) || {}), claimFy: st.d.claimFy };
   if (!st.d.claimFy) delete st.d.claimFy;
 }
@@ -1011,6 +1032,7 @@ function renderRegisters() {
         <label>Header row<input data-k="header" type="number" min="1" value="${st.header + 1}" style="min-width:0;width:90px"/></label>
       </div>
       ${columnar ? `<p class="callout">This looks like a <b>Tally columnar register</b> (one column per ledger). Taxable value is the sum of the purchase / sales / expense ledger columns picked below, and each tax head is the sum of its tax-ledger columns. Check that every ledger is included and that Gross Total, Round Off and TDS are not.</p>` : ''}
+      ${st.zoho?.get(st.sheet) ? `<p class="callout">This is a <b>Zoho Books ${st.zoho.get(st.sheet)!.kind === 'bill' ? 'Bills' : 'Expenses'}</b> export, so the columns are filled in from Zoho's own headings. Columns headed <b>[JJ] …</b> at the right are worked out here: ${st.zoho.get(st.sheet)!.kind === 'expense' ? 'taxable value (Expense Amount less tax where the amount includes tax), invoice no. (Reference#, else the Zoho entry number; expenses outside GST are left out), ' : 'invoice no., '}supply type (reverse charge, import, SEZ) and the tax on reverse-charge lines. Zoho writes one row per item; they are added up per invoice.</p>` : ''}
       <div class="mapgrid">${fields.map(x => `<label><span>${esc(x.label)}${x.required ? ' <span class="req">*</span>' : ''}</span>${fieldCtl(x)}</label>`).join('')}</div>
       <div class="row">${
         st.kind === 'sales'
