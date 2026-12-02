@@ -181,7 +181,7 @@ const wiz = new Wizard({
 if (WIZ) document.body.classList.add('wiz');
 
 async function parsePdf(b: Uint8Array, name: string) {
-  const doc = await pdfjs.getDocument({ data: b }).promise;
+  const doc = await pdfjs.getDocument({ data: b.slice() }).promise;
   const pages: any[] = [];
   for (let i = 1; i <= doc.numPages; i++) pages.push(await (await doc.getPage(i)).getTextContent());
   return parse3b(linesFromItems(pages), name);

@@ -91,9 +91,11 @@ export async function classify(
   bytes: Uint8Array,
   parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
 ): Promise<InFile[]> {
-  const out = await classifyInner(name, bytes, parsePdf);
-  if (!name.toLowerCase().endsWith('.zip')) {
-    const h = await sha1(bytes);
+  // hash and copy first: pdf.js may take over (detach) the buffer it is given, and every PDF would then hash as empty
+  const isZip = name.toLowerCase().endsWith('.zip');
+  const h = isZip ? '' : await sha1(bytes);
+  const out = await classifyInner(name, isZip ? bytes : bytes.slice(), parsePdf);
+  if (!isZip) {
     out.forEach(f => (f.hash = h));
     for (const f of out) if (!WORKBOOK_KINDS.includes(f.kind) && f.kind !== 'Unknown') f.raw = bytes;
   }
