@@ -192,6 +192,21 @@ const exps = mk(EXP, [
     'Expense Type': 'service',
   },
   {
+    'Expense Date': '2025-12-03',
+    'Paid Through': 'Bank',
+    'GST Treatment': 'business_gst',
+    'Entry Number': '4',
+    'Is Inclusive Tax': 'false',
+    'Tax Percentage': '18',
+    'GST Identification Number (GSTIN)': GSTIN,
+    IGST: '18',
+    'Tax Amount': '18',
+    'Expense Amount': '118',
+    Total: '118',
+    'ITC Eligibility': 'eligible',
+    'Expense Type': 'goods',
+  },
+  {
     'Expense Date': '2025-12-02',
     'Paid Through': 'Bank',
     'GST Treatment': 'business_gst',
@@ -210,12 +225,14 @@ const exps = mk(EXP, [
 assert.equal(zohoKind(exps[0]), 'expense');
 {
   const { n } = apply(exps);
-  assert.equal(n.rows.length, 2, 'the expense outside GST is left out');
+  assert.equal(n.rows.length, 3, 'the expense outside GST is left out');
   const a = n.rows.find(r => r[1] === 'INV-77')!;
-  assert.deepEqual([a[12], a[13], a[14], a[15]], [50, 4.5, 4.5, 0], 'tax-inclusive amount less tax');
+  assert.deepEqual([a[12], a[13], a[14], a[15]], [50, 4.5, 4.5, 0], 'Expense Amount is the invoice value: tax taken out');
   const b = n.rows.find(r => r[1] === '3')!;
   assert.ok(b, 'no supplier invoice no.: Zoho entry number');
   assert.deepEqual([b[12], b[15]], [100, 18]);
+  assert.equal(n.stats.grossOff, 0, 'taxable + tax = Expense Amount');
+  assert.deepEqual([n.rows.find(r => r[1] === '4')![12]], [100], 'also when Is Inclusive Tax is false');
 }
 // a normal register is left alone, and preparing twice does nothing
 assert.equal(zohoPrepare(mk(['Date', 'Invoice No', 'Taxable Value'], [{ Date: '2025-04-01' }]), 0), null);

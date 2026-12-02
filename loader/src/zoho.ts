@@ -95,9 +95,9 @@ export function zohoPrepare(rows: any[][], header: number): ZohoPrep | null {
     if (rc && !regular) stype = 'reverse charge';
     else if (/overseas/.test(treat)) stype = isService ? 'import of services' : 'import of goods';
     else if (/sez|special economic/.test(treat)) stype = 'sez';
-    // taxable value: bills carry it as Item Total; expenses keep the amount tax-inclusive when "Is Inclusive Tax" is true
+    // taxable value: bills carry it as Item Total; an expense's Expense Amount is the total invoice value, so tax is taken out of it
     let taxable = c.item >= 0 ? n(g(r, c.item)) : n(g(r, c.exp));
-    if (kind === 'expense' && String(g(r, c.incl)).toLowerCase() === 'true') taxable = r2(taxable - n(g(r, c.taxAmt)));
+    if (kind === 'expense') taxable = r2(taxable - n(g(r, c.taxAmt)));
     // invoice no.: the supplier's number; for an expense Zoho's own entry number when it has none; non-GST expenses are left out
     let no = '';
     if (kind === 'bill') no = String(g(r, idx('bill number')) ?? '').trim();
@@ -138,5 +138,7 @@ export function zohoPrepare(rows: any[][], header: number): ZohoPrep | null {
   set('sgst', c.sgst, w + 4);
   set('igst', c.igst, w + 5);
   set('cess', idx('cess'));
+  // the invoice value (check only): an expense's Expense Amount is the total, not the taxable value
+  if (kind === 'expense') set('gross', c.exp);
   return { kind, rows: out, map };
 }
