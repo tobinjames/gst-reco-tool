@@ -117,7 +117,16 @@ export const PURCHASE_FIELDS: FieldDef[] = [
     id: 'date',
     label: 'Invoice date (supplier)',
     required: true,
-    syn: ['supplier invoice date', 'bill date', 'invoice date', 'date', 'posting date', 'voucher date', 'document date'],
+    syn: [
+      'supplier invoice date',
+      'bill date',
+      'expense date',
+      'invoice date',
+      'date',
+      'posting date',
+      'voucher date',
+      'document date',
+    ],
   },
   {
     id: 'no',

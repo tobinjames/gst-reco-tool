@@ -2550,8 +2550,9 @@
                   <li><b>Purchases → Expenses</b> → menu (☰) → <b>Export Expenses</b>.</li>
                   <li>Date range, <b>XLSX</b> → <b>Export</b>.</li>
                   <li>
-                    In step 2b map <b>Supplier invoice no.</b> to the reference / invoice# column and check the taxable and tax
-                    columns. Expenses without GST are not compared.
+                    The columns are filled in for you: invoice no. is <i>Reference#</i> (or Zoho's entry number when empty), and
+                    taxable value is <i>Expense Amount</i> (the invoice value) less tax. Expenses outside GST are not compared.
+                    Check the mapping in step 2b.
                   </li>
                 </ol>
               </div>
@@ -2560,8 +2561,9 @@
                 <ol>
                   <li><b>Accountant → Manual Journals</b> → menu (☰) → <b>Export</b>.</li>
                   <li>
-                    Needed only if ITC is booked by journal (for example reverse charge or ITC reversals). The export has one row
-                    per journal line, so map the input-tax account lines carefully, or keep these for manual review.
+                    Needed for the <b>GST ledger flow</b> and <b>Revenue reco</b> tabs (GST set-off entries, ITC reversals,
+                    reverse charge). The export has one row per journal line and is read as a ledger, not as a purchase register.
+                    For the whole year, <b>Reports → Accountant → Detailed General Ledger</b> (XLSX) covers journals too.
                   </li>
                 </ol>
               </div>
@@ -2588,8 +2590,9 @@
                 <ul>
                   <li>Zoho exports one row per item line. That is fine: lines are added up to invoice level.</li>
                   <li>
-                    Columns such as <i>Bill Number</i>, <i>GST Identification Number (GSTIN)</i>, <i>Item Total</i>, CGST, SGST,
-                    IGST map automatically.
+                    Bills and Expenses exports are recognised by their column names and mapped automatically (<i>Bill Number</i>,
+                    <i>GST Identification Number (GSTIN)</i>, <i>Item Total</i>, CGST, SGST, IGST, <i>ITC Eligibility</i>).
+                    Reverse-charge lines get their tax worked out from the reverse-charge rate.
                   </li>
                 </ul>
               </div>
