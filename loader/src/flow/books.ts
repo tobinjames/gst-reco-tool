@@ -1,5 +1,5 @@
 // Books side of the GST ledger flow: read a GL dump (Tally voucher dump, Zoho Detailed General Ledger) or a single-ledger export
-// (Tally Ledger Vouchers, Zoho Account Transactions, any "Date · Particulars · Vch type · Debit · Credit" layout), pick the GST accounts by name.
+// (Tally Ledger Vouchers, Zoho Account Transactions, Zoho Manual Journals, any "Date · Particulars · Vch type · Debit · Credit" layout), pick the GST accounts by name.
 import { AccHead, AccType, BookFile, BookLine, Head } from './types';
 import { ddmmyyyy } from './portal';
 
@@ -35,7 +35,7 @@ interface Layout {
   col: Record<string, number>;
 }
 
-function layoutOf(rows: any[][]): Layout | null {
+export function layoutOf(rows: any[][]): Layout | null {
   for (let i = 0; i < Math.min(40, rows.length); i++) {
     const H = (rows[i] || []).map(key);
     const at = (...names: string[]) => H.findIndex(h => names.includes(h));
@@ -73,6 +73,25 @@ function layoutOf(rows: any[][]): Layout | null {
           vchNo: at('entity number', 'transaction number', 'transaction#'),
           party: at('transaction details', 'contact name'),
           narration: at('description', 'notes'),
+          group: at('account type'),
+          ref: at('reference number'),
+        },
+      };
+    // Zoho Books Journals export (Accountant > Manual Journals > Export): one row per journal line, same shape as the detailed GL
+    if (at('journal date') >= 0 && at('account') >= 0 && at('debit') >= 0 && at('credit') >= 0)
+      return {
+        fmt: 'zoho-gl',
+        header: i,
+        col: {
+          account: at('account'),
+          debit: at('debit'),
+          credit: at('credit'),
+          vchType: at('journal entity type'),
+          vkey: at('journal id'),
+          date: at('journal date'),
+          vchNo: at('journal number'),
+          party: at('contact name'),
+          narration: at('notes', 'description'),
           group: at('account type'),
           ref: at('reference number'),
         },
