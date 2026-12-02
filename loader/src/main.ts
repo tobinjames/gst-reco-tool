@@ -820,7 +820,8 @@ interface RegState {
   zoho?: Map<number, { kind: ZohoKind; map: Mapping }>;
 }
 const regState = new Map<InFile, RegState>();
-const sigOf = (st: RegState) =>
+/** key of the saved mapping before Zoho recognition (also what the register's defaults are kept under) */
+const legacySig = (st: RegState) =>
   'jjmap:' +
   st.kind +
   ':' +
@@ -832,9 +833,14 @@ const sigOf = (st: RegState) =>
         .toLowerCase(),
     )
     .join('|');
+/** Zoho sheets keep their mapping under their own key, so a mapping saved before Zoho was recognised (often incomplete or wrong) does not hide the pre-filled one */
+const sigOf = (st: RegState) => {
+  const k = legacySig(st);
+  return st.zoho?.get(st.sheet) ? k.replace(/^jjmap:(\w+):/, 'jjmap:$1:zoho:') : k;
+};
 
 /** the register's defaults (ITC type, status, rows without GSTIN...) are remembered with its mapping; not the claim year */
-const dKeyOf = (st: RegState) => sigOf(st).replace(/^jjmap:/, 'jjmapd:');
+const dKeyOf = (st: RegState) => legacySig(st).replace(/^jjmap:/, 'jjmapd:');
 async function initReg(f: InFile) {
   const sheets = await readTable(f.name, f.bytes!);
   const { sheet, header, kind } = pickRegister(f.name, sheets);
@@ -856,11 +862,13 @@ async function initReg(f: InFile) {
 }
 function remap(st: RegState) {
   const z = st.kind === 'purchases' ? st.zoho?.get(st.sheet) : undefined;
+  // a Zoho bill's mapping saved before Zoho was recognised is kept when it is complete (old workpapers); expenses never had a usable one
+  const old: Mapping | undefined = z && z.kind === 'bill' ? store.get(legacySig(st)) : undefined;
+  const oldOk = old && fieldsOf(st.kind).every(x => !x.required || isMapped(old[x.id]));
   st.map =
     store.get(sigOf(st)) ||
-    (z
-      ? { ...guessMappingFull(st.sheets[st.sheet].rows, st.header, fieldsOf(st.kind)), ...z.map }
-      : guessMappingFull(st.sheets[st.sheet].rows, st.header, fieldsOf(st.kind)));
+    (oldOk ? old : undefined) ||
+    (z ? { ...z.map } : guessMappingFull(st.sheets[st.sheet].rows, st.header, fieldsOf(st.kind)));
   st.d = { ...(store.get(dKeyOf(st)) || {}), claimFy: st.d.claimFy };
   if (!st.d.claimFy) delete st.d.claimFy;
 }
@@ -950,7 +958,8 @@ function renderRegisters() {
       `<label>${label}<select data-d="${key}">${opts.map(o => `<option ${o === cur ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`;
     const dd = defaults(st);
     const missing = fields.filter(x => x.required && !isMapped(st.map[x.id]));
-    const columnar = looksColumnar(hdr) || fields.some(x => x.multi && colsOf(st.map[x.id]).length > 1);
+    const columnar =
+      (!st.zoho?.get(st.sheet) && looksColumnar(hdr)) || fields.some(x => x.multi && colsOf(st.map[x.id]).length > 1);
     let prevHtml = '';
     if (!missing.length) {
       const n = normalise(st.kind, sh.rows, st.header, st.map, dd, $('fy').value);
