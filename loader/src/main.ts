@@ -29,6 +29,7 @@ import { initTableSearch } from './tablesearch';
 import { SettingsCard } from './settings';
 import { closeHelp, initHelp } from './help';
 import { checklistHtml } from './checklist';
+import { packEntries, packName, packZip, rememberWorkbook } from './pack';
 import { Restored, addStateSheets, applyState, packState, readSavedFiles, setStateProvider, undoState } from './state';
 import { Reader } from './xlsx';
 import { isAutoHeader, zohoPrepare, ZohoKind } from './zoho';
@@ -827,6 +828,7 @@ const buildNow = async () => {
     res.bytes = await addStateSheets(res.bytes, packState('annual', clientGstin(), fy, nowTxt()));
     const name = `GSTR9_${($('gstin').value || 'client').trim()}_${fy}.xlsx`;
     lastBuild = { warns: res.warns, name };
+    rememberWorkbook('annual', clientGstin(), fy, name, res.bytes);
     renderDash();
     const url = URL.createObjectURL(
       new Blob([res.bytes as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
@@ -1426,6 +1428,7 @@ async function buildItcNow(fy: string) {
     const p = res.periods;
     const label = !p.length ? fy : p.length === 1 ? p[0] : `${p[0]}-${p[p.length - 1]}`;
     const name = `ITC_Recon_${($('gstin').value || 'client').trim()}_${label}.xlsx`;
+    rememberWorkbook('itc', clientGstin(), fy, name, res.bytes);
     const url = URL.createObjectURL(
       new Blob([res.bytes as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
     );
@@ -1562,11 +1565,23 @@ function openChecklist() {
       .filter(f => !oth.has(f) && f.kind !== 'Unknown')
       .map(f => ({ kind: f.kind, name: f.name, periods: covered(f), fromWp: !!f.fromWp })),
     otherGstin: oth.size,
+    pack: packEntries(files, clientGstin(), $('fy').value).map(e => ({ tab: e.tab, name: e.name, from: e.from })),
     status: { itc: review.summary(), flow: flow.summary(), revenue: revenue.summary(), annual: null },
   });
   document.body.classList.add('checking');
   window.scrollTo({ top: 0 });
   $('ckClose').onclick = closeChecklist;
+  const pk = document.getElementById('ckPack');
+  if (pk)
+    pk.onclick = async () => {
+      const es = packEntries(files, clientGstin(), $('fy').value);
+      if (!es.length) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([(await packZip(es)) as any], { type: 'application/zip' }));
+      a.download = packName(clientGstin(), $('fy').value);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
   v.querySelectorAll('[data-ck-tab]').forEach((b: any) =>
     b.addEventListener('click', () => {
       closeChecklist();
