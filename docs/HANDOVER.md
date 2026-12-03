@@ -210,3 +210,5 @@ books files (sales / purchase register, GL dump, customer list) may be replaced.
 
 ## Ignore a file in a tab (v0.21)
 Every file row has "ignore in this tab" (Input Reco, GST ledger flow, Revenue reco; not Annual return). The file stays loaded; `activeFiles(tab)` in main.ts leaves it out of that tab only. The names are kept in store key `jjign:<tab>` (listed in `tabKeys`, so it is saved in that tab's workpaper and restored; older workpapers simply have none). Zoho Bills / Expenses files are always read as purchase registers (`initReg`, `pickRegister`).
+
+File type choice (v0.21): each Excel / CSV file row has a type select (Sales register, Purchase register, GL dump / day book / ledger, Customer list, Portal ledger). `convertFile` (build.ts) re-reads the file as the chosen type in place and says why when it does not fit. The choice is kept per file name in store key `jjftype`, saved in every workpaper (merged on restore) and applied again when the files load; a confirmed register type is no longer forced to purchases on the Input Reco tab.
