@@ -26,8 +26,10 @@ import {
   summaryCells,
   supplierRows,
   withHelpers,
+  reviewerCells,
+  type Reviewer,
 } from './reconsheets';
-import { DEFAULT_MATCH, KeepApart, Manual, MatchOptions, describeMatch, reconPurchases, reconSales } from './recon';
+import { DEFAULT_MATCH, KeepApart, eligMarkOf, Manual, MatchOptions, describeMatch, reconPurchases, reconSales } from './recon';
 
 /** what the user decided in the Loader's Review step: manual matches (Match codes) and documents kept apart (code X) */
 export interface Decisions {
@@ -38,6 +40,8 @@ export interface Decisions {
 }
 export interface ReconExtra {
   match?: MatchOptions;
+  /** Annual return: differences below this many rupees are OK on the Workpapers sheet */
+  wpTol?: number;
   decisions?: { purchases?: Decisions; sales?: Decisions };
 }
 export { LOADER_VERSION } from './version';
@@ -580,7 +584,7 @@ export async function buildWorkbook(
   await fixReconLayout(wb, baseRd);
   const rawOf = async (sh: string) => written[sh] ?? (baseRd && baseRd.has(sh) ? await readRows(baseRd, sh, 6) : []);
   const booksOf = async (sh: string, given?: any[][]) => given ?? (baseRd && baseRd.has(sh) ? await readRows(baseRd, sh, 6) : []);
-  const { remarks, manual, keepApart, rcm } = await reconStateFor(baseRd, files, 'annual');
+  const { remarks, manual, keepApart, rcm, reviewer } = await reconStateFor(baseRd, files, 'annual');
   const mo = extra.match ?? DEFAULT_MATCH;
   const recon: any = {};
   const bp = (await booksOf('Books_Purchase', extra.purchases)).filter(
@@ -609,7 +613,7 @@ export async function buildWorkbook(
         dp?.rcm ?? rcm,
       );
       notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
-      await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows), true);
+      await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows, LEGACY, reviewer.Recon_Purchases), true);
       await wb.setCells('Recon_Purchases', helperHeaderCells(LEGACY));
       await wb.writeRows('Recon_Suppliers', 6, supplierRows(pr.supRows, mo.tol), true);
       await wb.setCells('Recon_Purchases', { G3: `Tax = CGST + SGST + IGST + cess. ${describeMatch(mo)}` });
@@ -637,7 +641,12 @@ export async function buildWorkbook(
       );
       await wb.setCells('Recon_Sales', { G3: describeMatch(mo) });
       notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Sales', msg: m }));
-      await wb.writeRows('Recon_Sales', 16, sr.rows, true);
+      await wb.writeRows(
+        'Recon_Sales',
+        16,
+        sr.rows.map(x => [...x, ...reviewerCells(reviewer.Recon_Sales, x[22])]),
+        true,
+      );
       await wb.writeRows('Recon_Sales_Monthly', 6, salesMonthRows(sr.monthly), true);
       recon.sales = sr.stats;
     } else if (bs.length || raw1.length)
@@ -651,7 +660,7 @@ export async function buildWorkbook(
   // figures of the Input Reco, Revenue reco and GST ledger flow workpapers dropped with the files
   if (wb.has(WORKPAPERS_SHEET)) {
     const wp = await workpaperCells(files, warns);
-    if (wp.loaded.length) await wb.setCells(WORKPAPERS_SHEET, wp.cells);
+    if (wp.loaded.length) await wb.setCells(WORKPAPERS_SHEET, { ...wp.cells, B4: extra.wpTol ?? 1 });
     recon.workpapers = wp.loaded;
   }
 
@@ -711,6 +720,7 @@ async function reconStateFor(baseRd: Reader | null, files: InFile[], mode: 'itc'
     st.keepApart.Recon_Purchases = o.keepApart.Recon_Purchases;
   }
   if (!st.rcm.size) st.rcm = o.rcm;
+  for (const sh of Object.keys(o.reviewer)) if (!st.reviewer[sh].size) st.reviewer[sh] = o.reviewer[sh];
   return st;
 }
 
@@ -720,6 +730,7 @@ export async function readReconState(baseRd: Reader | null) {
   const manual: Record<string, Manual> = { Recon_Purchases: new Map(), Recon_Sales: new Map() };
   const keepApart: Record<string, KeepApart> = { Recon_Purchases: new Set(), Recon_Sales: new Set() };
   const rcm = new Set<string>();
+  const reviewer: Record<string, Reviewer> = { Recon_Purchases: new Map(), Recon_Sales: new Map() };
   const L = await layoutOf(baseRd);
   if (baseRd)
     for (const [sh, start, codeCol, remCol, idCol] of [
@@ -741,6 +752,14 @@ export async function readReconState(baseRd: Reader | null) {
           remarks.set(id, String(rem));
           for (const part of id.split(/[~,]/)) if (part) remarks.set(part, String(rem));
         }
+        // reviewer note and sign-off: the last two columns of the sheet (added Dec 2026; absent in older workbooks)
+        const rc = sh === 'Recon_Purchases' ? 37 : 23;
+        if (String(r[rc] ?? '').trim() || String(r[rc + 1] ?? '').trim())
+          reviewer[sh].set(id, [String(r[rc] ?? '').trim(), String(r[rc + 1] ?? '').trim()]);
+        if (sh === 'Recon_Purchases') {
+          const em = eligMarkOf(String(r[23] ?? '').trim());
+          if (em) for (const part of id.split(/[~,]/)) if (part.startsWith('B|')) rcm.add(`${em}:${part}`);
+        }
         if (code === 'X') {
           for (const part of id.split(/[~,]/)) if (part) keepApart[sh].add(part);
         } else if (code === 'RCM' && sh === 'Recon_Purchases') {
@@ -760,7 +779,7 @@ export async function readReconState(baseRd: Reader | null) {
     for (const r of await readRows(baseRd, 'Recon_Suppliers', L.s, L.co))
       if (r[0] && r[rc]) remarks.set('S|' + r[0], String(r[rc]));
   }
-  return { remarks, manual, keepApart, rcm };
+  return { remarks, manual, keepApart, rcm, reviewer };
 }
 
 // ================================================================ monthly mode: ITC reconciliation workbook
@@ -816,7 +835,7 @@ export async function buildItc(
   const position: Record<string, number[]> = {};
   let recon: any;
   if (raw2b.length && bp.length) {
-    const { remarks, manual, keepApart, rcm } = await readReconState(baseRd);
+    const { remarks, manual, keepApart, rcm, reviewer } = await readReconState(baseRd);
     const notes: string[] = [];
     const mo = extra.match ?? DEFAULT_MATCH,
       dp = extra.decisions?.purchases;
@@ -835,7 +854,7 @@ export async function buildItc(
     );
     await wb.setCells('Recon_Purchases', { [L.note]: `Tax = CGST + SGST + IGST + cess. ${describeMatch(mo)}` });
     notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
-    await wb.writeRows('Recon_Purchases', L.p, withHelpers(pr.rows, L), true, L.co);
+    await wb.writeRows('Recon_Purchases', L.p, withHelpers(pr.rows, L, reviewer.Recon_Purchases), true, L.co);
     await wb.setCells('Recon_Purchases', helperHeaderCells(L));
     await wb.writeRows('Recon_Suppliers', L.s, supplierRows(pr.supRows, mo.tol, L), true, L.co);
     recon = pr.stats;

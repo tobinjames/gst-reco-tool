@@ -29,6 +29,8 @@ import { demoFiles } from './demo';
 import { initTableSearch } from './tablesearch';
 import { SettingsCard } from './settings';
 import { closeHelp, initHelp } from './help';
+import { checklistHtml } from './checklist';
+import { packEntries, packName, packZip, rememberWorkbook } from './pack';
 import { Restored, addStateSheets, applyState, packState, readSavedFiles, setStateProvider, undoState } from './state';
 import { Reader } from './xlsx';
 import { isAutoHeader, zohoPrepare, ZohoKind } from './zoho';
@@ -208,6 +210,22 @@ const fileTypeCell = (f: InFile) => {
   if (!cur) return '';
   return ` <select class="small" data-ftype="${files.indexOf(f)}" title="Confirm what this file is">${(Object.keys(FILE_TYPE_LABEL) as FileType[]).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${FILE_TYPE_LABEL[k]}</option>`).join('')}</select>`;
 };
+/** how a table file was recognised, and a nudge when the open tab does not use it */
+const detectNote = (f: InFile) => {
+  const st = f.kind === 'Register' ? regState.get(f) : undefined;
+  const bits: string[] = [];
+  if (st) {
+    const nm = st.kind === 'sales' ? 'sales register' : 'purchase register';
+    bits.push(`Read as ${nm}${st.why ? ` (${st.why})` : ': check it, the name and headings gave no clear sign'}`);
+    if (tab === 'revenue' && st.kind === 'purchases')
+      bits.push('Revenue reco uses sales registers: change the type if this is a sales register');
+    if (tab === 'itc' && st.kind === 'sales')
+      bits.push('Input Reco uses purchase registers: change the type if this is a purchase register');
+  } else if (f.kind === 'Portal ledger' && tab === 'itc')
+    bits.push('Portal ledgers are used in GST ledger flow, not in Input Reco');
+  else if (f.kind === 'Books ledger' && tab === 'itc') bits.push('Books ledgers are used in GST ledger flow and Revenue reco');
+  return bits;
+};
 /** apply a type the user confirmed earlier (saved in the workpapers) to a file just loaded */
 async function applyChosenType(f: InFile) {
   const t = ((store.get(FTYPE_KEY) || {}) as Record<string, FileType>)[f.name];
@@ -272,7 +290,11 @@ function render() {
       sorted
         .map(
           f =>
-            `<tr><td>${esc(f.name)}</td><td><span class="tag">${f.kind}</span>${fileTypeCell(f)}</td><td>${esc(f.gstin)}${other.has(f) ? ' <span class="warn-error">other GSTIN: ignored</span>' : ''}</td><td>${fmtP(f.period)}</td><td>${esc(f.fy)}</td><td class="muted">${esc(f.note)}</td><td>${ignoreCell(f)}<button class="link" data-i="${files.indexOf(f)}">remove</button></td></tr>`,
+            `<tr><td>${esc(f.name)}</td><td><span class="tag">${f.kind}</span>${fileTypeCell(f)}</td><td>${esc(f.gstin)}${other.has(f) ? ' <span class="warn-error">other GSTIN: ignored</span>' : ''}</td><td>${fmtP(f.period)}</td><td>${esc(f.fy)}</td><td class="muted">${esc(f.note)}${detectNote(
+              f,
+            )
+              .map(t => `<div style="font-size:12px">${esc(t)}</div>`)
+              .join('')}</td><td>${ignoreCell(f)}<button class="link" data-i="${files.indexOf(f)}">remove</button></td></tr>`,
         )
         .join('') +
       '</table></div>'
@@ -813,11 +835,18 @@ const buildNow = async () => {
       tpl,
       activeFiles().filter(f => f.kind !== 'Register' && f.kind !== 'Portal ledger' && f.kind !== 'Books ledger'),
       fy,
-      { gstin: $('gstin').value.trim(), legalName: $('legal').value.trim(), ...registerRows(fy), ...review.extra() },
+      {
+        gstin: $('gstin').value.trim(),
+        legalName: $('legal').value.trim(),
+        ...registerRows(fy),
+        ...review.extra(),
+        wpTol: settings.get('annual').wpTol,
+      },
     );
     res.bytes = await addStateSheets(res.bytes, packState('annual', clientGstin(), fy, nowTxt()));
     const name = `GSTR9_${($('gstin').value || 'client').trim()}_${fy}.xlsx`;
     lastBuild = { warns: res.warns, name };
+    rememberWorkbook('annual', clientGstin(), fy, name, res.bytes);
     renderDash();
     const url = URL.createObjectURL(
       new Blob([res.bytes as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
@@ -938,6 +967,8 @@ interface RegState {
   kind: RegKind;
   /** the user confirmed the type of this file (file list), so it is not guessed or forced again */
   userKind?: boolean;
+  /** what made the tool read the file as sales or purchases ('' = a guess) */
+  why?: string;
   map: Mapping;
   d: Record<string, string>;
   /** Zoho Books Bills / Expenses sheets: the mapping read from the Zoho column names, per sheet */
@@ -995,6 +1026,7 @@ async function initReg(f: InFile) {
   if (chosen === 'sales' || chosen === 'purchases') {
     st.kind = chosen;
     st.userKind = true;
+    st.why = 'chosen by you';
     st.header = detectHeader(sheets[st.sheet].rows, fieldsOf(chosen));
   }
   remap(st);
@@ -1414,6 +1446,7 @@ async function buildItcNow(fy: string) {
     const p = res.periods;
     const label = !p.length ? fy : p.length === 1 ? p[0] : `${p[0]}-${p[p.length - 1]}`;
     const name = `ITC_Recon_${($('gstin').value || 'client').trim()}_${label}.xlsx`;
+    rememberWorkbook('itc', clientGstin(), fy, name, res.bytes);
     const url = URL.createObjectURL(
       new Blob([res.bytes as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
     );
@@ -1540,6 +1573,50 @@ if (WIZ) {
   });
 }
 initHelp();
+/** Client checklist: one page across the tabs (files, missing months, what is still open) */
+function openChecklist() {
+  closeHelp();
+  const oth = new Set(otherGstin());
+  const v = $('checkview');
+  v.innerHTML = checklistHtml({
+    gstin: clientGstin(),
+    legal: $('legal').value.trim(),
+    fy: $('fy').value,
+    files: files
+      .filter(f => !oth.has(f) && f.kind !== 'Unknown')
+      .map(f => ({ kind: f.kind, name: f.name, periods: covered(f), fromWp: !!f.fromWp })),
+    otherGstin: oth.size,
+    pack: packEntries(files, clientGstin(), $('fy').value).map(e => ({ tab: e.tab, name: e.name, from: e.from })),
+    status: { itc: review.summary(), flow: flow.summary(), revenue: revenue.summary(), annual: null },
+  });
+  document.body.classList.add('checking');
+  window.scrollTo({ top: 0 });
+  $('ckClose').onclick = closeChecklist;
+  const pk = document.getElementById('ckPack');
+  if (pk)
+    pk.onclick = async () => {
+      const es = packEntries(files, clientGstin(), $('fy').value);
+      if (!es.length) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([(await packZip(es)) as any], { type: 'application/zip' }));
+      a.download = packName(clientGstin(), $('fy').value);
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+  v.querySelectorAll('[data-ck-tab]').forEach((b: any) =>
+    b.addEventListener('click', () => {
+      closeChecklist();
+      setTab(b.dataset.ckTab);
+    }),
+  );
+}
+function closeChecklist() {
+  document.body.classList.remove('checking');
+}
+$('checkBtn').addEventListener('click', () =>
+  document.body.classList.contains('checking') ? closeChecklist() : openChecklist(),
+);
+$('helpBtn').addEventListener('click', closeChecklist);
 // leaving the manual with its own button: show the tab again as it was
 window.addEventListener('jj-help-closed', () =>
   document.querySelectorAll('button.tab').forEach((b: any) => b.classList.toggle('on', b.dataset.tab === tab)),

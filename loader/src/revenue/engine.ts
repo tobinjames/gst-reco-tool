@@ -131,6 +131,8 @@ export interface UserState {
   b2c: Record<string, Ym | ''>;
   /** books document key (BookDoc.key) → category the user set (B2B, B2C, non-GST ...) with the remark. Absent in older workpapers. */
   cat?: Record<string, { t: string; note?: string }>;
+  /** item id → the reviewer's note and sign-off, typed in the workbook (Rev_Items) and read back */
+  rev?: Record<string, { note: string; by: string }>;
 }
 export const emptyUser = (): UserState => ({ reasons: {}, b2c: {}, cat: {} });
 

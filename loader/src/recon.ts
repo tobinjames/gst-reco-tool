@@ -283,8 +283,17 @@ function pair(books: Doc[], ret: Doc[], gstinMatters: boolean, o: MatchOptions =
 // ---------------------------------------------------------------- purchases vs 2B
 /** Books_Purchase row of a debit note / purchase return (negative amounts) → 'N' */
 const GSTIN_OK = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/;
+/** ITC eligibility the user set by hand on a books invoice. Kept in the same set as the RCM marks (`INELIG:` / `BLOCKED:` + id),
+ * shown in the ITC status column with "(you)" and read back from there. Such an invoice is never claimable in the workbook. */
+export const ELIG_MARKS = {
+  INELIG: 'Ineligible (you)',
+  BLOCKED: 'Blocked 17(5) (you)',
+} as const;
+export const eligMarkOf = (status: string): 'INELIG' | 'BLOCKED' | '' =>
+  status === ELIG_MARKS.INELIG ? 'INELIG' : status === ELIG_MARKS.BLOCKED ? 'BLOCKED' : '';
 const RCM_UNREG_WHY =
   'Marked as RCM, supplier unregistered: not in 2B. Tax is paid in cash under reverse charge (3B 3.1(d)); ITC is claimed in 3B 4A(3) after payment';
+const ELIG_NOTE = 'ITC marked by you as not claimable (ineligible or blocked u/s 17(5)): left out of the claimable ITC';
 const RCM_NOTE =
   'Marked as RCM: tax is paid in cash under reverse charge (3B 3.1(d)); ITC is claimed in 3B 4A(3) after payment, not from 2B';
 const noteCls = (r: any[]) => (nz(r[12]) + nz(r[13]) + nz(r[14]) + nz(r[15]) + nz(r[16]) < 0 ? 'N' : '');
@@ -332,6 +341,11 @@ export function reconPurchases(
     };
     const zeroTax = Math.abs(tax(d.amt)) < 0.01;
     if (zeroTax) d.extra.why = 'No GST charged - nothing to match in 2B';
+    for (const k of ['INELIG', 'BLOCKED'] as const)
+      if (rcm.has(`${k}:${d.id}`)) {
+        d.extra.status = ELIG_MARKS[k];
+        d.extra.eligMarked = '1';
+      }
     if (rcm.has(d.id)) {
       // marked as reverse charge by the user: the supplier does not charge GST, so it is not an ordinary 2B invoice
       d.extra.rcmMarked = '1';
@@ -542,6 +556,7 @@ export function reconPurchases(
       else if (dX > TOL) effect = 'Tax differs from 2B: ITC limited to 2B; check 8D';
       if (r.extra.avl === 'N') effect = (effect ? effect + '; ' : '') + '2B shows ITC not available';
       if (b.extra.rcmMarked) effect = (effect ? effect + '; ' : '') + RCM_NOTE;
+      if (b.extra.eligMarked) effect = (effect ? effect + '; ' : '') + ELIG_NOTE;
     } else if (b) {
       status = 'In books, not in 2B';
       effect =
