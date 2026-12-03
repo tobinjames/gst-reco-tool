@@ -62,7 +62,7 @@ export function withHelpers(rows: any[][], L: Layout = LEGACY): V[][] {
   const c = (x: string, r: number, abs = false) => `${abs ? '$' : ''}${cs(L, x)}${r}`;
   return rows.map((row, i) => {
     const r = L.p + i,
-      ok = `AND(LEFT(${c('A', r, true)},7)="Matched",${c('W', r, true)}<>"N")`;
+      ok = `AND(LEFT(${c('A', r, true)},7)="Matched",${c('W', r, true)}<>"N",LEFT(${c('X', r, true)},10)<>"Ineligible",LEFT(${c('X', r, true)},7)<>"Blocked")`;
     const out: V[] = [...row];
     while (out.length < 29) out.push(null);
     out.length = 29;
