@@ -166,10 +166,16 @@
       table.rv tr.click-row:hover td {
         background: var(--tint);
       }
-      #rvcard .rv-sel {
+      /* the bar's own wrapper must be the sticky element: a sticky child cannot leave its parent */
+      #rvcard .rv-sel,
+      #rvCBar,
+      #rvItems > .rv-sel {
         position: sticky;
-        bottom: 56px;
+        bottom: 72px;
         z-index: 3;
+      }
+      #rvCBar .rv-sel {
+        position: static;
       }
       /* hero */
       .hero {
