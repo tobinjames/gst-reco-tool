@@ -862,7 +862,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       lines: [
         [
           'Change a classification',
-          'In the Loader (GST ledger flow tab), open a month in the year comparison, Show lines, Change, with a remark. Changes go to Audit.',
+          'In the Loader (GST ledger flow tab), use Books lines: tick one or more lines, set the flow row with a remark (or open a month in the year comparison, Show lines, Change). Changes go to Audit.',
         ],
         [
           'Next time',
