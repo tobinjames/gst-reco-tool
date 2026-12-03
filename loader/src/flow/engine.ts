@@ -40,6 +40,8 @@ export interface LineOverride {
   period?: Ym;
   /** why the user changed it (shown in the lines list; the audit sheet has it too) */
   remark?: string;
+  /** what the line looked like when changed (date, voucher, account, amounts): lets the change follow the line into a corrected or re-exported ledger */
+  sig?: string;
 }
 export interface Inputs {
   fy: string;
@@ -185,6 +187,9 @@ export const ymLabel = (ym: Ym) =>
     ? `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+ym.slice(5) - 1]}-${ym.slice(2, 4)}`
     : '';
 export const lineId = (l: BookLine) => `B:${l.file}#${l.row}`;
+/** a books line by what it is, not where it sits in the file: the same voucher line in a corrected export has the same signature */
+export const lineSig = (l: BookLine) =>
+  [l.date, l.vchType, l.vchNo, l.account, Math.round(l.dr * 100), Math.round(l.cr * 100)].join('|').toLowerCase();
 export const bucketLabel = (id: string) =>
   id === INTERNAL
     ? 'Transfers between GST accounts'

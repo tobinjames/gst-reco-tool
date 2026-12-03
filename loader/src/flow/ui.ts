@@ -10,6 +10,7 @@ import {
   BUCKETS,
   Block,
   BookFile,
+  BookLine,
   HEADS,
   HEAD_LABEL,
   Head,
@@ -34,6 +35,8 @@ import {
   allowedBuckets,
   blockOfType,
   bucketLabel,
+  lineId,
+  lineSig,
   monthsOf,
   run,
   ymLabel,
@@ -89,6 +92,8 @@ export class FlowTab {
   private showAll = false;
   private editing = '';
   private confirmAll = false;
+  private stale: { id: string; o: LineOverride }[] = [];
+  private carryReport = '';
   private lineSel = new Set<string>();
   private lineF = { month: '', acc: '', cat: '', q: '', status: 'all', limit: 200 };
   private lineHist: { label: string; before: { id: string; old?: LineOverride }[] }[] = [];
@@ -115,6 +120,7 @@ export class FlowTab {
     this.key = k;
     this.lineSel.clear();
     this.lineHist = [];
+    this.carryReport = '';
     this.acc = store.get(`jjflow:acc:${c.gstin || '-'}`) || {};
     this.st = { ov: {}, bal: { books: {}, portal: {} }, audit: [], ...(store.get(`jjflow:${k}`) || {}) };
   }
@@ -184,6 +190,22 @@ export class FlowTab {
       if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
     }
   }
+  /** line changes that still point at their line: those whose line is gone or now holds a different voucher line are held back (see Books lines) */
+  private liveOv(): Record<string, LineOverride> {
+    const lines = new Map<string, BookLine>();
+    for (const b of this.parts(this.ctx()).books) for (const l of b.lines) lines.set(lineId(l), l);
+    this.stale = [];
+    if (!lines.size) return this.st.ov; // no books loaded at the moment: nothing to compare with
+    const live: Record<string, LineOverride> = {};
+    for (const [id, o] of Object.entries(this.st.ov)) {
+      const l = lines.get(id);
+      if (l && !o.sig) o.sig = lineSig(l); // changes from earlier versions: remember the line now
+      if (l && o.sig === lineSig(l)) live[id] = o;
+      else this.stale.push({ id, o });
+    }
+    return live;
+  }
+
   private refreshNow(c: Ctx) {
     this.load(c);
     const { portal, books, threeB, regs } = this.parts(c);
@@ -212,7 +234,7 @@ export class FlowTab {
       books,
       portal,
       accMap,
-      overrides: this.st.ov,
+      overrides: this.liveOv(),
       bal: this.st.bal,
       threeB,
       opts: c.settings?.().flow,
@@ -715,7 +737,7 @@ export class FlowTab {
     const F = this.lineF;
     const opt = (v: string, t: string, cur: string) =>
       `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
-    box.innerHTML = `<div class="row" style="gap:12px;flex-wrap:wrap;align-items:end">
+    box.innerHTML = `${this.staleBanner()}<div class="row" style="gap:12px;flex-wrap:wrap;align-items:end">
       <label>Month<select id="flLm">${opt('', 'All months', F.month)}${months.map(m => opt(m, ymLabel(m), F.month)).join('')}</select></label>
       <label>Account<select id="flLa">${opt('', 'All GST accounts', F.acc)}${accs.map(a => opt(a, a, F.acc)).join('')}</select></label>
       <label>Flow row<select id="flLc">${opt('', 'All flow rows', F.cat)}${cats.map(c => opt(c, bucketLabel(c), F.cat)).join('')}</select></label>
@@ -726,7 +748,81 @@ export class FlowTab {
     ($('flLa') as any).onchange = (e: any) => ((F.acc = e.target.value), (F.limit = 200), this.drawLines());
     ($('flLc') as any).onchange = (e: any) => ((F.cat = e.target.value), (F.limit = 200), this.drawLines());
     ($('flLq') as any).oninput = (e: any) => ((F.q = e.target.value), (F.limit = 200), this.drawLines());
+    this.wireStale();
     this.drawLines();
+  }
+
+  /** changes made on an earlier ledger file: carry them over to the lines of the loaded ledger that match, or start fresh */
+  private staleBanner() {
+    const n = this.stale.length;
+    if (!n && !this.carryReport) return '';
+    if (!n) return `<div class="warn-info" style="margin:0 0 12px">${this.carryReport}</div>`;
+    const sh = this.stale
+      .slice(0, 8)
+      .map(
+        x =>
+          `<li>${esc(x.id.replace(/^B:/, ''))}: ${esc(bucketLabel(x.o.bucket || ''))}${x.o.remark ? ` <span class="muted">(${esc(x.o.remark)})</span>` : ''}</li>`,
+      )
+      .join('');
+    return `<div class="warn-warn" style="margin:0 0 12px">${this.carryReport ? `<p style="margin:0 0 6px">${this.carryReport}</p>` : ''}
+      <b>${n} change${n === 1 ? '' : 's'} you made earlier no longer match${n === 1 ? 'es' : ''} a line of the loaded ledger</b> (a new or corrected ledger file replaced the old one). They are not applied for now.
+      <p class="muted" style="margin:6px 0">Carry over finds the same voucher line (date, voucher type and number, account and amount) in the loaded ledger and moves your change to it. Start fresh drops them.</p>
+      <ul style="margin:0 0 8px">${sh}${n > 8 ? `<li class="muted">and ${n - 8} more</li>` : ''}</ul>
+      <button class="small" id="flStCarry">Carry over my changes</button> <button class="small ghost" id="flStFresh">Start fresh (drop them)</button></div>`;
+  }
+
+  private wireStale() {
+    const carry = document.getElementById('flStCarry'),
+      fresh = document.getElementById('flStFresh');
+    if (carry)
+      carry.onclick = () => {
+        const r = this.res;
+        if (!r) return;
+        const pool = new Map<string, BEntry[]>();
+        for (const e of r.books) {
+          const k = lineSig(e.line);
+          (pool.get(k) || pool.set(k, []).get(k)!).push(e);
+        }
+        let moved = 0;
+        const left: { id: string; o: LineOverride }[] = [];
+        const order = (a: { id: string }, b: { id: string }) => a.id.localeCompare(b.id, undefined, { numeric: true });
+        for (const x of [...this.stale].sort(order)) {
+          const cands = x.o.sig ? pool.get(x.o.sig) : undefined;
+          const hit = cands?.find(e => !this.st.ov[e.id] || e.id === x.id);
+          if (!hit) {
+            left.push(x);
+            continue;
+          }
+          cands!.splice(cands!.indexOf(hit), 1);
+          delete this.st.ov[x.id];
+          this.st.ov[hit.id] = x.o;
+          moved++;
+          this.log(
+            'Line change carried over',
+            recTxt(hit),
+            x.id.replace(/^B:/, ''),
+            describeOv(x.o),
+            x.o.remark || 'Matched to the same voucher line in the new ledger',
+          );
+        }
+        this.carryReport = `Carried over ${moved} of ${moved + left.length} changes to the matching voucher lines.${left.length ? ` ${left.length} could not be matched (the line is not in the loaded ledger any more or was changed): redo them below or drop them.` : ''}`;
+        this.refresh();
+      };
+    if (fresh)
+      fresh.onclick = () => {
+        for (const x of this.stale) {
+          delete this.st.ov[x.id];
+          this.log(
+            'Line change dropped',
+            x.id.replace(/^B:/, ''),
+            describeOv(x.o),
+            'tool classification',
+            'New ledger loaded: started fresh',
+          );
+        }
+        this.carryReport = `Started fresh: ${this.stale.length} earlier change(s) dropped (they stay in the Audit sheet).`;
+        this.refresh();
+      };
   }
 
   private drawLines() {
@@ -737,7 +833,8 @@ export class FlowTab {
     const all = r.books.filter(e => e.where === 'in' && e.block);
     const byId = new Map(all.map(e => [e.id, e]));
     for (const id of [...this.lineSel]) if (!byId.has(id)) this.lineSel.delete(id);
-    const changed = (e: BEntry) => !!ov[e.id]?.bucket;
+    const staleIds = new Set(this.stale.map(x => x.id));
+    const changed = (e: BEntry) => !!ov[e.id]?.bucket && !staleIds.has(e.id);
     const q = F.q.trim().toLowerCase();
     const n = {
       all: all.length,
@@ -847,6 +944,7 @@ export class FlowTab {
           if (reset || cat === e.auto) delete o.bucket;
           else o.bucket = cat;
           if (o.bucket) o.remark = rem;
+          o.sig = lineSig(e.line);
           if (o.bucket || o.head || o.period) {
             if (!o.bucket) delete o.remark;
             ov[e.id] = o;
@@ -866,6 +964,7 @@ export class FlowTab {
           before,
         });
         this.lineSel.clear();
+        this.carryReport = '';
         this.refresh();
       };
       ($('flLApply') as any).onclick = () => apply(false);
@@ -1189,7 +1288,10 @@ export class FlowTab {
           const accHead = this.inp!.accMap[e.line.account]?.head || 'ALL';
           if (g('head') !== accHead) ov.head = g('head') as AccHead;
           if (g('period') !== ymOfDate(e.line.date)) ov.period = g('period');
-          if (Object.keys(ov).length) ov.remark = remark;
+          if (Object.keys(ov).length) {
+            ov.remark = remark;
+            ov.sig = lineSig(e.line);
+          }
           const before = `${bucketLabel(e.bucket)} · ${e.head} · ${ymLabel(e.month)}`;
           if (Object.keys(ov).length) this.st.ov[id] = ov;
           else delete this.st.ov[id];
