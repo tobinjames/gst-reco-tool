@@ -1021,16 +1021,10 @@ const defaults = (st: RegState) => ({
 });
 
 function renderRegisters() {
-  const regs = activeFiles().filter(f => f.kind === 'Register');
-  if (tab === 'itc')
-    for (const f of regs) {
-      const st = regState.get(f);
-      if (st && !st.userKind && st.kind !== 'purchases') {
-        st.kind = 'purchases';
-        st.header = detectHeader(st.sheets[st.sheet].rows, PURCHASE_FIELDS);
-        remap(st);
-      }
-    }
+  let regs = activeFiles().filter(f => f.kind === 'Register');
+  // each tab maps only the registers it uses (a file still being read is shown); change a file's type in the file list
+  const wantKind = tab === 'revenue' ? 'sales' : tab === 'itc' || tab === 'flow' ? 'purchases' : null;
+  if (wantKind) regs = regs.filter(f => !regState.get(f) || regState.get(f)!.kind === wantKind);
   $('regcard').style.display = regs.length ? '' : 'none';
   const box = $('regs');
   box.innerHTML = '';
