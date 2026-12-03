@@ -6,7 +6,7 @@ const ps = periodsOfFy('2025-26');
 assert.equal(ps[0], '042025');
 assert.equal(ps[11], '032026');
 const f = (kind: string, ...periods: string[]) => ({ kind, name: kind + periods.join(), periods });
-const none = { itc: null, flow: null, revenue: null, annual: null };
+const none = { itc: null, flow: null, revenue: null, annual: null, filing: null };
 const base = {
   gstin: '32AAAAA0000A1Z5',
   legal: 'Demo Co',
@@ -42,7 +42,7 @@ const full = todoOf({
     f('Books ledger'),
     f('Workbook'),
   ],
-  status: { itc: { level: 'ok', text: 'ok' }, flow: null, revenue: null, annual: null },
+  status: { itc: { level: 'ok', text: 'ok' }, flow: null, revenue: null, annual: null, filing: null },
 });
 assert.deepEqual(full, []);
 const html = checklistHtml({ ...base, files: [f('GSTR-2B', ps[0]), f('GSTR-2B', ps[2])] });

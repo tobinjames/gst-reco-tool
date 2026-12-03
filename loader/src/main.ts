@@ -1587,7 +1587,7 @@ function openChecklist() {
       .map(f => ({ kind: f.kind, name: f.name, periods: covered(f), fromWp: !!f.fromWp })),
     otherGstin: oth.size,
     pack: packEntries(files, clientGstin(), $('fy').value).map(e => ({ tab: e.tab, name: e.name, from: e.from })),
-    status: { itc: review.summary(), flow: flow.summary(), revenue: revenue.summary(), annual: null },
+    status: { itc: review.summary(), flow: flow.summary(), revenue: revenue.summary(), annual: null, filing: filing.summary() },
   });
   document.body.classList.add('checking');
   window.scrollTo({ top: 0 });
