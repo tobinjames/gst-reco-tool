@@ -43,7 +43,7 @@ import {
   ymLabel,
 } from './engine';
 import { AuditRow, flowWorkbook } from './workbook';
-import { BLOCK_NAME, Comp, Year, yearRecon } from './year';
+import { BLOCK_NAME, Comp, Journal, JournalEdits, Leg, Year, legSig, yearRecon } from './year';
 import { BridgeLine, Itc3, itcThreeWay } from './itc3';
 import { process2b } from '../gstr2b';
 import { esc, fyShift, inr, store } from '../util';
@@ -71,6 +71,8 @@ interface State {
   ov: Record<string, LineOverride>;
   bal: Inputs['bal'];
   audit: AuditRow[];
+  /** the user's changes to the suggested journals, and journals added by hand */
+  jed: JournalEdits;
   from?: Ym;
   to?: Ym;
 }
@@ -87,7 +89,8 @@ export interface Ctx {
 
 export class FlowTab {
   private acc: Record<string, AccState> = {};
-  private st: State = { ov: {}, bal: { books: {}, portal: {} }, audit: [] };
+  private st: State = { ov: {}, bal: { books: {}, portal: {} }, audit: [], jed: { edits: {}, manual: [] } };
+  private jDraft: { id: string; date: string; title: string; narration: string; legs: Leg[]; remark: string } | null = null;
   private key = '';
   private view: 'books' | 'portal' | 'diff' = 'diff';
   private showAll = false;
@@ -123,7 +126,14 @@ export class FlowTab {
     this.lineHist = [];
     this.carryReport = '';
     this.acc = store.get(`jjflow:acc:${c.gstin || '-'}`) || {};
-    this.st = { ov: {}, bal: { books: {}, portal: {} }, audit: [], ...(store.get(`jjflow:${k}`) || {}) };
+    this.st = {
+      ov: {},
+      bal: { books: {}, portal: {} },
+      audit: [],
+      jed: { edits: {}, manual: [] },
+      ...(store.get(`jjflow:${k}`) || {}),
+    };
+    this.jDraft = null;
   }
   private save() {
     const c = this.ctx();
@@ -261,7 +271,7 @@ export class FlowTab {
     } catch {
       reg = undefined;
     }
-    this.year = this.res ? yearRecon(this.res, this.inp, { has2b: raw2b.length > 0 }) : null;
+    this.year = this.res ? yearRecon(this.res, this.inp, { has2b: raw2b.length > 0, journalEdits: this.st.jed }) : null;
     this.itc = this.res && raw2b.length ? itcThreeWay(this.res, this.inp, raw2b, reg, c.settings?.().match) : null;
     this.renderPortal(portal);
     this.renderBooks(books, accs, regs);
@@ -1171,15 +1181,7 @@ export class FlowTab {
         ${it.notes.length ? `<ul class="warns" style="margin:6px 0 0">${it.notes.map(n => `<li class="warn-info">${esc(n)}</li>`).join('')}</ul>` : ''}
         ${it.register ? `<p class="${Math.abs(it.register.register - it.register.books) > 1 ? 'warn-warn' : 'ok-text'}" style="margin:8px 0 0">Purchase register cross-check: tax in the register ${fmt(it.register.register)}, on the purchase invoices in the GL ${fmt(it.register.books)}${Math.abs(it.register.register - it.register.books) > 1 ? ` (differs by ${fmt(it.register.register - it.register.books)}: check the register's period and filters)` : ' (they agree)'}.</p>` : ''}`;
     // 4. journals
-    const jHtml = y.journals.length
-      ? y.journals
-          .map(
-            j => `<p class="grp">${esc(j.no)} · ${esc(j.date)} · ${esc(j.title)}</p><div class="tablewrap"><table class="fl"><tr><th>Account</th><th>Head</th><th class="r">Debit</th><th class="r">Credit</th></tr>
-        ${j.legs.map(l => `<tr><td>${esc(l.account)}${l.existing ? '' : ' <span class="muted" style="font-size:11.5px">(not in your books: pick the account)</span>'}</td><td>${HK_TXT[l.head]}</td><td class="r">${fmt(l.dr)}</td><td class="r">${fmt(l.cr)}</td></tr>`).join('')}
-        <tr class="tot"><td>Total</td><td></td><td class="r">${fmt(j.legs.reduce((s, l) => s + l.dr, 0))}</td><td class="r">${fmt(j.legs.reduce((s, l) => s + l.cr, 0))}</td></tr></table></div><p class="muted" style="font-size:12.5px;margin:4px 0 0">${esc(j.narration)}</p>`,
-          )
-          .join('')
-      : '<p class="ok-text" style="margin:0">None needed: set-off, payments and deposits agree with the portal.</p>';
+    const jHtml = this.journalsHtml(y);
     // 5. closing
     const clo = y.closing
       .map(c => {
@@ -1260,6 +1262,7 @@ export class FlowTab {
           this.renderReasons();
         }),
     );
+    this.wireJournals(box, y);
     box.querySelectorAll('button[data-reset]').forEach(
       (el: any) =>
         (el.onclick = () => {
@@ -1307,6 +1310,283 @@ export class FlowTab {
           this.refresh();
         }),
     );
+  }
+
+  // ---------- 4. suggested journals: the user can change an entry, remove it, or add one of their own
+  private journalsHtml(y: Year): string {
+    const d = this.jDraft;
+    const accNames = Object.entries(this.inp?.accMap || {})
+      .filter(([, m]) => m.type !== 'ignore')
+      .map(([n]) => n)
+      .sort();
+    const BL: [string, string][] = [
+      ['itc', 'Input tax credit'],
+      ['liab', 'Tax payable'],
+      ['cash', 'Cash ledger'],
+      ['fee', 'Interest, fee, penalty'],
+      ['other', 'Not a GST balance'],
+    ];
+    const dIso = (s: string) => (/^\d\d-\d\d-\d{4}$/.test(s) ? `${s.slice(6)}-${s.slice(3, 5)}-${s.slice(0, 2)}` : '');
+    const total = (legs: Leg[]) => [r2(legs.reduce((s, l) => s + l.dr, 0)), r2(legs.reduce((s, l) => s + l.cr, 0))];
+    const editor = (title: string, extra: string) => {
+      if (!d) return '';
+      const [td, tc] = total(d.legs);
+      return `<div class="edit jedit" style="display:block"><datalist id="jAcc">${accNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:8px"><label>Date<input type="date" data-j="date" value="${dIso(d.date)}"/></label>
+        ${d.id === 'new' ? `<label style="flex:1 1 220px">Title<input data-j="title" value="${esc(d.title)}" placeholder="e.g. Interest on late payment"/></label>` : `<b>${esc(title)}</b>`}</div>
+        <div class="tablewrap"><table class="fl"><tr><th>Account</th><th>Tax head</th><th class="r">Debit</th><th class="r">Credit</th><th>Counts towards</th><th></th></tr>
+        ${d.legs
+          .map(
+            (
+              l,
+              i,
+            ) => `<tr data-leg="${i}"><td><input list="jAcc" data-l="account" value="${esc(l.account)}" placeholder="Account in your books" style="width:220px"/></td>
+          <td><select data-l="head">${(['IGST', 'CGST', 'SGST', 'CESS', 'ALL'] as HeadK[]).map(h => `<option value="${h}" ${h === l.head ? 'selected' : ''}>${HK_TXT[h]}</option>`).join('')}</select></td>
+          <td class="r"><input type="number" step="0.01" min="0" data-l="dr" value="${l.dr || ''}" style="width:110px;text-align:right"/></td>
+          <td class="r"><input type="number" step="0.01" min="0" data-l="cr" value="${l.cr || ''}" style="width:110px;text-align:right"/></td>
+          <td><select data-l="block">${BL.map(([k, t]) => `<option value="${k}" ${k === l.block ? 'selected' : ''}>${t}</option>`).join('')}</select></td>
+          <td><button class="link" data-jdel="${i}">remove line</button></td></tr>`,
+          )
+          .join('')}
+        <tr class="tot"><td>Total</td><td></td><td class="r" id="jTd">${fmt(td)}</td><td class="r" id="jTc">${fmt(tc)}</td><td colspan="2" id="jTx" class="${Math.abs(td - tc) > 0.5 ? 'neg' : ''}">${Math.abs(td - tc) > 0.5 ? 'Debit and credit differ' : ''}</td></tr></table></div>
+        <p style="margin:6px 0"><button class="link" data-jadd>+ Add a line</button> <span class="muted" style="font-size:12px">"Counts towards" decides which closing balance (ITC, tax payable, cash ledger, interest and fees) the line moves in the Closing statement.</span></p>
+        <label style="display:block;margin:6px 0">Narration<input data-j="narration" value="${esc(d.narration)}" style="width:100%"/></label>
+        <label style="display:block;margin:6px 0">Remark (required)<input class="remark" data-j="remark" value="${esc(d.remark)}" placeholder="why: e.g. interest is booked to the finance cost account" style="width:100%"/></label>
+        <div class="row" style="gap:8px;align-items:center"><button class="small" data-jsave>Save</button> <button class="link" data-jcancel>cancel</button>${extra}</div></div>`;
+    };
+    const one = (j: Journal) => {
+      const editing = d?.id === j.id;
+      const tag =
+        j.origin === 'manual'
+          ? ' <span class="tag">added by you</span>'
+          : j.origin === 'edited'
+            ? ' <span class="tag">edited by you</span>'
+            : '';
+      const table = `<div class="tablewrap"><table class="fl"><tr><th>Account</th><th>Head</th><th class="r">Debit</th><th class="r">Credit</th></tr>
+        ${j.legs.map(l => `<tr><td>${esc(l.account)}${l.existing ? '' : ' <span class="muted" style="font-size:11.5px">(not in your books: pick the account)</span>'}</td><td>${HK_TXT[l.head]}</td><td class="r">${fmt(l.dr)}</td><td class="r">${fmt(l.cr)}</td></tr>`).join('')}
+        <tr class="tot"><td>Total</td><td></td><td class="r">${fmt(j.legs.reduce((s, l) => s + l.dr, 0))}</td><td class="r">${fmt(j.legs.reduce((s, l) => s + l.cr, 0))}</td></tr></table></div>`;
+      const btns = `<button class="link" data-jedit="${esc(j.id)}">${editing ? 'close' : 'edit'}</button>${j.origin === 'edited' ? ` · <button class="link" data-jreset="${esc(j.id)}">undo my edit (back to the suggestion)</button>` : ''}`;
+      const note = j.stale
+        ? '<p class="warn-warn" style="margin:4px 0;font-size:12.5px">The suggestion has changed since you edited this entry (the books or portal figures moved). Your version is still used: check it, or undo your edit.</p>'
+        : '';
+      return `<p class="grp">${esc(j.no)} · ${esc(j.date)} · ${esc(j.title)}${tag} <span style="font-weight:400;font-size:12.5px">${btns}</span></p>${editing ? editor(j.title, j.origin === 'manual' ? ' <button class="link" data-jrm>delete this entry</button>' : ' <button class="link" data-jrm>remove this suggestion</button>') : table}${note}
+        <p class="muted" style="font-size:12.5px;margin:4px 0 0">${esc(j.narration)}${j.remark ? ` <i>Your remark: ${esc(j.remark)}</i>` : ''}</p>`;
+    };
+    const dropped = y.dropped.length
+      ? `<p class="muted" style="margin:10px 0 0">Suggestions you removed: ${y.dropped.map(x => `${esc(x.title)} <i>(${esc(x.remark)})</i> <button class="link" data-jrestore="${esc(x.id)}">bring back</button>`).join(' · ')}</p>`
+      : '';
+    return `${y.journals.length ? y.journals.map(one).join('') : '<p class="ok-text" style="margin:0">None suggested: set-off, payments and deposits agree with the portal.</p>'}
+      ${dropped}
+      ${d?.id === 'new' ? `<p class="grp">New journal</p>${editor('New journal', '')}` : '<p style="margin:12px 0 0"><button class="small" data-jnew>+ Add a journal</button> <span class="muted" style="font-size:12.5px">For an entry the tool did not suggest (a reclass, a provision, a fee).</span></p>'}`;
+  }
+  private jDesc(legs: Leg[]) {
+    return legs.map(l => `${l.dr ? 'Dr' : 'Cr'} ${l.account} ${l.head} ${fmt(l.dr || l.cr)}`).join('; ');
+  }
+  private wireJournals(box: HTMLElement, y: Year) {
+    const q = (s: string) => box.querySelectorAll(s);
+    const ed = () => box.querySelector('.jedit') as HTMLElement | null;
+    const read = () => {
+      const f = ed(),
+        d = this.jDraft;
+      if (!f || !d) return;
+      const g = (k: string) => (f.querySelector(`[data-j="${k}"]`) as any)?.value as string | undefined;
+      const dt = g('date');
+      if (dt && /^\d{4}-\d\d-\d\d$/.test(dt)) d.date = `${dt.slice(8)}-${dt.slice(5, 7)}-${dt.slice(0, 4)}`;
+      if (g('title') !== undefined) d.title = g('title')!;
+      d.narration = g('narration') ?? d.narration;
+      d.remark = g('remark') ?? d.remark;
+      f.querySelectorAll('tr[data-leg]').forEach((tr: any) => {
+        const l = d.legs[+tr.dataset.leg];
+        const v = (k: string) => (tr.querySelector(`[data-l="${k}"]`) as any).value as string;
+        l.account = v('account').trim();
+        l.head = v('head') as any;
+        l.dr = r2(Math.abs(+v('dr') || 0));
+        l.cr = r2(Math.abs(+v('cr') || 0));
+        l.block = v('block') as any;
+      });
+    };
+    const newDraft = (j?: Journal) => {
+      this.jDraft = j
+        ? {
+            id: j.id,
+            date: j.date,
+            title: j.title,
+            narration: j.narration,
+            legs: j.legs.map(l => ({ ...l, existing: true })),
+            remark: j.remark || '',
+          }
+        : {
+            id: 'new',
+            date: this.inp ? this.endDate() : '',
+            title: '',
+            narration: '',
+            legs: [
+              { account: '', head: 'ALL', dr: 0, cr: 0, block: 'other', existing: true },
+              { account: '', head: 'ALL', dr: 0, cr: 0, block: 'other', existing: true },
+            ],
+            remark: '',
+          };
+    };
+    q('button[data-jedit]').forEach((el: any) => {
+      el.onclick = () => {
+        const id = el.dataset.jedit;
+        if (this.jDraft?.id === id) this.jDraft = null;
+        else newDraft(y.journals.find(j => j.id === id));
+        this.renderReasons();
+      };
+    });
+    q('button[data-jnew]').forEach((el: any) => {
+      el.onclick = () => {
+        newDraft();
+        this.renderReasons();
+      };
+    });
+    q('button[data-jcancel]').forEach((el: any) => {
+      el.onclick = () => {
+        this.jDraft = null;
+        this.renderReasons();
+      };
+    });
+    q('button[data-jadd]').forEach((el: any) => {
+      el.onclick = () => {
+        read();
+        this.jDraft?.legs.push({ account: '', head: 'ALL', dr: 0, cr: 0, block: 'other', existing: true });
+        this.renderReasons();
+      };
+    });
+    q('button[data-jdel]').forEach((el: any) => {
+      el.onclick = () => {
+        read();
+        this.jDraft?.legs.splice(+el.dataset.jdel, 1);
+        this.renderReasons();
+      };
+    });
+    // an account of the books: take its tax head and the balance it moves from the account's type
+    q('input[data-l="account"]').forEach((el: any) => {
+      el.onchange = () => {
+        read();
+        const tr = el.closest('tr') as HTMLElement,
+          l = this.jDraft?.legs[+tr.dataset.leg!],
+          m = l && this.inp?.accMap[l.account];
+        if (l && m) {
+          if (m.head) l.head = m.head as HeadK;
+          l.block = blockOfType(m.type) || 'other';
+        }
+        this.renderReasons();
+      };
+    });
+    q('.jedit input[type="number"]').forEach((el: any) => {
+      el.oninput = () => {
+        read();
+        const [td, tc] = [
+          r2(this.jDraft!.legs.reduce((s, l) => s + l.dr, 0)),
+          r2(this.jDraft!.legs.reduce((s, l) => s + l.cr, 0)),
+        ];
+        $('jTd').textContent = fmt(td);
+        $('jTc').textContent = fmt(tc);
+        $('jTx').textContent = Math.abs(td - tc) > 0.5 ? 'Debit and credit differ' : '';
+        $('jTx').className = Math.abs(td - tc) > 0.5 ? 'neg' : '';
+      };
+    });
+    const fail = (m: string) => alertBox(ed()!, m);
+    q('button[data-jsave]').forEach((el: any) => {
+      el.onclick = () => {
+        read();
+        const d = this.jDraft;
+        if (!d) return;
+        const legs = d.legs.filter(l => l.account || l.dr || l.cr);
+        if (!d.date) return fail('Pick the date of the entry.');
+        if (d.id === 'new' && !d.title.trim()) return fail('Give the entry a title.');
+        if (legs.length < 2) return fail('An entry needs at least two lines.');
+        if (legs.some(l => !l.account)) return fail('Every line needs an account.');
+        if (legs.some(l => l.dr > 0 === l.cr > 0)) return fail('Each line is either a debit or a credit: fill one of the two.');
+        const dr = r2(legs.reduce((s, l) => s + l.dr, 0)),
+          cr = r2(legs.reduce((s, l) => s + l.cr, 0));
+        if (Math.abs(dr - cr) > 0.5) return fail(`Debit ${fmt(dr)} and credit ${fmt(cr)} differ: the entry must balance.`);
+        if (!d.remark.trim()) {
+          (ed()!.querySelector('[data-j="remark"]') as any).focus();
+          return fail('A remark is needed: say why you changed or added this entry.');
+        }
+        const jed = this.st.jed,
+          cur = y.journals.find(j => j.id === d.id);
+        if (d.id === 'new') {
+          const n = Math.max(0, ...jed.manual.map(m => +m.id.slice(1) || 0)) + 1;
+          jed.manual.push({
+            id: `M${n}`,
+            date: d.date,
+            title: d.title.trim(),
+            narration: d.narration,
+            legs,
+            remark: d.remark.trim(),
+          });
+          this.log('Journal added', `M${n} ${d.title.trim()}`, '-', this.jDesc(legs), d.remark.trim());
+        } else if (cur?.origin === 'manual') {
+          const m = jed.manual.find(x => x.id === d.id)!;
+          const before = this.jDesc(m.legs);
+          Object.assign(m, { date: d.date, narration: d.narration, legs, remark: d.remark.trim() });
+          this.log('Journal changed', `${m.id} ${m.title}`, before, this.jDesc(legs), d.remark.trim());
+        } else if (cur) {
+          const auto = cur.auto || cur.legs;
+          jed.edits[d.id] = { date: d.date, narration: d.narration, legs, remark: d.remark.trim(), base: legSig(auto) };
+          this.log('Journal changed', `${cur.no} ${cur.title}`, this.jDesc(cur.legs), this.jDesc(legs), d.remark.trim());
+        }
+        this.jDraft = null;
+        this.refresh();
+      };
+    });
+    q('button[data-jrm]').forEach((el: any) => {
+      el.onclick = () => {
+        read();
+        const d = this.jDraft,
+          cur = d && y.journals.find(j => j.id === d.id);
+        if (!d || !cur) return;
+        if (!d.remark.trim()) {
+          (ed()!.querySelector('[data-j="remark"]') as any).focus();
+          return fail('A remark is needed: say why this entry is not needed.');
+        }
+        if (cur.origin === 'manual') this.st.jed.manual = this.st.jed.manual.filter(m => m.id !== cur.id);
+        else
+          this.st.jed.edits[cur.id] = {
+            date: cur.date,
+            narration: cur.narration,
+            legs: (cur.auto || cur.legs).map(l => ({ ...l })),
+            remark: d.remark.trim(),
+            base: legSig(cur.auto || cur.legs),
+            removed: true,
+          };
+        this.log('Journal removed', `${cur.no} ${cur.title}`, this.jDesc(cur.legs), '-', d.remark.trim());
+        this.jDraft = null;
+        this.refresh();
+      };
+    });
+    q('button[data-jreset]').forEach((el: any) => {
+      el.onclick = () => {
+        const id = el.dataset.jreset,
+          cur = y.journals.find(j => j.id === id);
+        delete this.st.jed.edits[id];
+        this.log(
+          'Journal edit undone',
+          `${cur?.no || id} ${cur?.title || ''}`,
+          cur ? this.jDesc(cur.legs) : '-',
+          'suggested by the tool',
+          'Undone in the Loader',
+        );
+        if (this.jDraft?.id === id) this.jDraft = null;
+        this.refresh();
+      };
+    });
+    q('button[data-jrestore]').forEach((el: any) => {
+      el.onclick = () => {
+        const id = el.dataset.jrestore;
+        delete this.st.jed.edits[id];
+        this.log('Journal brought back', id, 'removed by you', 'suggested by the tool', 'Undone in the Loader');
+        this.refresh();
+      };
+    });
+  }
+  private endDate() {
+    const [yy, mm] = this.inp!.to.split('-').map(Number);
+    return `${String(new Date(Date.UTC(yy, mm, 0)).getUTCDate()).padStart(2, '0')}-${String(mm).padStart(2, '0')}-${yy}`;
   }
 
   // ---------- 6. checks
