@@ -66,8 +66,8 @@ export class Workbook {
     const rows = body.match(/<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g) || [];
     return { head: xml.slice(0, aEnd), rows, tail: xml.slice(b) };
   }
-  /** replace all rows >= startRow with the given data (row arrays start at column A) */
-  async writeRows(name: string, startRow: number, data: V[][], styled = false) {
+  /** replace all rows >= startRow with the given data (row arrays start at column A, or `col0` columns to the right) */
+  async writeRows(name: string, startRow: number, data: V[][], styled = false, col0 = 0) {
     const p = await this.get(name);
     const { head, rows, tail } = this.split(this.xml.get(p)!);
     // optional: reuse the cell styles of the first data row (the template's "style row") on every written row
@@ -77,7 +77,7 @@ export class Workbook {
       for (const c of sr?.match(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g) || []) {
         const ref = c.match(/\br="([A-Z]+)\d+"/)?.[1],
           st = c.match(/\bs="(\d+)"/)?.[1];
-        if (ref && st) styles[colNum(ref) - 1] = st;
+        if (ref && st && colNum(ref) - 1 - col0 >= 0) styles[colNum(ref) - 1 - col0] = st;
       }
     }
     const keep = rows.filter(r => +(r.match(/<row\b[^>]*\br="(\d+)"/)?.[1] || 0) < startRow);
@@ -87,13 +87,13 @@ export class Workbook {
         const n = Math.max(vals.length, styles.length);
         return (
           `<row r="${r}">` +
-          Array.from({ length: n }, (_, j) => cellXml(colLetter(j + 1) + r, vals[j], styles[j])).join('') +
+          Array.from({ length: n }, (_, j) => cellXml(colLetter(j + 1 + col0) + r, vals[j], styles[j])).join('') +
           '</row>'
         );
       }
       return (
         `<row r="${r}">` +
-        vals.map((v, j) => (v === null || v === undefined || v === '' ? '' : cellXml(colLetter(j + 1) + r, v))).join('') +
+        vals.map((v, j) => (v === null || v === undefined || v === '' ? '' : cellXml(colLetter(j + 1 + col0) + r, v))).join('') +
         '</row>'
       );
     });
@@ -101,12 +101,12 @@ export class Workbook {
     const last = startRow + data.length - 1;
     xml = xml.replace(
       /<dimension ref="[^"]*"\/>/,
-      `<dimension ref="A1:${colLetter(Math.max(...data.map(d => d.length), 1))}${Math.max(last, 5)}"/>`,
+      `<dimension ref="A1:${colLetter(Math.max(...data.map(d => d.length), 1) + col0)}${Math.max(last, 5)}"/>`,
     );
     this.xml.set(p, xml);
   }
   /** fill the input columns (A..) of a table from startRow, keep formula columns, extend formulas to extra rows, clear old input values */
-  async fillTable(name: string, startRow: number, data: V[][], nInput: number) {
+  async fillTable(name: string, startRow: number, data: V[][], nInput: number, col0 = 0) {
     const p = await this.get(name);
     const { head, rows, tail } = this.split(this.xml.get(p)!);
     const byRow = new Map<number, string>();
@@ -120,7 +120,7 @@ export class Workbook {
     const formulas: { col: number; style?: string; text: string }[] = [];
     for (const [col, c] of master) {
       const f = c.match(/<f\b[^>]*>([\s\S]*?)<\/f>/)?.[1];
-      if (f !== undefined && col > nInput) formulas.push({ col, style: c.match(/\bs="(\d+)"/)?.[1], text: unescXml(f) });
+      if (f !== undefined && col > nInput + col0) formulas.push({ col, style: c.match(/\bs="(\d+)"/)?.[1], text: unescXml(f) });
     }
     const lastExisting = Math.max(startRow, ...[...byRow.keys()]);
     const last = Math.max(lastExisting, startRow + data.length - 1);
@@ -130,9 +130,9 @@ export class Workbook {
       if (!vals && !byRow.has(r)) continue;
       const cur = cellsOf(byRow.get(r));
       for (let j = 0; j < nInput; j++) {
-        const old = cur.get(j + 1) ?? master.get(j + 1);
+        const old = cur.get(j + 1 + col0) ?? master.get(j + 1 + col0);
         const style = old?.match(/\bs="(\d+)"/)?.[1];
-        cur.set(j + 1, cellXml(colLetter(j + 1) + r, vals ? vals[j] : null, style));
+        cur.set(j + 1 + col0, cellXml(colLetter(j + 1 + col0) + r, vals ? vals[j] : null, style));
       }
       if (vals)
         for (const f of formulas)
@@ -157,7 +157,7 @@ export class Workbook {
     let xml = head + all.join('') + tail;
     xml = xml.replace(
       /<dimension ref="[^"]*"\/>/,
-      `<dimension ref="A1:${colLetter(Math.max(nInput, ...formulas.map(f => f.col)))}${last}"/>`,
+      `<dimension ref="A1:${colLetter(Math.max(nInput + col0, ...formulas.map(f => f.col)))}${last}"/>`,
     );
     this.xml.set(p, xml);
   }

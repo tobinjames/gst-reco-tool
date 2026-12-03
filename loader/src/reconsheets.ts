@@ -5,14 +5,44 @@
 // Helper columns written beside every row (AD-AK, withHelpers) keep the summaries to one SUMIFS a cell (Tobin, Nov 2026:
 // formulas a reader without the tool can follow): AD books tax, AE 2B tax, AF-AI claimable CGST/SGST/IGST/cess (the lower
 // of books and 2B on a matched invoice whose 2B says ITC available), AJ claimable tax, AK books month (MM/YYYY).
-import type { Reader, V, Workbook } from './xlsx';
+import { Reader, V, Workbook, colLetter } from './xlsx';
 
-const rg = (c: string) => `Recon_Purchases!$${c}$16:$${c}$20000`;
+/** Where the sheets of a reconciliation workbook keep their tables. The Annual return workbook keeps the original layout
+ *  (LEGACY, tables from column A). The ITC workbook (since Dec 2026) is B2: a margin column A and three heading rows on every
+ *  sheet, like the other J&J workpapers. The column letters used in the comments and in the formulas below are the LEGACY
+ *  ones; `cs` turns them into the letters of the layout in use. */
+export interface Layout {
+  /** columns the tables are shifted right (the margin) */
+  co: number;
+  /** first invoice row of Recon_Purchases, and its header row */
+  p: number;
+  ph: number;
+  /** first rows of Recon_Suppliers, Books_Purchase, Month_wise */
+  s: number;
+  b: number;
+  m: number;
+  /** rows the Summary sheet is shifted down */
+  sr: number;
+  /** the note beside the invoice table's title (matching rules); the Month_wise helper header */
+  note: string;
+  periodHdr: string;
+}
+export const LEGACY: Layout = { co: 0, p: 16, ph: 15, s: 6, b: 6, m: 6, sr: 0, note: 'G3', periodHdr: 'H5' };
+export const B2: Layout = { co: 1, p: 19, ph: 18, s: 8, b: 8, m: 8, sr: 1, note: 'H5', periodHdr: 'I7' };
+/** letter of a LEGACY column in the layout */
+export const cs = (L: Layout, c: string) => colLetter(c.split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) + L.co);
+/** the layout a saved reconciliation workbook uses: B2 when its invoice table header ("Status") sits at B18 */
+export async function layoutOf(rd: Reader | null): Promise<Layout> {
+  if (rd && rd.has('Recon_Purchases') && (await rd.get('Recon_Purchases', 'B18')).v === 'Status') return B2;
+  return LEGACY;
+}
+
+const rg = (c: string, L: Layout) => `Recon_Purchases!$${cs(L, c)}$${L.p}:$${cs(L, c)}$${L.p + 19984}`;
 const NC = '"<>Not compared (RCM / ISD / imports)"';
 const BK = ['J', 'K', 'L', 'M'],
   TB = ['O', 'P', 'Q', 'R'];
 const f = (s: string): V => ({ f: s });
-const sum4 = (cols: string[]) => `(${cols.map(rg).join('+')})`;
+const sum4 = (cols: string[], L: Layout) => `(${cols.map(c => rg(c, L)).join('+')})`;
 const CL = ['AF', 'AG', 'AH', 'AI'];
 export const HELPER_HEADERS = [
   'Books tax',
@@ -24,105 +54,111 @@ export const HELPER_HEADERS = [
   'Claimable tax',
   'Books month',
 ];
-/** the helper formulas AD-AK for the Recon_Purchases rows written from row 16 */
-export function withHelpers(rows: any[][]): V[][] {
+/** the cell of each helper header (AD-AK in LEGACY) */
+export const helperHeaderCells = (L: Layout): Record<string, string> =>
+  Object.fromEntries(HELPER_HEADERS.map((h, i) => [`${cs(L, 'A' + String.fromCharCode(68 + i))}${L.ph}`, h]));
+/** the helper formulas AD-AK for the Recon_Purchases rows written from the first invoice row */
+export function withHelpers(rows: any[][], L: Layout = LEGACY): V[][] {
+  const c = (x: string, r: number, abs = false) => `${abs ? '$' : ''}${cs(L, x)}${r}`;
   return rows.map((row, i) => {
-    const r = 16 + i,
-      ok = `AND(LEFT($A${r},7)="Matched",$W${r}<>"N")`;
+    const r = L.p + i,
+      ok = `AND(LEFT(${c('A', r, true)},7)="Matched",${c('W', r, true)}<>"N")`;
     const out: V[] = [...row];
     while (out.length < 29) out.push(null);
     out.length = 29;
     out.push(
-      f(`J${r}+K${r}+L${r}+M${r}`),
-      f(`O${r}+P${r}+Q${r}+R${r}`),
-      ...BK.map((b, j) => f(`IF(${ok},MIN(${b}${r},${TB[j]}${r}),0)`)),
-      f(`SUM(AF${r}:AI${r})`),
-      f(`IF(LEN($G${r})=10,MID($G${r},4,2)&"/"&RIGHT($G${r},4),"")`),
+      f(`${c('J', r)}+${c('K', r)}+${c('L', r)}+${c('M', r)}`),
+      f(`${c('O', r)}+${c('P', r)}+${c('Q', r)}+${c('R', r)}`),
+      ...BK.map((b, j) => f(`IF(${ok},MIN(${c(b, r)},${c(TB[j], r)}),0)`)),
+      f(`SUM(${c('AF', r)}:${c('AI', r)})`),
+      f(`IF(LEN(${c('G', r, true)})=10,MID(${c('G', r, true)},4,2)&"/"&RIGHT(${c('G', r, true)},4),"")`),
     );
     return out;
   });
 }
 
-/** ITC position on Summary (C12:F17, one column per head) */
-export function summaryCells(): Record<string, V> {
+/** ITC position on Summary (C12:F17, one column per head; one row lower in B2) */
+export function summaryCells(L: Layout = LEGACY): Record<string, V> {
   const out: Record<string, V> = {};
+  const R = (n: number) => 12 + n + L.sr;
   'CDEF'.split('').forEach((c, i) => {
-    const b = rg(BK[i]),
-      t = rg(TB[i]);
-    out[`${c}12`] = f(`SUMIFS(${t},${rg('F')},"<>",${rg('W')},"<>N")`);
-    out[`${c}13`] = f(`SUMIFS(${b},${rg('E')},"<>",${rg('A')},${NC})`);
-    out[`${c}14`] = f(`SUM(${rg(CL[i])})`);
-    out[`${c}15`] = f(`SUMIFS(${b},${rg('A')},"In books, not in 2B")`);
-    out[`${c}16`] = f(`SUMIFS(${t},${rg('A')},"In 2B, not in books")`);
-    out[`${c}17`] = f(
-      `SUMIFS(${b},${rg('A')},"Matched - value difference")-SUMIFS(${t},${rg('A')},"Matched - value difference")`,
+    const b = rg(BK[i], L),
+      t = rg(TB[i], L);
+    out[`${c}${R(0)}`] = f(`SUMIFS(${t},${rg('F', L)},"<>",${rg('W', L)},"<>N")`);
+    out[`${c}${R(1)}`] = f(`SUMIFS(${b},${rg('E', L)},"<>",${rg('A', L)},${NC})`);
+    out[`${c}${R(2)}`] = f(`SUM(${rg(CL[i], L)})`);
+    out[`${c}${R(3)}`] = f(`SUMIFS(${b},${rg('A', L)},"In books, not in 2B")`);
+    out[`${c}${R(4)}`] = f(`SUMIFS(${t},${rg('A', L)},"In 2B, not in books")`);
+    out[`${c}${R(5)}`] = f(
+      `SUMIFS(${b},${rg('A', L)},"Matched - value difference")-SUMIFS(${t},${rg('A', L)},"Matched - value difference")`,
     );
   });
   return out;
 }
 
-/** Month_wise rows from row 6: keys are MMYYYY; column H carries the period (MM/YYYY) the formulas look up */
-export function monthRows(keys: string[], label: (k: string) => string): V[][] {
+/** Month_wise rows from the first month row: keys are MMYYYY; the helper column (H, I in B2) carries the period (MM/YYYY) the formulas look up */
+export function monthRows(keys: string[], label: (k: string) => string, L: Layout = LEGACY): V[][] {
   const rows: V[][] = keys.map((k, i) => {
-    const r = 6 + i,
-      per = `$H${r}`;
+    const r = L.m + i,
+      per = `$${cs(L, 'H')}${r}`;
     return [
       label(k),
-      f(`SUMIFS(${rg('AE')},${rg('U')},${per},${rg('F')},"<>",${rg('W')},"<>N")`),
-      f(`SUMIFS(${rg('AJ')},${rg('U')},${per})`),
-      f(`SUMIFS(${rg('AE')},${rg('U')},${per},${rg('A')},"In 2B, not in books")`),
-      f(`SUMIFS(${rg('AD')},${rg('AK')},${per},${rg('E')},"<>",${rg('A')},${NC})`),
-      f(`SUMIFS(${rg('AD')},${rg('AK')},${per},${rg('A')},"In books, not in 2B")`),
+      f(`SUMIFS(${rg('AE', L)},${rg('U', L)},${per},${rg('F', L)},"<>",${rg('W', L)},"<>N")`),
+      f(`SUMIFS(${rg('AJ', L)},${rg('U', L)},${per})`),
+      f(`SUMIFS(${rg('AE', L)},${rg('U', L)},${per},${rg('A', L)},"In 2B, not in books")`),
+      f(`SUMIFS(${rg('AD', L)},${rg('AK', L)},${per},${rg('E', L)},"<>",${rg('A', L)},${NC})`),
+      f(`SUMIFS(${rg('AD', L)},${rg('AK', L)},${per},${rg('A', L)},"In books, not in 2B")`),
       null,
       `${k.slice(0, 2)}/${k.slice(2)}`,
     ];
   });
   if (rows.length > 1) {
-    const n = 5 + rows.length;
-    rows.push(['Total', ...'BCDEF'.split('').map(c => f(`SUM(${c}6:${c}${n})`)), null, null]);
+    const n = L.m - 1 + rows.length;
+    rows.push(['Total', ...'BCDEF'.split('').map(c => f(`SUM(${cs(L, c)}${L.m}:${cs(L, c)}${n})`)), null, null]);
   }
   return rows;
 }
 
-/** Recon_Suppliers rows from row 6 (order and remarks as computed; amounts and counts as formulas) */
-export function supplierRows(sup: any[][], tol: number): V[][] {
+/** Recon_Suppliers rows from the first supplier row (order and remarks as computed; amounts and counts as formulas) */
+export function supplierRows(sup: any[][], tol: number, L: Layout = LEGACY): V[][] {
+  const g = (x: string, r: number) => `${cs(L, x)}${r}`;
   return sup.map((s, i) => {
-    const r = 6 + i,
-      k = s[0] === '(no GSTIN)' ? '"="' : `$A${r}`,
-      c = rg('C');
-    const cnt = (st: string) => f(`COUNTIFS(${c},${k},${rg('A')},"${st}")`);
+    const r = L.s + i,
+      k = s[0] === '(no GSTIN)' ? '"="' : `$${g('A', r)}`,
+      c = rg('C', L);
+    const cnt = (st: string) => f(`COUNTIFS(${c},${k},${rg('A', L)},"${st}")`);
     if (s[0] === '(no GSTIN)') {
       // rows without a GSTIN: an empty-cell criterion behaves differently across Excel and LibreOffice, so test the cells directly
-      const g = `(${c}="")*(${rg('A')}<>"Not compared (RCM / ISD / imports)")`,
+      const gg = `(${c}="")*(${rg('A', L)}<>"Not compared (RCM / ISD / imports)")`,
         sp = (x: string) => f(`SUMPRODUCT(${x})`);
-      const st = (x: string) => sp(`(${c}="")*(${rg('A')}="${x}")`);
+      const st = (x: string) => sp(`(${c}="")*(${rg('A', L)}="${x}")`);
       return [
         s[0],
         s[1],
-        sp(`${g}*(${rg('E')}<>"")`),
-        sp(`${g}*(${rg('F')}<>"")`),
-        sp(`${g}*${sum4(BK)}`),
-        sp(`${g}*${sum4(TB)}`),
-        f(`E${r}-F${r}`),
+        sp(`${gg}*(${rg('E', L)}<>"")`),
+        sp(`${gg}*(${rg('F', L)}<>"")`),
+        sp(`${gg}*${sum4(BK, L)}`),
+        sp(`${gg}*${sum4(TB, L)}`),
+        f(`${g('E', r)}-${g('F', r)}`),
         st('In books, not in 2B'),
         st('In 2B, not in books'),
         st('Matched - value difference'),
-        f(`IF(ABS(G${r})<=${tol},"Yes","No")`),
+        f(`IF(ABS(${g('G', r)})<=${tol},"Yes","No")`),
         s[11],
       ];
     }
     return [
       s[0],
       s[1],
-      f(`COUNTIFS(${c},${k},${rg('E')},"<>",${rg('A')},${NC})`),
-      f(`COUNTIFS(${c},${k},${rg('F')},"<>",${rg('A')},${NC})`),
-      f(`SUMIFS(${rg('AD')},${c},${k},${rg('A')},${NC})`),
-      f(`SUMIFS(${rg('AE')},${c},${k},${rg('A')},${NC})`),
-      f(`E${r}-F${r}`),
+      f(`COUNTIFS(${c},${k},${rg('E', L)},"<>",${rg('A', L)},${NC})`),
+      f(`COUNTIFS(${c},${k},${rg('F', L)},"<>",${rg('A', L)},${NC})`),
+      f(`SUMIFS(${rg('AD', L)},${c},${k},${rg('A', L)},${NC})`),
+      f(`SUMIFS(${rg('AE', L)},${c},${k},${rg('A', L)},${NC})`),
+      f(`${g('E', r)}-${g('F', r)}`),
       cnt('In books, not in 2B'),
       cnt('In 2B, not in books'),
       cnt('Matched - value difference'),
-      f(`IF(ABS(G${r})<=${tol},"Yes","No")`),
+      f(`IF(ABS(${g('G', r)})<=${tol},"Yes","No")`),
       s[11],
     ];
   });
@@ -157,7 +193,7 @@ export function salesMonthRows(monthly: any[][]): V[][] {
  *  table's header row and columns A-F had no headings. When such a workbook is refreshed, move the summary to rows 3-14,
  *  put the headings back, and point Summary / Checks at the moved cells. */
 export async function fixReconLayout(wb: Workbook, rd: Reader | null) {
-  if (!rd || !wb.has('Recon_Purchases') || (await rd.get('Recon_Purchases', 'A15')).v !== 'Total') return;
+  if (!rd || !wb.has('Recon_Purchases') || (await rd.get('Recon_Purchases', 'A15')).v !== 'Total') return; // (B2 layout: B18 holds the header)
   const S = 'Recon_Purchases',
     cols = 'ABCDEF'.split('');
   const refs = ['A3', 'G15', ...[4, 5, 6, 14, 15].flatMap(r => cols.map(c => c + r))];

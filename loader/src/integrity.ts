@@ -43,13 +43,13 @@ export async function fingerprint(rows: any[][]): Promise<{ hash: string; count:
   lines.sort();
   return { hash: (await sha1(new TextEncoder().encode(lines.join('\n')))).slice(0, 16), count: lines.length };
 }
-export async function readRows(rd: Reader, sheet: string, startRow: number) {
+export async function readRows(rd: Reader, sheet: string, startRow: number, col0 = 0) {
   const map = await rd.sheet(sheet);
   const rows: any[][] = [];
   for (const [ref, c] of map) {
     const [r, col] = rc(ref);
-    if (r < startRow) continue;
-    (rows[r - startRow] ||= [])[col - 1] = c.v;
+    if (r < startRow || col - 1 - col0 < 0) continue;
+    (rows[r - startRow] ||= [])[col - 1 - col0] = c.v;
   }
   return rows.filter(Boolean).map(r => Array.from(r, v => v ?? null));
 }
