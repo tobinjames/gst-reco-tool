@@ -195,6 +195,22 @@ const fileTypeCell = (f: InFile) => {
   if (!cur) return '';
   return ` <select class="small" data-ftype="${files.indexOf(f)}" title="Confirm what this file is">${(Object.keys(FILE_TYPE_LABEL) as FileType[]).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${FILE_TYPE_LABEL[k]}</option>`).join('')}</select>`;
 };
+/** how a table file was recognised, and a nudge when the open tab does not use it */
+const detectNote = (f: InFile) => {
+  const st = f.kind === 'Register' ? regState.get(f) : undefined;
+  const bits: string[] = [];
+  if (st) {
+    const nm = st.kind === 'sales' ? 'sales register' : 'purchase register';
+    bits.push(`Read as ${nm}${st.why ? ` (${st.why})` : ': check it, the name and headings gave no clear sign'}`);
+    if (tab === 'revenue' && st.kind === 'purchases')
+      bits.push('Revenue reco uses sales registers: change the type if this is a sales register');
+    if (tab === 'itc' && st.kind === 'sales')
+      bits.push('Input Reco uses purchase registers: change the type if this is a purchase register');
+  } else if (f.kind === 'Portal ledger' && tab === 'itc')
+    bits.push('Portal ledgers are used in GST ledger flow, not in Input Reco');
+  else if (f.kind === 'Books ledger' && tab === 'itc') bits.push('Books ledgers are used in GST ledger flow and Revenue reco');
+  return bits;
+};
 /** apply a type the user confirmed earlier (saved in the workpapers) to a file just loaded */
 async function applyChosenType(f: InFile) {
   const t = ((store.get(FTYPE_KEY) || {}) as Record<string, FileType>)[f.name];
@@ -259,7 +275,11 @@ function render() {
       sorted
         .map(
           f =>
-            `<tr><td>${esc(f.name)}</td><td><span class="tag">${f.kind}</span>${fileTypeCell(f)}</td><td>${esc(f.gstin)}${other.has(f) ? ' <span class="warn-error">other GSTIN: ignored</span>' : ''}</td><td>${fmtP(f.period)}</td><td>${esc(f.fy)}</td><td class="muted">${esc(f.note)}</td><td>${ignoreCell(f)}<button class="link" data-i="${files.indexOf(f)}">remove</button></td></tr>`,
+            `<tr><td>${esc(f.name)}</td><td><span class="tag">${f.kind}</span>${fileTypeCell(f)}</td><td>${esc(f.gstin)}${other.has(f) ? ' <span class="warn-error">other GSTIN: ignored</span>' : ''}</td><td>${fmtP(f.period)}</td><td>${esc(f.fy)}</td><td class="muted">${esc(f.note)}${detectNote(
+              f,
+            )
+              .map(t => `<div style="font-size:12px">${esc(t)}</div>`)
+              .join('')}</td><td>${ignoreCell(f)}<button class="link" data-i="${files.indexOf(f)}">remove</button></td></tr>`,
         )
         .join('') +
       '</table></div>'
@@ -920,6 +940,8 @@ interface RegState {
   kind: RegKind;
   /** the user confirmed the type of this file (file list), so it is not guessed or forced again */
   userKind?: boolean;
+  /** what made the tool read the file as sales or purchases ('' = a guess) */
+  why?: string;
   map: Mapping;
   d: Record<string, string>;
   /** Zoho Books Bills / Expenses sheets: the mapping read from the Zoho column names, per sheet */
@@ -977,6 +999,7 @@ async function initReg(f: InFile) {
   if (chosen === 'sales' || chosen === 'purchases') {
     st.kind = chosen;
     st.userKind = true;
+    st.why = 'chosen by you';
     st.header = detectHeader(sheets[st.sheet].rows, fieldsOf(chosen));
   }
   remap(st);
