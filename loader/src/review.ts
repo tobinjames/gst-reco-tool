@@ -1,7 +1,7 @@
 // Review step: run the reconciliation in the browser before building, let the user change how documents are matched,
 // filter suppliers / invoices with totals, match or unmatch by hand, and download the filtered view.
 import { Decisions, InFile, ReconExtra, reconPreview } from './build';
-import { DEFAULT_MATCH, MatchOptions } from './recon';
+import { DEFAULT_MATCH, MatchOptions, eligMarkOf } from './recon';
 import { describeInvoices } from './settings';
 import { simpleXlsx } from './xlsxbook';
 import { esc, inr, store } from './util';
@@ -36,6 +36,8 @@ interface Item {
   dTax: number;
   heads?: { b: number[]; r: number[] };
   code: string;
+  /** purchases: ITC status of the books invoice (column X of the sheet) */
+  bstat?: string;
   effect: string;
   bIds: string[];
   rIds: string[];
@@ -109,6 +111,7 @@ function itemsOf(side: Side, rows: any[][]): Item[] {
         dTax: r2((bTax ?? 0) - (rTax ?? 0)),
         heads: { b: bh, r: rh },
         code: x[26] || '',
+        bstat: String(x[23] || ''),
         effect: x[25] || '',
         remark: x[27] || '',
         ...ids(x[28]),
@@ -453,6 +456,32 @@ export class Review {
     const d = this.d();
     d.rcm ||= new Set();
     for (const x of k) x.bIds.forEach(id => (on ? d.rcm!.add(id) : d.rcm!.delete(id)));
+    this.sel.clear();
+    this.refresh(0);
+  }
+  /** bulk: mark the selected books invoices as ineligible / blocked u/s 17(5), or clear such a mark */
+  private markElig(items: Item[], what: 'INELIG' | 'BLOCKED' | '') {
+    const k = items.filter(
+      x => x.bIds.length && x.group !== 'nc' && (what ? eligMarkOf(x.bstat || '') !== what : !!eligMarkOf(x.bstat || '')),
+    );
+    if (!k.length) return;
+    const first = k
+      .slice(0, 3)
+      .map(x => x.bno)
+      .join(', ');
+    this.push(
+      what
+        ? `Marked ${k.length} invoice(s) as ${what === 'INELIG' ? 'ineligible' : 'blocked u/s 17(5)'}: ${first}${k.length > 3 ? ', …' : ''}`
+        : `Cleared the ineligible / blocked mark on ${k.length} invoice(s)`,
+    );
+    const d = this.d();
+    d.rcm ||= new Set();
+    for (const x of k)
+      for (const id of x.bIds) {
+        d.rcm.delete('INELIG:' + id);
+        d.rcm.delete('BLOCKED:' + id);
+        if (what) d.rcm.add(`${what}:${id}`);
+      }
     this.sel.clear();
     this.refresh(0);
   }
@@ -814,6 +843,8 @@ export class Review {
       const canRelease = selItems.some(x => x.code === 'X');
       const canRcm = this.side === 'purchases' && selItems.some(x => !x.code && x.bIds.length && x.group !== 'nc');
       const canUnRcm = this.side === 'purchases' && selItems.some(x => x.code === 'RCM');
+      const canElig = this.side === 'purchases' && selItems.some(x => x.bIds.length && x.group !== 'nc');
+      const canUnElig = this.side === 'purchases' && selItems.some(x => !!eligMarkOf(x.bstat || ''));
       const gstins = new Set(selItems.map(x => x.gstin).filter(Boolean));
       table = `<div class="tablewrap rv-tw"><table class="rv ${this.dense ? 'dense' : ''}"><thead><tr><th class="cb"><input type="checkbox" id="rvAll" title="Select all shown"/></th>${th('status', 'Status')}${th('name', L.party)}${th('bno', 'Books no.')}${th('rno', `${L.ret} no.`)}${th('bdate', 'Date')}${th('bTx', 'Books taxable', true)}${th('rTx', `${L.ret} taxable`, true)}${th('bTax', 'Books tax', true)}${th('rTax', `${L.ret} tax`, true)}${th('dTax', 'Diff tax', true)}</tr></thead><tbody>
         ${l
@@ -836,7 +867,7 @@ export class Review {
         ${
           selItems.length
             ? `<div class="rv-sel"><span><b>${selItems.length}</b> selected · books tax ${fmt(r2(st.bTax))} · ${L.ret} tax ${fmt(r2(st.rTax))} · diff <b>${fmt(r2(st.bTax - st.rTax))}</b> (taxable diff ${fmt(r2(st.bTx - st.rTx))})${canMatch && gstins.size > 1 ? ' · <span class="warn-warn">different GSTINs</span>' : ''}</span>
-          <span class="acts">${canMatch ? '<button class="small" id="rvMatch">Match selected</button>' : ''}${canUnmatch ? '<button class="small ghost" id="rvUnmatch">Unmatch</button>' : ''}${canRelease ? '<button class="small ghost" id="rvRelease">Allow auto-match again</button>' : ''}${canRcm ? '<button class="small ghost" id="rvRcm" title="Reverse charge: the supplier did not charge GST. The invoice is not expected in 2B as an ordinary invoice; ITC is claimed in 3B 4A(3) after the tax is paid in cash">Mark as RCM</button>' : ''}${canUnRcm ? '<button class="small ghost" id="rvUnRcm">Unmark RCM</button>' : ''}<button class="link" id="rvSelClear">Clear</button></span>
+          <span class="acts">${canMatch ? '<button class="small" id="rvMatch">Match selected</button>' : ''}${canUnmatch ? '<button class="small ghost" id="rvUnmatch">Unmatch</button>' : ''}${canRelease ? '<button class="small ghost" id="rvRelease">Allow auto-match again</button>' : ''}${canRcm ? '<button class="small ghost" id="rvRcm" title="Reverse charge: the supplier did not charge GST. The invoice is not expected in 2B as an ordinary invoice; ITC is claimed in 3B 4A(3) after the tax is paid in cash">Mark as RCM</button>' : ''}${canUnRcm ? '<button class="small ghost" id="rvUnRcm">Unmark RCM</button>' : ''}${canElig ? '<button class="small ghost" id="rvInelig" title="ITC not allowed on these invoices (for example a wrong-GSTIN bill or a personal expense). They drop out of the claimable ITC in the workbook">Mark ineligible</button><button class="small ghost" id="rvBlocked" title="Blocked credit under section 17(5) (motor vehicles, food, club membership...). Dropped from the claimable ITC in the workbook">Mark blocked 17(5)</button>' : ''}${canUnElig ? '<button class="small ghost" id="rvUnElig">Clear ineligible / blocked</button>' : ''}<button class="link" id="rvSelClear">Clear</button></span>
           ${!canMatch && !canUnmatch && !canRelease && !canRcm && !canUnRcm ? `<span class="muted">To match by hand, select at least one "In books only" and one "In ${L.ret} only" row.</span>` : ''}</div>`
             : ''
         }`;
@@ -990,6 +1021,9 @@ export class Review {
     on('rvRelease', () => this.releaseSelected(selItems()));
     on('rvRcm', () => this.markRcm(selItems(), true));
     on('rvUnRcm', () => this.markRcm(selItems(), false));
+    on('rvInelig', () => this.markElig(selItems(), 'INELIG'));
+    on('rvBlocked', () => this.markElig(selItems(), 'BLOCKED'));
+    on('rvUnElig', () => this.markElig(selItems(), ''));
     on('rvSelClear', () => {
       this.sel.clear();
       this.draw();

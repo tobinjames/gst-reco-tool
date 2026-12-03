@@ -27,7 +27,7 @@ import {
   supplierRows,
   withHelpers,
 } from './reconsheets';
-import { DEFAULT_MATCH, KeepApart, Manual, MatchOptions, describeMatch, reconPurchases, reconSales } from './recon';
+import { DEFAULT_MATCH, KeepApart, eligMarkOf, Manual, MatchOptions, describeMatch, reconPurchases, reconSales } from './recon';
 
 /** what the user decided in the Loader's Review step: manual matches (Match codes) and documents kept apart (code X) */
 export interface Decisions {
@@ -737,6 +737,10 @@ export async function readReconState(baseRd: Reader | null) {
         if (rem) {
           remarks.set(id, String(rem));
           for (const part of id.split(/[~,]/)) if (part) remarks.set(part, String(rem));
+        }
+        if (sh === 'Recon_Purchases') {
+          const em = eligMarkOf(String(r[23] ?? '').trim());
+          if (em) for (const part of id.split(/[~,]/)) if (part.startsWith('B|')) rcm.add(`${em}:${part}`);
         }
         if (code === 'X') {
           for (const part of id.split(/[~,]/)) if (part) keepApart[sh].add(part);

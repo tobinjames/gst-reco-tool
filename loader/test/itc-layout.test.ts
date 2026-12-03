@@ -91,13 +91,19 @@ const purchases = await (async () => {
   });
   const kp = rows.find(([, id]) => /KP889/.test(id))!;
   await wb.setCells('Recon_Purchases', { [`AB${kp[0]}`]: 'RCM' });
+  const el = rows.find(([, id]) => /^B\|.*ZZ1/.test(id))!;
+  await wb.setCells('Recon_Purchases', { [`Y${el[0]}`]: 'Blocked 17(5) (you)' });
   await wb.setCells('Recon_Suppliers', { M8: 'chase' });
   return wb.save();
 })();
 rd = await Reader.open(purchases);
 const st = await readReconState(rd);
 assert.equal(st.manual.Recon_Purchases.get('M1')?.b.size, 1, 'manual match M1 read back');
-assert.equal(st.rcm.size, 1, 'RCM mark read back');
+assert.equal(st.rcm.size, 2, 'RCM mark and blocked mark read back');
+assert.ok(
+  [...st.rcm].some(k => k.startsWith('BLOCKED:B|')),
+  'blocked mark read back',
+);
 assert.ok([...st.remarks.values()].includes('check with supplier'));
 assert.ok(
   [...st.remarks.values()].includes('chase') || [...st.remarks.keys()].some(k => k.startsWith('S|')),
