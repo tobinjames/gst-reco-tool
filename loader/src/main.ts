@@ -29,10 +29,7 @@ import { initTableSearch } from './tablesearch';
 import { SettingsCard } from './settings';
 import { closeHelp, initHelp } from './help';
 import { checklistHtml } from './checklist';
-<<<<<<< HEAD
 import { packEntries, packName, packZip, rememberWorkbook } from './pack';
-=======
->>>>>>> origin/main
 import { Restored, addStateSheets, applyState, packState, readSavedFiles, setStateProvider, undoState } from './state';
 import { Reader } from './xlsx';
 import { isAutoHeader, zohoPrepare, ZohoKind } from './zoho';
@@ -1568,16 +1565,12 @@ function openChecklist() {
       .filter(f => !oth.has(f) && f.kind !== 'Unknown')
       .map(f => ({ kind: f.kind, name: f.name, periods: covered(f), fromWp: !!f.fromWp })),
     otherGstin: oth.size,
-<<<<<<< HEAD
     pack: packEntries(files, clientGstin(), $('fy').value).map(e => ({ tab: e.tab, name: e.name, from: e.from })),
-=======
->>>>>>> origin/main
     status: { itc: review.summary(), flow: flow.summary(), revenue: revenue.summary(), annual: null },
   });
   document.body.classList.add('checking');
   window.scrollTo({ top: 0 });
   $('ckClose').onclick = closeChecklist;
-<<<<<<< HEAD
   const pk = document.getElementById('ckPack');
   if (pk)
     pk.onclick = async () => {
@@ -1589,8 +1582,6 @@ function openChecklist() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     };
-=======
->>>>>>> origin/main
   v.querySelectorAll('[data-ck-tab]').forEach((b: any) =>
     b.addEventListener('click', () => {
       closeChecklist();
