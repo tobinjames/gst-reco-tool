@@ -211,26 +211,69 @@ export const PURCHASE_FIELDS: FieldDef[] = [
 /** read every sheet of an .xlsx, or a .csv */
 export const fieldsOf = (k: RegKind): FieldDef[] => (k === 'sales' ? SALES_FIELDS : PURCHASE_FIELDS);
 
+/** words in a file name / headings that point to a sales or a purchase register, with a plain reason for the user */
+const KIND_HINTS: { kind: RegKind; re: RegExp; w: number; why: string }[] = [
+  { kind: 'purchases', re: /supplier|vendor/, w: 3, why: 'headings mention Supplier / Vendor' },
+  { kind: 'purchases', re: /\bbill\b|bill#|bill number/, w: 2, why: 'headings mention Bill' },
+  { kind: 'purchases', re: /itc|eligib|input tax|reverse charge|rcm/, w: 2, why: 'headings mention ITC / reverse charge' },
+  { kind: 'purchases', re: /purchase/, w: 2, why: 'headings mention Purchase' },
+  { kind: 'sales', re: /customer|buyer|bill to|ship to/, w: 3, why: 'headings mention Customer' },
+  { kind: 'sales', re: /\birn\b|e-?invoice|ack no|eway|e-way/, w: 2, why: 'headings mention IRN / e-invoice' },
+  { kind: 'sales', re: /\bsales?\b|revenue|output/, w: 2, why: 'headings mention Sales' },
+];
+/** sales or purchases from the file name and the headings of a sheet; `why` says what decided it ('' when it is only a guess) */
+export function guessRegKind(fileName: string, headerText: string): { kind: RegKind; why: string } {
+  const score = { sales: 0, purchases: 0 };
+  const reasons = { sales: [] as string[], purchases: [] as string[] };
+  const h = headerText.toLowerCase();
+  for (const x of KIND_HINTS) {
+    if (x.re.test(h)) {
+      score[x.kind] += x.w;
+      reasons[x.kind].push(x.why);
+    }
+  }
+  const fn = fileName.toLowerCase();
+  if (/purch|bill|vendor|supplier|expense|inward|input/.test(fn)) {
+    score.purchases += 2;
+    reasons.purchases.push('file name suggests purchases');
+  }
+  if (/sale|sales|outward|revenue|customer|invoice/.test(fn)) {
+    score.sales += 2;
+    reasons.sales.push('file name suggests sales');
+  }
+  // a Customer column next to bills is a billable expense, not a sale (Zoho expenses): vendor / bill words win only when no customer column
+  if (score.purchases === score.sales) return { kind: 'sales', why: '' };
+  const kind: RegKind = score.purchases > score.sales ? 'purchases' : 'sales';
+  return { kind, why: reasons[kind][0] };
+}
+
 /** Which sheet of a register file to use, its header row, and whether it is sales or purchases (from the file name and headers) */
-export function pickRegister(fileName: string, sheets: RegSheet[]): { sheet: number; header: number; kind: RegKind } {
+export function pickRegister(
+  fileName: string,
+  sheets: RegSheet[],
+): { sheet: number; header: number; kind: RegKind; why: string } {
   let best = 0,
-    bestScore = -1,
-    kind: RegKind = /purch|bill|vendor|supplier|expense|inward/i.test(fileName) ? 'purchases' : 'sales';
+    bestScore = -1;
+  const first: RegKind = /purch|bill|vendor|supplier|expense|inward/i.test(fileName) ? 'purchases' : 'sales';
   sheets.forEach((sh, i) => {
-    const h = detectHeader(sh.rows, fieldsOf(kind));
-    const sc = Object.keys(guessMappingFull(sh.rows, h, fieldsOf(kind))).length;
+    const h = detectHeader(sh.rows, fieldsOf(first));
+    const sc = Object.keys(guessMappingFull(sh.rows, h, fieldsOf(first))).length;
     if (sc > bestScore) {
       bestScore = sc;
       best = i;
     }
   });
   const rows = sheets[best].rows;
-  const header = detectHeader(rows, fieldsOf(kind));
-  const hdrTxt = (rows[header] || []).join(' ').toLowerCase();
+  const hdr0 = detectHeader(rows, fieldsOf(first));
+  const hdrTxt = (rows[hdr0] || []).join(' ').toLowerCase();
   // vendor / supplier headings mean purchases even when a Customer column is there (Zoho expenses have one for billable items)
-  if (/supplier|vendor/.test(hdrTxt) || (/\bbill\b|bill#|bill number/.test(hdrTxt) && !/customer/.test(hdrTxt)))
+  let { kind, why } = guessRegKind(fileName, hdrTxt);
+  if (/supplier|vendor/.test(hdrTxt) || (/\bbill\b|bill#|bill number/.test(hdrTxt) && !/customer/.test(hdrTxt))) {
     kind = 'purchases';
-  return { sheet: best, header, kind };
+    why = why || 'headings mention Supplier / Bill';
+  }
+  const header = kind === first ? hdr0 : detectHeader(rows, fieldsOf(kind));
+  return { sheet: best, header, kind, why };
 }
 
 export async function readTable(name: string, bytes: Uint8Array): Promise<RegSheet[]> {

@@ -523,7 +523,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       jr.push([
         j.no,
         { v: serial(j.date), s: 'date' },
-        l.existing ? l.account : `${l.account} (pick the account)`,
+        l.existing || j.origin !== 'suggested' ? l.account : `${l.account} (pick the account)`,
         l.head,
         l.dr || null,
         l.cr || null,
@@ -534,15 +534,21 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
               f: l.block === 'liab' ? `F${row}-E${row}` : `E${row}-F${row}`,
               v: N(l.block === 'liab' ? l.cr - l.dr : l.dr - l.cr),
             },
-        i === 0 ? { v: `${j.title}. ${j.narration}`, s: 'wrap' } : '',
+        i === 0
+          ? {
+              v: `${j.origin === 'manual' ? 'Added by you: ' : j.origin === 'edited' ? 'Edited by you: ' : ''}${j.title}. ${j.narration}${j.remark ? ` Remark: ${j.remark}` : ''}`,
+              s: 'wrap',
+            }
+          : '',
       ]);
     }
     jr.push([]);
   }
+  for (const d of y.dropped) jr.push([`${d.title}: suggestion removed by you. Remark: ${d.remark}`]);
   if (!y.journals.length) jr.push(['None needed: set-off, payments and deposits agree with the portal.']);
   jr.push([
     {
-      v: 'Nothing here is posted. Accounts marked "pick the account" are not in the books loaded: use your own ledger. Suspense lines show a set-off or payment the books do not have on both sides.',
+      v: 'Nothing here is posted. Entries marked "Edited by you" or "Added by you" were changed in the Loader (see Audit). Accounts marked "pick the account" are not in the books loaded: use your own ledger. Suspense lines show a set-off or payment the books do not have on both sides.',
       s: 'note',
     },
   ]);

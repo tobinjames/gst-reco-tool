@@ -1,5 +1,6 @@
 // Revenue reco tab: books source (sales register, else revenue ledgers from a GL dump), dashboard, the two statements,
 // every entry with filters and reasons (one by one or in bulk), and the workbook.
+import { rememberWorkbook } from '../pack';
 import type { InFile } from '../build';
 import { addStateSheets, packState } from '../state';
 import { withProgress } from '../progress';
@@ -307,6 +308,14 @@ export class RevenueTab {
           } else if (x.remark && cur?.note !== x.remark && it) {
             this.st.user.reasons[x.id] = { r: cur?.r, note: x.remark };
             n++;
+          }
+          if (x.revNote || x.revBy || this.st.user.rev?.[x.id]) {
+            const rv = (this.st.user.rev ??= {});
+            if (rv[x.id]?.note !== x.revNote || rv[x.id]?.by !== x.revBy) {
+              if (x.revNote || x.revBy) rv[x.id] = { note: x.revNote, by: x.revBy };
+              else delete rv[x.id];
+              n++;
+            }
           }
           if (it && it.hasB) {
             const ym = x.b2c ? (lab2ym.get(x.b2c.toLowerCase()) ?? '') : '';
@@ -1139,6 +1148,7 @@ export class RevenueTab {
           this.source === 'register' ? 'Sales register' : this.source === 'gl' ? 'Day book / GL dump (revenue ledgers)' : 'None',
         files: c.files.filter(f => f.kind !== 'Unknown').map(f => ({ name: f.name, kind: f.kind, note: f.note || '' })),
         audit: this.st.audit,
+        reviewer: this.st.user.rev,
         notes: collectNotes('revenue', c.gstin, c.fy),
         builtAt: nowTxt(),
         g1: this.g1raw,
@@ -1159,6 +1169,7 @@ export class RevenueTab {
       });
       const bytes = await addStateSheets(book, packState('revenue', c.gstin, c.fy, nowTxt()));
       const name = `Revenue_Reco_${(c.gstin || 'client').trim()}_${c.fy}.xlsx`;
+      rememberWorkbook('revenue', c.gstin, c.fy, name, bytes);
       const url = URL.createObjectURL(
         new Blob([bytes as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
       );
