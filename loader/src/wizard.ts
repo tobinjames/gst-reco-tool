@@ -203,7 +203,7 @@ export const STEPS: Record<TabId, Step[]> = {
       title: 'Results',
       hint: 'The dashboard, the two statements and the reason for each difference.',
       cards: ['rv-dash'],
-      sub: ['rv-st1', 'rv-st2', 'rv-items'],
+      sub: ['rv-st1', 'rv-st2', 'rv-cats', 'rv-items'],
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['rv-build'] },
   ],
