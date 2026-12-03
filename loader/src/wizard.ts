@@ -24,8 +24,6 @@ export interface Step {
   sub?: string[];
   /** the manual's section for this step */
   help?: string;
-  /** use the full window width and height (big tables) */
-  wide?: boolean;
   /** null when the step is complete, else the reason in plain words */
   missing?: (c: Ctx) => string | null;
 }
@@ -42,6 +40,20 @@ const SETTINGS: Step = {
   title: 'Settings',
   hint: 'The defaults suit most clients. Change them only if you know you need to, then press Next.',
   cards: ['setcard'],
+};
+
+/** short names for the section tabs (else the card's heading) */
+const TAB_LABEL: Record<string, string> = {
+  'dash-flow': 'Overview',
+  'rv-dash': 'Overview',
+  'fl-flow': 'GST flow',
+  'fl-lines': 'Check flow rows',
+  'fl-reasons': 'Books → portal',
+  'fl-checks': 'Cross-checks',
+  'rv-st1': 'Books → GSTR-1',
+  'rv-st2': 'GSTR-1 → GSTR-3B',
+  'rv-items': 'Compare & match',
+  'rv-cats': 'Check categories',
 };
 
 export const STEPS: Record<TabId, Step[]> = {
@@ -70,9 +82,8 @@ export const STEPS: Record<TabId, Step[]> = {
     {
       id: 'compare',
       title: 'Compare invoices',
-      hint: 'Every invoice in your books next to the return, on a big screen. Match by hand, mark RCM, or press Full screen.',
+      hint: 'Every invoice in your books next to the return. Match by hand or mark RCM.',
       cards: ['rvcard'],
-      wide: true,
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['c-build'] },
   ],
@@ -133,9 +144,8 @@ export const STEPS: Record<TabId, Step[]> = {
     {
       id: 'compare',
       title: 'Compare invoices',
-      hint: 'Every invoice in your books next to the return, on a big screen. Match by hand, mark RCM, or press Full screen.',
+      hint: 'Every invoice in your books next to the return. Match by hand or mark RCM.',
       cards: ['rvcard'],
-      wide: true,
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['c-build'] },
     {
@@ -171,8 +181,8 @@ export const STEPS: Record<TabId, Step[]> = {
       id: 'review',
       title: 'Results',
       hint: 'The flow, the reason for each difference, and the cross-checks.',
-      cards: ['dash-flow'],
-      sub: ['fl-flow', 'fl-lines', 'fl-reasons', 'fl-checks'],
+      cards: [],
+      sub: ['dash-flow', 'fl-flow', 'fl-lines', 'fl-reasons', 'fl-checks'],
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['fl-build'] },
   ],
@@ -202,8 +212,16 @@ export const STEPS: Record<TabId, Step[]> = {
       id: 'review',
       title: 'Results',
       hint: 'The dashboard, the two statements and the reason for each difference.',
-      cards: ['rv-dash'],
-      sub: ['rv-st1', 'rv-st2', 'rv-cats', 'rv-items'],
+      cards: [],
+      sub: ['rv-dash', 'rv-st1', 'rv-st2'],
+    },
+    {
+      id: 'compare',
+      title: 'Compare invoices',
+      hint: 'Every sales invoice next to GSTR-1. Fix a category, match two entries by hand, or set a reason.',
+      cards: [],
+      sub: ['rv-items', 'rv-cats'],
+      help: 'h-rev',
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['rv-build'] },
   ],
@@ -302,7 +320,22 @@ export class Wizard {
   home = false;
   /** the user has saved a file since the last change: no warning when closing the page */
   saved = true;
-  constructor(private h: Hooks) {}
+  constructor(private h: Hooks) {
+    // a link inside a result asks to show another card (maybe on another step or sub-tab)
+    if (typeof document !== 'undefined')
+      document.addEventListener('wiz-show', (e: any) => {
+        if (!this.showCard(String(e.detail))) document.getElementById(String(e.detail))?.scrollIntoView({ behavior: 'smooth' });
+      });
+  }
+  /** go to the step (and sub-tab) that shows this card; false if no step has it */
+  showCard(id: string): boolean {
+    const i = this.steps.findIndex(s => s.cards.includes(id) || (s.sub || []).includes(id));
+    if (i < 0) return false;
+    const sub = this.steps[i].sub || [];
+    if (sub.includes(id)) this.subIdx[`${this.tab}:${this.steps[i].id}`] = sub.indexOf(id);
+    this.go(i);
+    return true;
+  }
 
   get steps() {
     return STEPS[this.tab];
@@ -355,6 +388,40 @@ export class Wizard {
     if (!s) return '';
     return `<div class="wiz-strip ${s.level}"><span class="dot"></span><span><b>${s.level === 'ok' ? 'All clear' : s.level === 'warn' ? 'Check these' : 'Needs attention'}:</b> ${escH(s.text)}</span></div>`;
   }
+  /** the section tabs sit right on top of the card they switch, and stay in view while it is read */
+  private drawSectionTabs(sub: string[], sel: number, key: string, title: (id: string) => string) {
+    let t = document.getElementById('sectabs');
+    document.querySelectorAll('.card.intab').forEach(e => e.classList.remove('intab'));
+    if (!sub.length) {
+      t?.remove();
+      return;
+    }
+    const card = document.getElementById(sub[sel]);
+    if (!card) return;
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'sectabs';
+      t.className = 'sectabs';
+      t.setAttribute('role', 'tablist');
+    }
+    card.before(t);
+    card.classList.add('intab');
+    const top = document.querySelector('header.top, .top') as HTMLElement | null;
+    t.style.top = `${top ? Math.round(top.getBoundingClientRect().height) : 0}px`;
+    t.innerHTML = sub
+      .map(
+        (id, k) =>
+          `<button type="button" role="tab" aria-selected="${k === sel}" data-s="${k}" class="${k === sel ? 'on' : ''}">${escH(TAB_LABEL[id] || title(id))}</button>`,
+      )
+      .join('');
+    t.querySelectorAll('button[data-s]').forEach(
+      (b: any) =>
+        (b.onclick = () => {
+          this.subIdx[key] = +b.dataset.s;
+          this.apply();
+        }),
+    );
+  }
   private checklistHtml(c: Ctx): string {
     const cnt = c.count || {};
     const rows = NEEDS[this.tab]
@@ -378,8 +445,6 @@ export class Wizard {
       steps = this.steps;
     if (c.nFiles > 0) this.home = false;
     document.body.classList.toggle('wizhome', this.home);
-    document.body.classList.toggle('wizwide', !!this.steps[this.current]?.wide);
-    if (!this.steps[this.current]?.wide) document.body.classList.remove('rvfull');
     const homeEl = el('wizhome');
     if (this.home && homeEl) {
       homeEl.innerHTML = this.homeHtml();
@@ -439,21 +504,9 @@ export class Wizard {
       `</ol><div class="wiz-head"><div><b>Step ${cur + 1} of ${steps.length} · ${st.title}</b><p>${st.hint} <a href="#help/${helpId}">Need help with this step?</a></p></div>` +
       `<div class="wiz-acts"><button type="button" class="wiz-add" id="wizAdd">＋ Add files <span>${c.nFiles}</span></button><button type="button" class="link" id="wizHome">⌂ Start</button></div></div>` +
       (st.id === 'files' ? this.checklistHtml(c) : '') +
-      (st.id === 'review' ? this.stripHtml() : '') +
-      (sub.length
-        ? `<div class="wiz-sub">${[...st.cards, ...sub]
-            .filter(id => sub.includes(id))
-            .map((id, k) => `<button type="button" data-s="${k}" class="${k === subSel ? 'on' : ''}">${escH(title(id))}</button>`)
-            .join('')}</div>`
-        : '');
+      (st.id === 'review' ? this.stripHtml() : '');
     bar.querySelectorAll('button[data-k]').forEach((b: any) => (b.onclick = () => this.go(+b.dataset.k)));
-    bar.querySelectorAll('button[data-s]').forEach(
-      (b: any) =>
-        (b.onclick = () => {
-          this.subIdx[subKey] = +b.dataset.s;
-          this.apply();
-        }),
-    );
+    this.drawSectionTabs(sub, subSel, subKey, title);
     const on = (id: string, f: () => void) => {
       const b = el(id);
       if (b) b.onclick = f;
