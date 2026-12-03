@@ -2868,21 +2868,31 @@
         <h2><span class="num">6</span> GST flow</h2>
         <div id="flFlow"></div>
       </section>
+      <section class="card" data-tabs="flow" id="fl-lines">
+        <h2><span class="num">7</span> Books lines: check the flow row</h2>
+        <p class="muted">
+          Each books line shows the flow row the Loader worked out and why. If one is wrong, tick it (or many) and set the right
+          flow row with a remark. The flow, the comparison and the workbook update straight away, and your changes are saved in
+          the workpaper.
+        </p>
+        <div id="flLines"></div>
+      </section>
       <section class="card" data-tabs="flow" id="fl-reasons">
-        <h2><span class="num">7</span> Reconciliation: books to portal</h2>
+        <h2><span class="num">8</span> Reconciliation: books to portal</h2>
         <p class="muted">
           Worked out from the entries, in five steps: set-up checks, the year comparison, ITC against GSTR-2B and 3B, suggested
-          journals, and the closing statement. To correct a books line (its flow row, tax head or return period), open a month
-          with Show lines and use Change, with a remark. Every change goes to the Audit sheet.
+          journals, and the closing statement. To correct books lines, use the Books lines step above (flow row, many at a time),
+          or open a month with Show lines and use Change for the tax head or return period, with a remark. Every change goes to
+          the Audit sheet.
         </p>
         <div id="flReasons"></div>
       </section>
       <section class="card" data-tabs="flow" id="fl-checks">
-        <h2><span class="num">8</span> Cross-checks</h2>
+        <h2><span class="num">9</span> Cross-checks</h2>
         <div id="flChecks"></div>
       </section>
       <section class="card" data-tabs="flow" id="fl-build">
-        <h2><span class="num">9</span> Build workbook</h2>
+        <h2><span class="num">10</span> Build workbook</h2>
         <div class="row">
           <button id="flBuild" disabled>Build GST flow workbook</button><span id="flStatus" class="muted"></span>
         </div>

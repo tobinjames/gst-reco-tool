@@ -38,6 +38,8 @@ export interface LineOverride {
   bucket?: string;
   head?: AccHead;
   period?: Ym;
+  /** why the user changed it (shown in the lines list; the audit sheet has it too) */
+  remark?: string;
 }
 export interface Inputs {
   fy: string;
