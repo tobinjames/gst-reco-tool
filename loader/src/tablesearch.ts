@@ -30,8 +30,14 @@ export function initTableSearch() {
       w.parentElement?.insertBefore(box, w);
     });
   };
+  // run in the same task as the re-render, before the browser paints: a search box that popped in 150 ms later pushed
+  // the rows down under the user's mouse (Confirm buttons moved while being clicked)
   new MutationObserver(() => {
-    clearTimeout(timer);
-    timer = window.setTimeout(run, 150);
+    if (timer) return;
+    timer = 1;
+    queueMicrotask(() => {
+      timer = 0;
+      run();
+    });
   }).observe(main, { childList: true, subtree: true });
 }
