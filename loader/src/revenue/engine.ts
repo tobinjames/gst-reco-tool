@@ -6,6 +6,7 @@
 // year statement and show only in the month-wise view.
 import { DEFAULT_MATCH, KeepApart, Manual, MatchOptions, normNo, reconSales, toDate } from '../recon';
 import type { ThreeB } from '../gstr3b';
+import { REV_CLASS_LABEL, RevClass } from './ledgers';
 import { RawRow, fyOfDate, fyOfPeriod, fyShift, r2 } from '../util';
 
 export type Ym = string; // YYYY-MM
@@ -128,8 +129,26 @@ export interface UserState {
   reasons: Record<string, { r?: ReasonCode; note?: string }>;
   /** books document id → B2CS month it was reported in ('' = not in B2CS) */
   b2c: Record<string, Ym | ''>;
+  /** books document key (BookDoc.key) → category the user set (B2B, B2C, non-GST ...) with the remark. Absent in older workpapers. */
+  cat?: Record<string, { t: string; note?: string }>;
 }
-export const emptyUser = (): UserState => ({ reasons: {}, b2c: {} });
+export const emptyUser = (): UserState => ({ reasons: {}, b2c: {}, cat: {} });
+
+/** categories a books invoice can be put in by hand (the Type column of the Books_Sales layout) */
+export const CATS: { code: string; label: string }[] = [
+  { code: 'B2B', label: 'B2B: registered customer' },
+  { code: 'B2C', label: 'B2C: unregistered customer' },
+  { code: 'EXP-WP', label: 'Export with payment of tax' },
+  { code: 'EXP-WOP', label: 'Export without payment of tax' },
+  { code: 'SEZ-WP', label: 'SEZ with payment of tax' },
+  { code: 'SEZ-WOP', label: 'SEZ without payment of tax' },
+  { code: 'DEEMED', label: 'Deemed export' },
+  { code: 'EXEMPT', label: 'Exempt supply' },
+  { code: 'NIL', label: 'Nil-rated supply' },
+  { code: 'NON-GST', label: 'Non-GST supply' },
+  { code: 'NOSUPPLY', label: 'Not a supply (left out of turnover)' },
+];
+export const catLabel = (code: string) => CATS.find(c => c.code === code)?.label ?? code;
 
 // ---------------------------------------------------------------- items
 export type ItemKind = 'doc' | 'b2c' | 'nil' | 'eco' | 'excl';
@@ -170,6 +189,26 @@ export interface Item {
   bIds: string[];
   rIds: string[];
   src: string;
+}
+
+/** one books invoice / credit note (lines of one document added up) with the category the tool worked out and the one in use */
+export interface BookDoc {
+  /** key of the user's category choice (stable: the invoice no. and invoice / note) */
+  key: string;
+  no: string;
+  date: string;
+  ym: Ym;
+  party: string;
+  gstin: string;
+  dt: string;
+  /** category in use and the one the tool worked out, with why */
+  cat: string;
+  auto: string;
+  why: string;
+  changed: boolean;
+  remark: string;
+  taxable: number;
+  tax: number;
 }
 
 export interface BooksIn {
@@ -245,6 +284,8 @@ export interface StLine {
 export interface RevResult {
   fy: string;
   items: Item[];
+  /** books documents of the year with their category (for the manual category step) */
+  docs: BookDoc[];
   months: MonthRow[];
   books: { revenue: [number, number]; excluded: [number, number]; turnover: [number, number] };
   g1Turnover: [number, number];
@@ -279,6 +320,26 @@ function userOf<T>(m: Record<string, T>, id: string): T | undefined {
   for (const p of id.split(/[~,]/)) if (p && m[p] !== undefined) return m[p];
   return undefined;
 }
+/** plain-language reason for the category the tool read from a books row */
+function whyType(r: any[], source: string): string {
+  const t = String(r[5] ?? ''),
+    g = String(r[3] ?? '').trim();
+  if (source === 'gl') {
+    const led = String(r[16] ?? '');
+    const cls = String(r[17] ?? '');
+    const from = led
+      ? `Revenue ledger ${led}${cls ? ` is set as "${REV_CLASS_LABEL[cls as RevClass] ?? cls}"` : ''}`
+      : 'Revenue ledger';
+    return t === 'B2B' ? `${from}. A taxable sale is taken as B2B and matched to GSTR-1 by invoice no.` : from;
+  }
+  if (t === 'B2B') return g ? 'Customer has a GSTIN' : 'The register marks it as registered / B2B';
+  if (t === 'B2C') return g ? 'The register marks it as unregistered / B2C' : 'No customer GSTIN and tax is charged';
+  if (t.startsWith('EXP')) return 'Export or overseas place of supply in the register';
+  if (t.startsWith('SEZ')) return 'SEZ in the register';
+  if (t === 'DEEMED') return 'Deemed export in the register';
+  if (t === 'NOSUPPLY') return 'Taken as not a supply';
+  return 'The register marks it as ' + catLabel(t).toLowerCase() + ', or no tax is charged';
+}
 const bookId = (r: any[]) => {
   const dt = String(r[6] ?? '');
   return `B|${dt === 'CN' || dt === 'DN' ? 'N' : 'I'}|${normNo(r[1])}`;
@@ -295,7 +356,19 @@ export function runRevenue(inp: RevInputs): RevResult {
 
   // ---- books: this year's rows only
   const allRows = inp.books.rows.filter(r => r && [11, 12, 13, 14, 15].some(i => nz(r[i]) !== 0));
-  const rows = allRows.filter(r => fyOfDate(toDate(r[0])) === fy);
+  const catUser = inp.user.cat ?? {};
+  // the user's category for a books document replaces the Type column (the tool's own reading is kept for the list)
+  const origOf = new Map<any[], any[]>();
+  const rows = allRows
+    .filter(r => fyOfDate(toDate(r[0])) === fy)
+    .map(r => {
+      const c = catUser[bookId(r)];
+      if (!c?.t || c.t === String(r[5])) return r;
+      const n = r.slice();
+      n[5] = c.t;
+      origOf.set(n, r);
+      return n;
+    });
   if (allRows.length > rows.length)
     checks.push({ level: 'info', msg: `${allRows.length - rows.length} books line(s) dated outside ${fy} are left out.` });
   const adv = rows.filter(r => String(r[5]) === 'ADVANCE');
@@ -319,6 +392,9 @@ export function runRevenue(inp: RevInputs): RevResult {
     tx: number;
     tax: number;
     src: string;
+    key: string;
+    auto: string;
+    why: string;
   }
   const bdocs = new Map<string, BDoc>();
   for (const r of [...bRows, ...excl]) {
@@ -341,6 +417,9 @@ export function runRevenue(inp: RevInputs): RevResult {
           tx: 0,
           tax: 0,
           src: String(r[16] ?? ''),
+          key: bookId(r),
+          auto: String((origOf.get(r) ?? r)[5] ?? ''),
+          why: whyType(origOf.get(r) ?? r, inp.books.source),
         }),
       );
     d.rows.push(r);
@@ -811,9 +890,26 @@ export function runRevenue(inp: RevInputs): RevResult {
       msg: `No GSTR-1 of ${ny} loaded: invoices of this year reported in April–October of the next year show as not reported.`,
     });
 
+  const docs: BookDoc[] = [...bdocs.values()].map(d => ({
+    key: d.key,
+    no: d.no,
+    date: d.date,
+    ym: ymOfDate(d.date),
+    party: d.party,
+    gstin: d.gstin,
+    dt: d.dt,
+    cat: d.type,
+    auto: d.auto,
+    why: d.why,
+    changed: d.type !== d.auto,
+    remark: catUser[d.key]?.note ?? '',
+    taxable: d.tx,
+    tax: d.tax,
+  }));
   return {
     fy,
     items,
+    docs,
     months: mrows,
     books: { revenue, excluded, turnover },
     g1Turnover,

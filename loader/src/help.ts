@@ -205,6 +205,7 @@ export function helpHtml(): string {
       <tr><th>Reason</th><th>Set by</th><th>What to do</th></tr>
       ${reasons}
     </table>
+    <p>In <b>Books invoices: check the category</b> every books invoice shows the category the Loader worked out (B2B, B2C, export, SEZ, exempt, nil, non-GST, not a supply) and why. Tick one or many, pick the right category and give a remark (required); the statements update at once. <i>Back to worked-out</i> and <i>undo</i> reverse a change, every change goes to the Audit sheet, and the changes are saved in the workpaper, so a saved workpaper brings them back.</p>
     <p>In <b>Entries and reasons</b> you can filter (customer, type, month, invoice date, reason, search, differences only) and pick a reason and a remark for one entry or in bulk. In the workbook, the yellow columns <i>Your reason</i>, <i>B2CS month</i> and <i>Remark</i> have drop-downs and are read back when the workbook is dropped again.</p>
   </section>
 

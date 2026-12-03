@@ -287,6 +287,7 @@ export function describeKeys(keys: Record<string, any>): string[] {
       const bits = [
         n(v?.user?.reasons) ? `${n(v.user.reasons)} reason(s) / remark(s)` : '',
         n(v?.user?.b2c) ? `${n(v.user.b2c)} B2CS month(s)` : '',
+        n(v?.user?.cat) ? `${n(v.user.cat)} invoice categor(ies) set by hand` : '',
         v?.audit?.length ? `${v.audit.length} Audit entr(ies)` : '',
       ].filter(Boolean);
       if (bits.length) out.push('Revenue reco: ' + bits.join(', '));
