@@ -96,6 +96,10 @@ const purchases = await (async () => {
 <<<<<<< HEAD
   await wb.setCells('Recon_Purchases', { [`AM${kp[0]}`]: 'Agree to RCM challan', [`AN${kp[0]}`]: 'AB 03-12-2026' });
 =======
+<<<<<<< HEAD
+  await wb.setCells('Recon_Purchases', { [`AM${kp[0]}`]: 'Agree to RCM challan', [`AN${kp[0]}`]: 'AB 03-12-2026' });
+=======
+>>>>>>> origin/main
 >>>>>>> origin/main
   await wb.setCells('Recon_Suppliers', { M8: 'chase' });
   return wb.save();

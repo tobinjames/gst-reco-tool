@@ -28,6 +28,7 @@ import { demoFiles } from './demo';
 import { initTableSearch } from './tablesearch';
 import { SettingsCard } from './settings';
 import { closeHelp, initHelp } from './help';
+import { checklistHtml } from './checklist';
 import { Restored, addStateSheets, applyState, packState, readSavedFiles, setStateProvider, undoState } from './state';
 import { Reader } from './xlsx';
 import { isAutoHeader, zohoPrepare, ZohoKind } from './zoho';
@@ -1548,6 +1549,38 @@ if (WIZ) {
   });
 }
 initHelp();
+/** Client checklist: one page across the tabs (files, missing months, what is still open) */
+function openChecklist() {
+  closeHelp();
+  const oth = new Set(otherGstin());
+  const v = $('checkview');
+  v.innerHTML = checklistHtml({
+    gstin: clientGstin(),
+    legal: $('legal').value.trim(),
+    fy: $('fy').value,
+    files: files
+      .filter(f => !oth.has(f) && f.kind !== 'Unknown')
+      .map(f => ({ kind: f.kind, name: f.name, periods: covered(f), fromWp: !!f.fromWp })),
+    otherGstin: oth.size,
+    status: { itc: review.summary(), flow: flow.summary(), revenue: revenue.summary(), annual: null },
+  });
+  document.body.classList.add('checking');
+  window.scrollTo({ top: 0 });
+  $('ckClose').onclick = closeChecklist;
+  v.querySelectorAll('[data-ck-tab]').forEach((b: any) =>
+    b.addEventListener('click', () => {
+      closeChecklist();
+      setTab(b.dataset.ckTab);
+    }),
+  );
+}
+function closeChecklist() {
+  document.body.classList.remove('checking');
+}
+$('checkBtn').addEventListener('click', () =>
+  document.body.classList.contains('checking') ? closeChecklist() : openChecklist(),
+);
+$('helpBtn').addEventListener('click', closeChecklist);
 // leaving the manual with its own button: show the tab again as it was
 window.addEventListener('jj-help-closed', () =>
   document.querySelectorAll('button.tab').forEach((b: any) => b.classList.toggle('on', b.dataset.tab === tab)),

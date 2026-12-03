@@ -750,11 +750,17 @@ export async function readReconState(baseRd: Reader | null) {
           for (const part of id.split(/[~,]/)) if (part) remarks.set(part, String(rem));
         }
 <<<<<<< HEAD
+=======
+<<<<<<< HEAD
+>>>>>>> origin/main
         // reviewer note and sign-off: the last two columns of the sheet (added Dec 2026; absent in older workbooks)
         const rc = sh === 'Recon_Purchases' ? 37 : 23;
         if (String(r[rc] ?? '').trim() || String(r[rc + 1] ?? '').trim())
           reviewer[sh].set(id, [String(r[rc] ?? '').trim(), String(r[rc + 1] ?? '').trim()]);
+<<<<<<< HEAD
 =======
+=======
+>>>>>>> origin/main
 >>>>>>> origin/main
         if (sh === 'Recon_Purchases') {
           const em = eligMarkOf(String(r[23] ?? '').trim());
