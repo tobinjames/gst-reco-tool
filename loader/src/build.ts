@@ -15,8 +15,12 @@ import { RawRow, Warn, fyOfDate, fyOfPeriod, fyShift, r2 } from './util';
 import { Reader, Workbook, colLetter as colLetterOf } from './xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from './integrity';
 import {
-  HELPER_HEADERS,
+  B2,
+  LEGACY,
+  cs,
   fixReconLayout,
+  helperHeaderCells,
+  layoutOf,
   monthRows,
   salesMonthRows,
   summaryCells,
@@ -606,10 +610,7 @@ export async function buildWorkbook(
       );
       notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
       await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows), true);
-      await wb.setCells(
-        'Recon_Purchases',
-        Object.fromEntries(HELPER_HEADERS.map((h, i) => [`A${String.fromCharCode(68 + i)}15`, h])),
-      );
+      await wb.setCells('Recon_Purchases', helperHeaderCells(LEGACY));
       await wb.writeRows('Recon_Suppliers', 6, supplierRows(pr.supRows, mo.tol), true);
       await wb.setCells('Recon_Purchases', { G3: `Tax = CGST + SGST + IGST + cess. ${describeMatch(mo)}` });
       recon.purchases = pr.stats;
@@ -719,15 +720,17 @@ export async function readReconState(baseRd: Reader | null) {
   const manual: Record<string, Manual> = { Recon_Purchases: new Map(), Recon_Sales: new Map() };
   const keepApart: Record<string, KeepApart> = { Recon_Purchases: new Set(), Recon_Sales: new Set() };
   const rcm = new Set<string>();
+  const L = await layoutOf(baseRd);
   if (baseRd)
     for (const [sh, start, codeCol, remCol, idCol] of [
-      ['Recon_Purchases', 16, 27, 28, 29],
+      ['Recon_Purchases', L.p, 27, 28, 29],
       ['Recon_Sales', 16, 21, 22, 23],
     ] as const) {
       if (!baseRd.has(sh)) continue;
-      const hdrCode = String((await baseRd.get(sh, colLetterOf(codeCol) + '15')).v ?? '');
+      const co = sh === 'Recon_Purchases' ? L.co : 0;
+      const hdrCode = String((await baseRd.get(sh, colLetterOf(codeCol + co) + (sh === 'Recon_Purchases' ? L.ph : 15))).v ?? '');
       if (hdrCode !== 'Match code') continue; // workbook from an older template: no manual matching columns
-      for (const r of await readRows(baseRd, sh, start)) {
+      for (const r of await readRows(baseRd, sh, start, co)) {
         const id = String(r[idCol - 1] ?? ''),
           code = String(r[codeCol - 1] ?? '')
             .trim()
@@ -753,8 +756,9 @@ export async function readReconState(baseRd: Reader | null) {
       }
     }
   if (baseRd?.has('Recon_Suppliers')) {
-    const rc = String((await baseRd.get('Recon_Suppliers', 'K5')).v ?? '') === 'Remarks' ? 10 : 11;
-    for (const r of await readRows(baseRd, 'Recon_Suppliers', 6)) if (r[0] && r[rc]) remarks.set('S|' + r[0], String(r[rc]));
+    const rc = String((await baseRd.get('Recon_Suppliers', cs(L, 'K') + (L.s - 1))).v ?? '') === 'Remarks' ? 10 : 11;
+    for (const r of await readRows(baseRd, 'Recon_Suppliers', L.s, L.co))
+      if (r[0] && r[rc]) remarks.set('S|' + r[0], String(r[rc]));
   }
   return { remarks, manual, keepApart, rcm };
 }
@@ -777,9 +781,12 @@ export async function buildItc(
   const py = fyShift(fy, -1),
     ny = fyShift(fy, 1);
   const base = files.find(f => f.kind === 'Workbook' && f.note === 'ITC reconciliation workbook');
-  const wb = await Workbook.open(base?.bytes ?? template);
   const baseRd = base ? await Reader.open(base.bytes!) : null;
-  await fixReconLayout(wb, baseRd);
+  // the workbook is written in the B2 layout; a base saved in the original layout is only read (its figures, codes and
+  // remarks come across) and the sheets are written afresh on the template
+  const baseL = await layoutOf(baseRd);
+  const L = B2;
+  const wb = await Workbook.open(baseL === B2 && base ? base.bytes! : template);
   const gstins = new Set(files.filter(f => f.gstin).map(f => f.gstin));
   if (gstins.size > 1)
     warns.push({ level: 'error', file: '', msg: `Files belong to different GSTINs: ${[...gstins].join(', ')}` });
@@ -798,12 +805,12 @@ export async function buildItc(
     periods = [...new Set(raw2b.map(r => String(r[8] ?? '')).filter(Boolean))].sort((a, b) =>
       (a.slice(2) + a.slice(0, 2)).localeCompare(b.slice(2) + b.slice(0, 2)),
     );
+    if (baseL !== B2 && raw2b.length) await wb.writeRows('RAW_2B', 6, raw2b, true); // the base is only read: carry its 2B across
   }
   // books
-  if (extra.purchases) await wb.fillTable('Books_Purchase', 6, extra.purchases, 18);
-  const bp = (extra.purchases ?? (baseRd ? await readRows(baseRd, 'Books_Purchase', 6) : [])).filter(
-    r => r && [12, 13, 14, 15, 16].some(i => typeof r[i] === 'number' && r[i] !== 0),
-  );
+  const bookRows = extra.purchases ?? (baseRd ? await readRows(baseRd, 'Books_Purchase', baseL.b, baseL.co) : []);
+  if (extra.purchases || (baseL !== B2 && bookRows.length)) await wb.fillTable('Books_Purchase', L.b, bookRows, 18, L.co);
+  const bp = bookRows.filter(r => r && [12, 13, 14, 15, 16].some(i => typeof r[i] === 'number' && r[i] !== 0));
   if (!raw2b.length) warns.push({ level: 'error', file: '', msg: 'No GSTR-2B loaded' });
   if (!bp.length) warns.push({ level: 'error', file: '', msg: 'No purchase register loaded' });
   const position: Record<string, number[]> = {};
@@ -826,14 +833,11 @@ export async function buildItc(
       dp?.keepApart ?? keepApart.Recon_Purchases,
       dp?.rcm ?? rcm,
     );
-    await wb.setCells('Recon_Purchases', { G3: `Tax = CGST + SGST + IGST + cess. ${describeMatch(mo)}` });
+    await wb.setCells('Recon_Purchases', { [L.note]: `Tax = CGST + SGST + IGST + cess. ${describeMatch(mo)}` });
     notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
-    await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows), true);
-    await wb.setCells(
-      'Recon_Purchases',
-      Object.fromEntries(HELPER_HEADERS.map((h, i) => [`A${String.fromCharCode(68 + i)}15`, h])),
-    );
-    await wb.writeRows('Recon_Suppliers', 6, supplierRows(pr.supRows, mo.tol), true);
+    await wb.writeRows('Recon_Purchases', L.p, withHelpers(pr.rows, L), true, L.co);
+    await wb.setCells('Recon_Purchases', helperHeaderCells(L));
+    await wb.writeRows('Recon_Suppliers', L.s, supplierRows(pr.supRows, mo.tol, L), true, L.co);
     recon = pr.stats;
     // ITC position by head (CGST, SGST, IGST, Cess)
     const H = [0, 1, 2, 3],
@@ -855,7 +859,7 @@ export async function buildItc(
       (r, i) => B(r, i) - R(r, i),
     );
     // the Summary amounts are formulas over Recon_Purchases (position[] is the same figure, for the Loader's own display)
-    await wb.setCells('Summary', summaryCells());
+    await wb.setCells('Summary', summaryCells(L));
     // month-wise: 2B side by 2B period, books side by invoice date
     const tx = (r: any[], o: number) => [0, 1, 2, 3].reduce((a, i) => a + (+r[o + i] || 0), 0);
     const per = (p: string) => p.replace('/', '');
@@ -888,25 +892,27 @@ export async function buildItc(
     if (wb.has('Month_wise')) {
       await wb.writeRows(
         'Month_wise',
-        6,
-        monthRows(keys, k => `${MN[+k.slice(0, 2) - 1]} ${k.slice(2)}`),
+        L.m,
+        monthRows(keys, k => `${MN[+k.slice(0, 2) - 1]} ${k.slice(2)}`, L),
         true,
+        L.co,
       );
-      await wb.setCells('Month_wise', { H5: 'Period (used by the formulas)' });
+      await wb.setCells('Month_wise', { [L.periodHdr]: 'Period (used by the formulas)' });
     }
   }
   const fmtP = (p: string) => `${p.slice(0, 2)}/${p.slice(2)}`;
-  const legal = extra.legalName || (baseRd ? String((await baseRd.get('Summary', 'C4')).v ?? '') : '');
+  const legal = extra.legalName || (baseRd ? String((await baseRd.get('Summary', `C${4 + baseL.sr}`)).v ?? '') : '');
+  const S = (n: number) => `C${n + L.sr}`;
   await wb.setCells('Summary', {
-    C4: legal || null,
-    C5: extra.gstin || [...gstins][0] || (baseRd ? String((await baseRd.get('Summary', 'C5')).v ?? '') : ''),
-    C6: periods.length
+    [S(4)]: legal || null,
+    [S(5)]: extra.gstin || [...gstins][0] || (baseRd ? String((await baseRd.get('Summary', `C${5 + baseL.sr}`)).v ?? '') : ''),
+    [S(6)]: periods.length
       ? periods.length > 3
         ? `${fmtP(periods[0])} to ${fmtP(periods[periods.length - 1])} (${periods.length} months)`
         : periods.map(fmtP).join(', ')
       : '',
-    C7: fy,
-    C9: new Date().toISOString().slice(0, 16).replace('T', ' '),
+    [S(7)]: fy,
+    [S(9)]: new Date().toISOString().slice(0, 16).replace('T', ' '),
   });
   await step('Writing the Excel file…', 0.85);
   return { bytes: await wb.save(), warns, recon, periods, position };
@@ -927,7 +933,13 @@ export async function reconPreview(
     ny = fyShift(fy, 1);
   const base = files.find(f => f.kind === 'Workbook' && (mode === 'itc') === (f.note === 'ITC reconciliation workbook'));
   const baseRd = base ? await Reader.open(base.bytes!) : null;
-  const fromBase = async (sh: string) => (baseRd && baseRd.has(sh) ? await readRows(baseRd, sh, 6) : []);
+  const bl = await layoutOf(baseRd);
+  const fromBase = async (sh: string) =>
+    baseRd && baseRd.has(sh)
+      ? sh === 'Books_Purchase' && mode === 'itc'
+        ? await readRows(baseRd, sh, bl.b, bl.co)
+        : await readRows(baseRd, sh, 6)
+      : [];
   const b2 = files.filter(f => f.kind === 'GSTR-2B').map(f => ({ name: f.name, json: f.json }));
   const raw2b = b2.length ? process2b(b2, fy, py, ny, warns).rows.map(row) : await fromBase('RAW_2B');
   const g1 = files.filter(f => f.kind === 'GSTR-1').map(f => ({ name: f.name, json: f.json }) as G1File);
