@@ -207,3 +207,8 @@ books files (sales / purchase register, GL dump, customer list) may be replaced.
 5. GST ledger flow: try on a full year of real files (credit and cash ledgers downloaded from 1 April to after the March return), more than one GSTIN, refunds (RFD) and DRC-03 payments; Zoho single-account exports.
 6. **GSTN format checks** (20 Nov 2026, developer.gst.gov.in samples): GSTR-1 v5.0 (advances split B2B/B2C), 2B v4.5 (SEZ imports nested, ISDC, ECOM) now read; GSTR-9 save v4.0 has the same fields as gen9.ts. Not read yet, flagged as warnings: 2B ITC reversal (itcrev, IMS), GSTR-1 Table 15 (ecom/ecoma, e-commerce operators) and 14A amendments (supecoa). To refresh the samples see test/fixtures/gstn/README.md.
 7. Optional: put the HTML on hosting; add the logo PNG to the Read Me / Summary sheets.
+
+## Ignore a file in a tab (v0.21)
+Every file row has "ignore in this tab" (Input Reco, GST ledger flow, Revenue reco; not Annual return). The file stays loaded; `activeFiles(tab)` in main.ts leaves it out of that tab only. The names are kept in store key `jjign:<tab>` (listed in `tabKeys`, so it is saved in that tab's workpaper and restored; older workpapers simply have none). Zoho Bills / Expenses files are always read as purchase registers (`initReg`, `pickRegister`).
+
+File type choice (v0.21): each Excel / CSV file row has a type select (Sales register, Purchase register, GL dump / day book / ledger, Customer list, Portal ledger). `convertFile` (build.ts) re-reads the file as the chosen type in place and says why when it does not fit. The choice is kept per file name in store key `jjftype`, saved in every workpaper (merged on restore) and applied again when the files load; a confirmed register type is no longer forced to purchases on the Input Reco tab.
