@@ -133,6 +133,10 @@ export interface UserState {
   cat?: Record<string, { t: string; note?: string }>;
   /** item id → the reviewer's note and sign-off, typed in the workbook (Rev_Items) and read back */
   rev?: Record<string, { note: string; by: string }>;
+  /** invoices paired by hand: match code (M001) → books document ids and GSTR-1 document ids. Absent in older workpapers. */
+  manual?: Record<string, { b: string[]; r: string[] }>;
+  /** document ids the user separated: never paired automatically */
+  apart?: string[];
 }
 export const emptyUser = (): UserState => ({ reasons: {}, b2c: {}, cat: {} });
 
@@ -434,7 +438,10 @@ export function runRevenue(inp: RevInputs): RevResult {
   const g1 = inp.g1.filter(r => r.key).map(r => [r.key, ...r.amt, ...r.info]);
   const DOCSEC = ['B2B', 'B2BA', 'B2CL', 'B2CLA', 'EXP', 'EXPA', 'CDNR', 'CDNRA', 'CDNUR', 'CDNURA'];
 
-  const sales = reconSales(bRows, g1, fy, ny, new Map(), inp.manual ?? new Map(), notes, mo, inp.keepApart ?? new Set());
+  const manual: Manual =
+    inp.manual ??
+    new Map(Object.entries(inp.user.manual ?? {}).map(([k, v]) => [k, { b: new Set(v.b), r: new Set(v.r) }] as const));
+  const sales = reconSales(bRows, g1, fy, ny, new Map(), manual, notes, mo, inp.keepApart ?? new Set(inp.user.apart ?? []));
   const items: Item[] = [];
   const used = new Set<string>();
   const mk = (p: Partial<Item> & Pick<Item, 'id' | 'kind' | 'derived'>): Item => {
