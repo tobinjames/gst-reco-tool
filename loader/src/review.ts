@@ -74,6 +74,7 @@ const isoToDay = (s: string) => (s ? Date.parse(s) / 86400000 : NaN);
 const cloneD = (d: Decisions): Decisions => ({
   manual: new Map([...d.manual].map(([k, v]) => [k, { b: new Set(v.b), r: new Set(v.r) }])),
   keepApart: new Set(d.keepApart),
+  rcm: new Set(d.rcm),
 });
 
 function itemsOf(side: Side, rows: any[][]): Item[] {
@@ -390,7 +391,7 @@ export class Review {
 
   // ---------- decisions
   private d() {
-    return (this.decisions[this.side] ||= { manual: new Map(), keepApart: new Set() });
+    return (this.decisions[this.side] ||= { manual: new Map(), keepApart: new Set(), rcm: new Set() });
   }
   private push(label: string) {
     this.history.push({ side: this.side, label, prev: cloneD(this.d()) });
@@ -423,9 +424,26 @@ export class Review {
     );
     const d = this.d();
     for (const x of m) {
-      if (x.code && x.code !== 'X' && d.manual.has(x.code)) d.manual.delete(x.code);
+      if (x.code && x.code !== 'X' && x.code !== 'RCM' && d.manual.has(x.code)) d.manual.delete(x.code);
       else [...x.bIds, ...x.rIds].forEach(id => d.keepApart.add(id));
     }
+    this.sel.clear();
+    this.refresh(0);
+  }
+  private markRcm(items: Item[], on: boolean) {
+    const k = items.filter(x => (on ? !x.code : x.code === 'RCM') && x.bIds.length);
+    if (!k.length) return;
+    this.push(
+      on
+        ? `Marked ${k.length} books invoice(s) as RCM: ${k
+            .slice(0, 3)
+            .map(x => x.bno)
+            .join(', ')}${k.length > 3 ? ', …' : ''}`
+        : `Unmarked ${k.length} invoice(s) as RCM`,
+    );
+    const d = this.d();
+    d.rcm ||= new Set();
+    for (const x of k) x.bIds.forEach(id => (on ? d.rcm!.add(id) : d.rcm!.delete(id)));
     this.sel.clear();
     this.refresh(0);
   }
@@ -783,13 +801,15 @@ export class Review {
         selItems.every(x => x.group === 'books' || x.group === 'ret');
       const canUnmatch = selItems.some(x => x.bIds.length && x.rIds.length);
       const canRelease = selItems.some(x => x.code === 'X');
+      const canRcm = this.side === 'purchases' && selItems.some(x => !x.code && x.bIds.length && x.group !== 'nc');
+      const canUnRcm = this.side === 'purchases' && selItems.some(x => x.code === 'RCM');
       const gstins = new Set(selItems.map(x => x.gstin).filter(Boolean));
       table = `<div class="tablewrap rv-tw"><table class="rv"><thead><tr><th class="cb"><input type="checkbox" id="rvAll" title="Select all shown"/></th>${th('status', 'Status')}${th('name', L.party)}${th('bno', 'Books no.')}${th('rno', `${L.ret} no.`)}${th('bdate', 'Date')}${th('bTx', 'Books taxable', true)}${th('rTx', `${L.ret} taxable`, true)}${th('bTax', 'Books tax', true)}${th('rTax', `${L.ret} tax`, true)}${th('dTax', 'Diff tax', true)}</tr></thead><tbody>
         ${l
           .slice(0, this.limit)
           .map(
-            x => `<tr class="${this.sel.has(x.key) ? 'sel' : ''}"><td class="cb"><input type="checkbox" data-sel="${esc(x.key)}" ${this.sel.has(x.key) ? 'checked' : ''} ${x.group === 'nc' ? 'disabled' : ''}/></td>
-          <td><span class="st st-${x.group}">${esc((t => t.charAt(0).toUpperCase() + t.slice(1))(x.status.replace(/^Matched - /, '')))}</span>${x.code ? ` <span class="tag" title="${x.code === 'X' ? 'Kept apart by you' : 'Manual match'}">${esc(x.code)}</span>` : ''}<div class="muted small">${esc(x.basis)}</div></td>
+            x => `<tr class="${this.sel.has(x.key) ? 'sel' : ''}"><td class="cb"><input type="checkbox" data-sel="${esc(x.key)}" ${this.sel.has(x.key) ? 'checked' : ''} ${x.group === 'nc' && x.code !== 'RCM' ? 'disabled' : ''}/></td>
+          <td><span class="st st-${x.group}">${esc((t => t.charAt(0).toUpperCase() + t.slice(1))(x.status.replace(/^Matched - /, '')))}</span>${x.code ? ` <span class="tag" title="${x.code === 'X' ? 'Kept apart by you' : x.code === 'RCM' ? 'Marked by you as reverse charge (RCM)' : 'Manual match'}">${esc(x.code)}</span>` : ''}<div class="muted small">${esc(x.basis)}</div></td>
           <td>${esc(x.name)}<div class="muted small">${esc(x.gstin)}</div></td><td>${esc(x.bno)}</td><td>${esc(x.rno)}<div class="muted small">${esc(x.period)}</div></td>
           <td class="nw">${esc(x.bdate || x.rdate)}${x.bdate && x.rdate && x.bdate !== x.rdate ? `<div class="muted small">${L.ret} ${esc(x.rdate)}</div>` : ''}</td>
           <td class="r">${fmt(x.bTx)}</td><td class="r">${fmt(x.rTx)}</td><td class="r">${fmt(x.bTax)}</td><td class="r">${fmt(x.rTax)}</td><td class="r ${Math.abs(x.dTax) > m.tol ? 'neg' : ''}">${x.bTax !== null && x.rTax !== null ? fmt(x.dTax) : ''}</td></tr>`,
@@ -805,8 +825,8 @@ export class Review {
         ${
           selItems.length
             ? `<div class="rv-sel"><span><b>${selItems.length}</b> selected · books tax ${fmt(r2(st.bTax))} · ${L.ret} tax ${fmt(r2(st.rTax))} · diff <b>${fmt(r2(st.bTax - st.rTax))}</b> (taxable diff ${fmt(r2(st.bTx - st.rTx))})${canMatch && gstins.size > 1 ? ' · <span class="warn-warn">different GSTINs</span>' : ''}</span>
-          <span class="acts">${canMatch ? '<button class="small" id="rvMatch">Match selected</button>' : ''}${canUnmatch ? '<button class="small ghost" id="rvUnmatch">Unmatch</button>' : ''}${canRelease ? '<button class="small ghost" id="rvRelease">Allow auto-match again</button>' : ''}<button class="link" id="rvSelClear">Clear</button></span>
-          ${!canMatch && !canUnmatch && !canRelease ? `<span class="muted">To match by hand, select at least one "In books only" and one "In ${L.ret} only" row.</span>` : ''}</div>`
+          <span class="acts">${canMatch ? '<button class="small" id="rvMatch">Match selected</button>' : ''}${canUnmatch ? '<button class="small ghost" id="rvUnmatch">Unmatch</button>' : ''}${canRelease ? '<button class="small ghost" id="rvRelease">Allow auto-match again</button>' : ''}${canRcm ? '<button class="small ghost" id="rvRcm" title="Reverse charge: the supplier did not charge GST. The invoice is not expected in 2B as an ordinary invoice; ITC is claimed in 3B 4A(3) after the tax is paid in cash">Mark as RCM</button>' : ''}${canUnRcm ? '<button class="small ghost" id="rvUnRcm">Unmark RCM</button>' : ''}<button class="link" id="rvSelClear">Clear</button></span>
+          ${!canMatch && !canUnmatch && !canRelease && !canRcm && !canUnRcm ? `<span class="muted">To match by hand, select at least one "In books only" and one "In ${L.ret} only" row.</span>` : ''}</div>`
             : ''
         }`;
     }
@@ -942,6 +962,8 @@ export class Review {
     on('rvMatch', () => this.matchSelected(selItems()));
     on('rvUnmatch', () => this.unmatchSelected(selItems()));
     on('rvRelease', () => this.releaseSelected(selItems()));
+    on('rvRcm', () => this.markRcm(selItems(), true));
+    on('rvUnRcm', () => this.markRcm(selItems(), false));
     on('rvSelClear', () => {
       this.sel.clear();
       this.draw();
