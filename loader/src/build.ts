@@ -38,6 +38,8 @@ export interface Decisions {
 }
 export interface ReconExtra {
   match?: MatchOptions;
+  /** Annual return: differences below this many rupees are OK on the Workpapers sheet */
+  wpTol?: number;
   decisions?: { purchases?: Decisions; sales?: Decisions };
 }
 export { LOADER_VERSION } from './version';
@@ -648,7 +650,7 @@ export async function buildWorkbook(
   // figures of the Input Reco, Revenue reco and GST ledger flow workpapers dropped with the files
   if (wb.has(WORKPAPERS_SHEET)) {
     const wp = await workpaperCells(files, warns);
-    if (wp.loaded.length) await wb.setCells(WORKPAPERS_SHEET, wp.cells);
+    if (wp.loaded.length) await wb.setCells(WORKPAPERS_SHEET, { ...wp.cells, B4: extra.wpTol ?? 1 });
     recon.workpapers = wp.loaded;
   }
 

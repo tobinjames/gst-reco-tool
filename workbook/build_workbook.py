@@ -1091,6 +1091,8 @@ for j, (h, w) in enumerate(zip(['Item', 'As per the workpaper', 'As per this wor
     cell(ws, f'{CL(j + 1)}5', h, f_hdr, fill_hdr, align=center)
     ws.column_dimensions[CL(j + 1)].width = w
 ws.row_dimensions[5].height = 26
+cell(ws, 'A4', 'Differences below this amount (Rs) count as OK', f_bold)
+cell(ws, 'B4', 1, f_link, PatternFill('solid', fgColor='FFF2CC'), '#,##0.00')
 WP = {}
 r = 6
 def wsec(key, t):
@@ -1111,7 +1113,7 @@ def wrow(key, label, here=None, where='', todo=''):
     cell(ws, f'E{r}', where, f_sub, align=wrap)
     cell(ws, f'F{r}', None, f_sub, align=wrap)
     cell(ws, f'G{r}', todo, f_sub, align=wrap)
-    cell(ws, f'H{r}', f'=IF(OR(B{r}="",C{r}=""),"",IF(ABS(D{r})<1,"OK","Look at"))' if here else None, f_bold, align=center)
+    cell(ws, f'H{r}', f'=IF(OR(B{r}="",C{r}=""),"",IF(ABS(D{r})<$B$4,"OK","Look at"))' if here else None, f_bold, align=center)
     r += 1
 tax = lambda key: '=' + '+'.join(g9(key, i) for i in range(1, 5))
 wsec('itc', 'Input Reco workpaper (GSTR-2B vs purchase register)')
