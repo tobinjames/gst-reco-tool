@@ -93,6 +93,10 @@ const purchases = await (async () => {
   await wb.setCells('Recon_Purchases', { [`AB${kp[0]}`]: 'RCM' });
   const el = rows.find(([, id]) => /^B\|.*ZZ1/.test(id))!;
   await wb.setCells('Recon_Purchases', { [`Y${el[0]}`]: 'Blocked 17(5) (you)' });
+<<<<<<< HEAD
+  await wb.setCells('Recon_Purchases', { [`AM${kp[0]}`]: 'Agree to RCM challan', [`AN${kp[0]}`]: 'AB 03-12-2026' });
+=======
+>>>>>>> origin/main
   await wb.setCells('Recon_Suppliers', { M8: 'chase' });
   return wb.save();
 })();
@@ -105,6 +109,8 @@ assert.ok(
   'blocked mark read back',
 );
 assert.ok([...st.remarks.values()].includes('check with supplier'));
+const rvs = [...st.reviewer.Recon_Purchases.values()];
+assert.deepEqual(rvs, [['Agree to RCM challan', 'AB 03-12-2026']], 'reviewer note and sign-off read back');
 assert.ok(
   [...st.remarks.values()].includes('chase') || [...st.remarks.keys()].some(k => k.startsWith('S|')),
   'supplier remark read back',
@@ -121,6 +127,7 @@ assert.equal(pv.purchases?.stats.booksOnly, r1.recon.booksOnly - 1, 'the manual 
 assert.equal(r2.recon.booksOnly, r1.recon.booksOnly - 1);
 assert.equal(r2.recon.twoBOnly, r1.recon.twoBOnly - 1);
 assert.equal((await readReconState(rd)).manual.Recon_Purchases.get('M1')?.b.size, 1, 'M1 kept on refresh');
+assert.deepEqual([...(await readReconState(rd)).reviewer.Recon_Purchases.values()], rvs, 'reviewer note kept on refresh');
 
 // ---- a workpaper in the original layout (v0.20) refreshes into the new layout, with its figures
 const old = new Uint8Array(readFileSync(new URL('./workpapers/v0.20/ITC_Recon_demo.xlsx', import.meta.url)));

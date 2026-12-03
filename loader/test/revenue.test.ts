@@ -240,6 +240,7 @@ const bytes = await revenueWorkbook(r2, {
   g1,
   threeB,
   bookRows: reg,
+  reviewer: { [p1.id]: { note: 'Agreed to credit note', by: 'AB 03-12-2026' } },
 });
 const rd = await Reader.open(bytes);
 for (const s of [
@@ -260,6 +261,9 @@ for (const s of [
 const back = readItemsSheet(await readRows(rd, ITEMS_SHEET, 1));
 assert.equal(back.length, r2.items.length);
 assert.equal(back.find(x => x.id === p1.id)!.reason, 'Cancelled invoice');
+assert.equal(back.find(x => x.id === p1.id)!.revNote, 'Agreed to credit note');
+assert.equal(back.find(x => x.id === p1.id)!.revBy, 'AB 03-12-2026');
+assert.equal(back.find(x => x.id === dec.id)!.revNote, '');
 assert.equal(back.find(x => x.id === dec.id)!.b2c, '');
 assert.equal(back.find(x => x.id === r2.items.find(i => i.bNo === 'CS/0425')!.id)!.b2c, 'Apr-25');
 // write the workbook for the LibreOffice recalculation check (test/revenue_recalc.py)

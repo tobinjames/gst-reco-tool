@@ -38,6 +38,8 @@ export interface RevMeta {
   source: string;
   files: { name: string; kind: string; note: string }[];
   audit: RevAudit[];
+  /** item id → reviewer note and sign-off to print in Rev_Items */
+  reviewer?: Record<string, { note: string; by: string }>;
   builtAt: string;
   g1: RawRow[];
   threeB: ThreeB[];
@@ -80,6 +82,8 @@ export const ITEM_COLS = [
   'Note',
   'Match basis',
   'Source',
+  'Reviewer note',
+  'Reviewed by / date',
 ] as const;
 const IX = (name: (typeof ITEM_COLS)[number]) => ITEM_COLS.indexOf(name);
 
@@ -135,7 +139,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     ...title('Revenue reconciliation: documents, B2CS and Table 8 rows'),
     [
       {
-        v: 'Fill the yellow columns: Your reason (drop-down), B2CS month (the month whose GSTR-1 B2CS includes the entry; blank = not in B2CS) and Remark. Save and drop the workbook into the Loader with the same files to carry them over.',
+        v: 'Fill the yellow columns: Your reason (drop-down), B2CS month (the month whose GSTR-1 B2CS includes the entry; blank = not in B2CS) and Remark. A reviewer can add a Reviewer note and Reviewed by / date at the end of each row. Save and drop the workbook into the Loader with the same files to carry them over.',
         s: 'note',
       },
     ],
@@ -172,12 +176,14 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       it.note || (it.hasG && !it.g[0] && it.gAny[0] ? `Reported in another year's return: GSTR-1 taxable ${N(it.gAny[0])}` : ''),
       it.basis,
       it.src,
+      { v: meta.reviewer?.[it.id]?.note ?? '', s: 'input' },
+      { v: meta.reviewer?.[it.id]?.by ?? '', s: 'input' },
     ]);
   });
   const itemsSheet: SheetSpec = {
     name: ITEMS_SHEET,
     rows: itemRows,
-    widths: [22, 22, 28, 17, 10, 8, 16, 16, 11, 9, 10, 9, 14, 13, 14, 13, 14, 13, 34, 34, 11, 34, 30, 40, 22, 26],
+    widths: [22, 22, 28, 17, 10, 8, 16, 16, 11, 9, 10, 9, 14, 13, 14, 13, 14, 13, 34, 34, 11, 34, 30, 40, 22, 26, 38, 20],
     freeze: { row: ITEMS_HDR, col: 3 },
     filter: { row: ITEMS_HDR, cols: ITEM_COLS.length },
     lists: [
@@ -858,12 +864,14 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
 }
 
 /** a saved revenue workbook: the user's columns of Rev_Items, by Id */
-export function readItemsSheet(rows: any[][]): { id: string; reason: string; b2c: string; remark: string }[] {
+export function readItemsSheet(
+  rows: any[][],
+): { id: string; reason: string; b2c: string; remark: string; revNote: string; revBy: string }[] {
   const h = rows.findIndex(r => r && String(r[0]) === 'Id' && r.includes('Your reason'));
   if (h < 0) return [];
   const H = rows[h].map((x: any) => String(x ?? ''));
   const ci = (n: string) => H.indexOf(n);
-  const out: { id: string; reason: string; b2c: string; remark: string }[] = [];
+  const out: { id: string; reason: string; b2c: string; remark: string; revNote: string; revBy: string }[] = [];
   for (const r of rows.slice(h + 1)) {
     if (!r || !r[0]) continue;
     out.push({
@@ -871,6 +879,9 @@ export function readItemsSheet(rows: any[][]): { id: string; reason: string; b2c
       reason: String(r[ci('Your reason')] ?? '').trim(),
       b2c: String(r[ci('B2CS month')] ?? '').trim(),
       remark: String(r[ci('Remark')] ?? '').trim(),
+      // columns added in Dec 2026: absent (-1) in older workbooks
+      revNote: ci('Reviewer note') < 0 ? '' : String(r[ci('Reviewer note')] ?? '').trim(),
+      revBy: ci('Reviewed by / date') < 0 ? '' : String(r[ci('Reviewed by / date')] ?? '').trim(),
     });
   }
   return out;
