@@ -190,6 +190,10 @@ books files (sales / purchase register, GL dump, customer list) may be replaced.
 - Never change a workbook's sheet or column names without keeping the old ones readable. Do not edit old fixtures to make the test pass.
 - **Release checklist:** bump `LOADER_VERSION`, save the workbooks the new version makes into `test/workpapers/v<new>/`, run `npx tsx test/compat.test.ts --update`, review the diff. The filing workbook follows the same rule (schema-version migrations on open, plus its own fixtures).
 
+## Ease-of-use round (Dec 2026, asked by Tobin)
+- **File type on upload**: `guessRegKind` (src/register.ts) reads sales vs purchases from the headings (Customer / Supplier / Vendor / Bill / ITC / IRN) and the file name, and `pickRegister` returns the reason; the file list shows "Read as ... (why)" and a nudge when the open tab does not use that kind of file. Test: test/regkind.test.ts.
+- Voucher-based carry-over of line changes already exists: ledger flow (#38, `lineSig`), Revenue reco category choices are keyed by invoice no. and type.
+
 ## Key decisions (agreed with Tobin)
 - No macros and no Excel 365 functions (SUMIFS/INDEX/MATCH only). The browser does the parsing, because Power Query "From PDF" isn't available to every user.
 - Hosting: the single HTML on a shared drive works offline; optional Cloudflare Pages at gst.jjglobal.in behind Cloudflare Access.
