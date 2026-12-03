@@ -96,6 +96,42 @@ near(line(r2, 'B2C'), [18000, 3240], 'B2C now: Dec B2CS 18,000 has no books entr
 near(line(r2, 'unx'), [0, 0], 'still ties');
 assert.equal(r2.items.find(i => i.bNo === 'SAL/1103')!.remark, 'cancelled, not reported');
 
+// ---- 2b. category set by hand on a books invoice (old workpapers have no `cat`: still run)
+{
+  const old: any = emptyUser();
+  delete old.cat;
+  const r0 = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: old });
+  near(r0.books.turnover, r.books.turnover, 'a user state without cat gives the same result');
+  const cs = r.docs.find(d => d.no === 'CS/1225')!;
+  assert.equal(cs.cat, 'B2C');
+  assert.ok(!cs.changed && cs.why.length > 0, 'worked-out category comes with a reason');
+  const uc = emptyUser();
+  uc.cat![cs.key] = { t: 'NOSUPPLY', note: 'not a sale: a loan received' };
+  const rc = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: uc });
+  const cs2 = rc.docs.find(d => d.no === 'CS/1225')!;
+  assert.equal(cs2.cat, 'NOSUPPLY');
+  assert.equal(cs2.auto, 'B2C', "the tool's own reading is kept");
+  assert.ok(cs2.changed && cs2.remark.includes('loan'));
+  near(
+    [r.books.turnover[0] - rc.books.turnover[0], r.books.turnover[1] - rc.books.turnover[1]],
+    [cs.taxable, cs.tax],
+    'turnover drops by the invoice',
+  );
+  near(
+    line(rc, 'EXCLUDED'),
+    [cs.taxable, cs.tax].map(x => -x),
+    'shown as not a supply',
+  );
+  near(line(rc, 'unx'), [0, 0], 'still ties after a category change');
+  // B2B in books but really an unregistered sale: not reported goes to B2C of its month
+  const p1d = r.docs.find(d => d.no === 'SAL/1103')!;
+  const ub = emptyUser();
+  ub.cat![p1d.key] = { t: 'B2C', note: 'walk-in customer' };
+  const rb = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: ub });
+  assert.equal(rb.items.find(i => i.bNo === 'SAL/1103')!.kind, 'b2c');
+  near(line(rb, 'unx'), [0, 0], 'still ties after B2B to B2C');
+}
+
 // ---- 3. GL dump route
 const dump = parseBooks('demo_rev_gl_dump.xlsx', (await readTable('demo_rev_gl_dump.xlsx', fx('demo_rev_gl_dump.xlsx')))[0].rows);
 assert.equal(guessRevenue('Interest Received'), 'nosupply');
