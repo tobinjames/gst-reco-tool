@@ -2897,8 +2897,17 @@
         <h2><span class="num">6</span> Reconciliation: GSTR-1 to GSTR-3B</h2>
         <div id="rvSt2"></div>
       </section>
+      <section class="card" data-tabs="revenue" id="rv-cats">
+        <h2><span class="num">7</span> Books invoices: check the category</h2>
+        <p class="muted">
+          Each books invoice shows the category the Loader worked out (B2B, B2C, export, SEZ, exempt, nil, non-GST or not a
+          supply) and why. If one is wrong, tick it (or many) and set the right category with a remark. The reconciliation and the
+          workbook update straight away, and your changes are saved in the workpaper.
+        </p>
+        <div id="rvCats"></div>
+      </section>
       <section class="card" data-tabs="revenue" id="rv-items">
-        <h2><span class="num">7</span> Entries and reasons</h2>
+        <h2><span class="num">8</span> Entries and reasons</h2>
         <p class="muted">
           Every invoice, credit note, B2CS and Table 8 row with its books and GSTR-1 side. Filter by customer, type, month, date
           or reason, select entries and set a reason for all of them at once.
@@ -2906,7 +2915,7 @@
         <div id="rvItems"></div>
       </section>
       <section class="card" data-tabs="revenue" id="rv-build">
-        <h2><span class="num">8</span> Build workbook</h2>
+        <h2><span class="num">9</span> Build workbook</h2>
         <div class="row">
           <button id="rvBuild" disabled>Build revenue reconciliation</button><span id="rvStatus" class="muted"></span>
         </div>
