@@ -18,7 +18,7 @@ import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOADER = os.path.join(HERE, '..', 'loader')
 sys.path.insert(0, HERE)
-import jjfront
+import jjfront, jjlayout
 M = json.load(open(os.path.join(HERE, 'masters.json')))
 # writes straight into the loader, so a rebuild needs no copying
 OUT = os.path.join(LOADER, 'template', 'ITC_Recon_Template.xlsx')
@@ -284,7 +284,49 @@ jjfront.add_index(wb, 'ITC reconciliation: GSTR-2B vs purchase register',
                   'J&J GST Reco Loader (see the Loader version on Summary)')
 jjfront.aptos(wb)
 jjfront.add_back_links(wb)
-m = wb.create_sheet('_ITC'); m['A1'] = 'itc_recon_template'; m['B1'] = '2026.11.21-2'; m.sheet_state = 'veryHidden'
+# ---- the B2 layout (margin column A, banner on row 2): the Loader (reconsheets.ts, B2) writes the tables there
+def _row(r, c, a=2, b=3):  # Recon_Purchases: the status summary and notes move two rows, the table header and rows three
+    return (r + a if r <= 14 else r + b, c + 1)
+jjlayout.relayout(wb, {
+    'Index': lambda r, c: (r + 1, c + 1),
+    'Instructions': lambda r, c: (r, c + 1),
+    'Summary': lambda r, c: (r + 1, c),
+    'Recon_Purchases': _row,
+    'Recon_Suppliers': lambda r, c: (r + 2, c + 1),
+    'Books_Purchase': lambda r, c: (r + 2, c + 1),
+    'Month_wise': lambda r, c: (r + 2, c + 1),
+}, banner_sheets=('Recon_Purchases', 'Recon_Suppliers', 'Books_Purchase', 'Month_wise'))
+wb['Index']['B2'] = 'JAMES & JAMES LLP'; wb['Summary']['B2'] = 'JAMES & JAMES LLP'
+# the Index and Summary titles are plain text on the white page; text that quotes columns / rows follows the move
+from openpyxl.styles import PatternFill, Font as _F, Alignment as _A
+for ref in ('B2', 'C2', 'D2', 'E2', 'F2', 'B3', 'C3', 'D3', 'E3', 'F3'):
+    wb['Index'][ref].fill = PatternFill(fill_type=None)
+wb['Index']['B2'].font = _F(name='Aptos', size=12, bold=True)
+for r in (2, 3): wb['Index'].row_dimensions[r].height = None
+wb['Index']['B3'].font = _F(name='Aptos', size=10)
+for n in ('Recon_Purchases', 'Recon_Suppliers', 'Books_Purchase', 'Month_wise'):
+    v = wb[n]['B3'].value
+    wb[n]['B3'].value = v.replace('&"  |  Prepared by James & James LLP"', '')   # RAW_2B keeps the full line
+    wb[n].row_dimensions[4].height = 17.4
+for r in range(13, 19):
+    wb['Summary'][f'B{r}'].alignment = _A(wrap_text=True, vertical='center')
+    wb['Summary'].row_dimensions[r].height = 24
+wb['Summary'].column_dimensions['B'].width = 43; wb['Summary'].column_dimensions['H'].width = 58
+wb['Index'].column_dimensions['E'].width = 79; wb['Instructions'].column_dimensions['C'].width = 111
+EDIT = [('books side (columns I-M), 2B side (N-R), differences (S-T), status (A) and how it matched (B). Columns AD-AK',
+         'books side (columns J-N), 2B side (O-S), differences (T-U), status (B) and how it matched (C). Columns AE-AL'),
+        ('Rows 3-14 of Recon_Purchases', 'Rows 5-16 of Recon_Purchases'), ('2B period (column U)', '2B period (column V)'),
+        ('books month (column AK)', 'books month (column AL)'), ('tax columns (O-R)', 'tax columns (P-S)'),
+        ('tax columns (J-M)', 'tax columns (K-N)'), ('columns (AF-AI)', 'columns (AG-AJ)')]
+for n in ('Instructions', 'Summary'):
+    for row in wb[n].iter_rows():
+        for c in row:
+            if isinstance(c.value, str) and not c.value.startswith('='):
+                for a, b in EDIT:
+                    c.value = c.value.replace(a, b)
+wb['Recon_Purchases'].freeze_panes = None
+wb['Recon_Suppliers'].freeze_panes = 'D8'; wb['Books_Purchase'].freeze_panes = 'A8'; wb['Month_wise'].freeze_panes = 'A8'
+m = wb.create_sheet('_ITC'); m['A1'] = 'itc_recon_template'; m['B1'] = '2026.12.03-1'; m.sheet_state = 'veryHidden'
 wb.properties.creator = 'James & James LLP'; wb.properties.title = 'ITC Reconciliation - GSTR-2B vs books'
 wb.active = 0
 for w in wb.worksheets:
