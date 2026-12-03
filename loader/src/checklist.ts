@@ -20,11 +20,8 @@ export interface CheckIn {
   files: CheckFile[];
   /** files of another GSTIN, ignored everywhere */
   otherGstin: number;
-<<<<<<< HEAD
   /** the workpapers a client pack would hold */
   pack?: { tab: TabId; name: string; from: 'built' | 'loaded' }[];
-=======
->>>>>>> origin/main
   /** what each tab's Results step says (null = not run yet) */
   status: Record<TabId, { level: Level; text: string } | null>;
 }
@@ -102,7 +99,6 @@ export function checklistHtml(c: CheckIn): string {
     <h3>Return months loaded</h3>
     <table class="cov"><tr><th class="cvl">Return</th>${MONTHS.map(m => `<th class="cvh">${m}</th>`).join('')}</tr>${grid}</table>
     <p class="muted">✕ is a month missing between the first and last month loaded. Quarterly GSTR-1 counts for its three months.</p>
-<<<<<<< HEAD
     ${packHtml(c)}
     <h3>By tab</h3><div class="ck-tabs">${tabs}</div></div>`;
 }
@@ -120,7 +116,3 @@ function packHtml(c: CheckIn): string {
     <ul class="ck-needs">${rows}</ul>
     <button type="button" class="small" id="ckPack" ${have.size ? '' : 'disabled'}>Download client pack${have.size ? ` (${have.size} workpaper${have.size > 1 ? 's' : ''})` : ''}</button>`;
 }
-=======
-    <h3>By tab</h3><div class="ck-tabs">${tabs}</div></div>`;
-}
->>>>>>> origin/main
