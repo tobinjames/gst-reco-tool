@@ -1,5 +1,6 @@
 // Revenue reco tab: books source (sales register, else revenue ledgers from a GL dump), dashboard, the two statements,
 // every entry with filters and reasons (one by one or in bulk), and the workbook.
+import { rememberWorkbook } from '../pack';
 import type { InFile } from '../build';
 import { addStateSheets, packState } from '../state';
 import { withProgress } from '../progress';
@@ -1168,6 +1169,7 @@ export class RevenueTab {
       });
       const bytes = await addStateSheets(book, packState('revenue', c.gstin, c.fy, nowTxt()));
       const name = `Revenue_Reco_${(c.gstin || 'client').trim()}_${c.fy}.xlsx`;
+      rememberWorkbook('revenue', c.gstin, c.fy, name, bytes);
       const url = URL.createObjectURL(
         new Blob([bytes as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
       );
