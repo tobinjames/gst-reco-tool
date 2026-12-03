@@ -854,7 +854,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     freeze: { row: 4 },
   });
   sheets.push({ name: 'Lists', rows: lists, widths: [50, 10] });
-  return writeBook(sheets);
+  return writeBook(sheets, [], 'b2');
 }
 
 /** a saved revenue workbook: the user's columns of Rev_Items, by Id */

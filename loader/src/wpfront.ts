@@ -42,26 +42,27 @@ export const sheetLink = (sheet: string, text = sheet, cell = 'A1'): CellObj => 
 });
 export const backLink = (): CellObj => sheetLink(INDEX, '‹ Back to Index');
 
-/** the three heading rows of a sheet: title, client line, link back to the Index */
+/** the three heading rows of a sheet: the firm banner (with the link back to the Index), the client line, the title */
 export function heading(t: string, meta: Pick<FrontMeta, 'legalName' | 'gstin' | 'fy' | 'period'>): C[][] {
   return [
-    [{ v: t, s: 'title' }],
+    [{ v: BANNER, s: 'brand' }, '', '', '', backLink()],
     [
       {
         v: `${meta.legalName || 'Client'} · GSTIN ${meta.gstin || '-'} · FY ${meta.fy}${meta.period ? ' · ' + meta.period : ''} · Prepared by James & James LLP`,
         s: 'sub',
       },
     ],
-    [backLink()],
+    [{ v: t, s: 'title' }],
   ];
 }
+export const BANNER = 'JAMES & JAMES LLP';
 
 const band = (v: string, s: 'band' | 'bandSub', n = 5): C[] => [{ v, s }, ...Array(n - 1).fill({ v: '', s })];
 
 export function indexSheet(meta: FrontMeta, sheets: SheetInfo[]): SheetSpec {
   const rows: C[][] = [
-    band(FIRM, 'band'),
-    band(meta.title, 'bandSub'),
+    [{ v: BANNER, s: 'bandPlain' }],
+    [meta.title],
     [],
     [{ v: 'Client', s: 'bold' }, meta.legalName || '-'],
     [{ v: 'GSTIN', s: 'bold' }, meta.gstin || '-'],
@@ -145,7 +146,7 @@ export function indexSheet(meta: FrontMeta, sheets: SheetInfo[]): SheetSpec {
       { v: '', s: 'input' },
     ],
   );
-  return { name: INDEX, rows, widths: [16, 30, 13, 100, 4], tab: '2C388E', heights: { 1: 26, 2: 20 } };
+  return { name: INDEX, rows, widths: [16, 30, 13, 100, 4], tab: '2C388E' };
 }
 
 export function instructionsSheet(meta: FrontMeta, sections: Section[]): SheetSpec {
