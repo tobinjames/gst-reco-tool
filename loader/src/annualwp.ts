@@ -5,6 +5,7 @@
 // template (workbook/build_workbook.py) holds the GSTR-9 side, the difference and what to do.
 import type { InFile } from './build';
 import { readRows } from './integrity';
+import { layoutOf } from './reconsheets';
 import { Reader, V } from './xlsx';
 import { Warn, r2 } from './util';
 import WP from './wprows.json';
@@ -73,7 +74,8 @@ export async function workpaperCells(files: InFile[], warns: Warn[]): Promise<{ 
       head(t, f);
       loaded.push(t);
       if (t === 'itc') {
-        const x = itcFigures(await readRows(rd, 'Recon_Purchases', 16));
+        const L = await layoutOf(rd);
+        const x = itcFigures(await readRows(rd, 'Recon_Purchases', L.p, L.co));
         put('itc_avail', x.avail, 'Recon_Purchases: 2B tax, ITC available');
         put('itc_books', x.books, 'Recon_Purchases: books tax (Summary, ITC as per books)');
         put('itc_claim', x.claim, 'Recon_Purchases: lower of books and 2B on matched invoices (Summary)');
