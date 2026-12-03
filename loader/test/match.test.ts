@@ -1,6 +1,7 @@
 // Matching options, manual matches and "keep apart" (code X). Run: npx tsx test/match.test.ts (or npm test for all)
 import assert from 'assert/strict';
-import { DEFAULT_MATCH, MATCH_PRESETS, MatchOptions, reconPurchases } from '../src/recon';
+import { DEFAULT_MATCH, MATCH_PRESETS, MatchOptions, eligMarkOf, reconPurchases } from '../src/recon';
+import { withHelpers } from '../src/reconsheets';
 
 const G = '27AABCS1234F1Z5',
   G2 = '27AAFCK5678M1Z2';
@@ -127,4 +128,15 @@ for (const n of ['R-2', 'R-3']) {
   assert.equal(row(n)[26], 'RCM');
   assert.equal(row(n)[1], 'RCM (marked)');
 }
+// Ineligible / blocked 17(5) marks: status column says so, the effect says why, and the claimable formula leaves them out
+const el = rr(new Set([`INELIG:B|${G}|R1`]));
+const er = el.rows.find(x => x[4] === 'R-1')!;
+assert.equal(er[0], 'Matched');
+assert.equal(er[23], 'Ineligible (you)');
+assert.match(er[25], /not claimable/);
+assert.equal(eligMarkOf(er[23]), 'INELIG');
+assert.equal(eligMarkOf('Blocked 17(5) (you)'), 'BLOCKED');
+assert.equal(eligMarkOf('Availed'), '');
+const hf = withHelpers([er])[0].map((v: any) => (v && v.f) || '');
+assert.match(hf[32], /LEFT\(\$?X\$?16,10\)<>"Ineligible"/);
 console.log('match.ts: all checks passed');
