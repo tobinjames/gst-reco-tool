@@ -140,7 +140,7 @@ export const STEPS: Record<TabId, Step[]> = {
       title: 'Results',
       hint: 'The flow, the reason for each difference, and the cross-checks.',
       cards: ['dash-flow'],
-      sub: ['fl-flow', 'fl-reasons', 'fl-checks'],
+      sub: ['fl-flow', 'fl-lines', 'fl-reasons', 'fl-checks'],
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['fl-build'] },
   ],
