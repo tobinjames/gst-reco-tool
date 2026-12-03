@@ -43,13 +43,29 @@ export async function fingerprint(rows: any[][]): Promise<{ hash: string; count:
   lines.sort();
   return { hash: (await sha1(new TextEncoder().encode(lines.join('\n')))).slice(0, 16), count: lines.length };
 }
-export async function readRows(rd: Reader, sheet: string, startRow: number, col0 = 0) {
+/** the rows of a sheet from `startRow`, as arrays from the first column. A sheet in the B2 layout (margin column A and row 1,
+ *  nothing in them) is read as if it had no margin: `startRow` and the columns then count from the margin's far side. Give `col0`
+ *  to say how many columns are the margin (the ITC tables, which carry other content in row 1). */
+export async function readRows(rd: Reader, sheet: string, startRow: number, col0?: number) {
   const map = await rd.sheet(sheet);
+  let row0 = 0;
+  if (col0 === undefined) {
+    let minR = Infinity,
+      minC = Infinity;
+    for (const [ref, c] of map) {
+      if (c.v === null || c.v === undefined || c.v === '') continue;
+      const [r, col] = rc(ref);
+      minR = Math.min(minR, r);
+      minC = Math.min(minC, col);
+    }
+    col0 = minC >= 2 && minR >= 2 ? 1 : 0;
+    row0 = col0;
+  }
   const rows: any[][] = [];
   for (const [ref, c] of map) {
     const [r, col] = rc(ref);
-    if (r < startRow || col - 1 - col0 < 0) continue;
-    (rows[r - startRow] ||= [])[col - 1 - col0] = c.v;
+    if (r < startRow + row0 || col - 1 - col0 < 0) continue;
+    (rows[r - startRow - row0] ||= [])[col - 1 - col0] = c.v;
   }
   return rows.filter(Boolean).map(r => Array.from(r, v => v ?? null));
 }
