@@ -31,13 +31,45 @@ export interface Leg {
   existing: boolean;
 }
 export interface Journal {
+  /** stable id: the suggestion's kind (a suggested journal) or M1, M2… (one the user added) */
+  id: string;
   no: string;
   date: string;
   title: string;
   narration: string;
   legs: Leg[];
   comps: string[];
+  origin: 'suggested' | 'edited' | 'manual';
+  /** edited: the legs as suggested by the tool, and why they were changed */
+  auto?: Leg[];
+  remark?: string;
+  /** edited: the suggestion has changed since the user's edit */
+  stale?: boolean;
 }
+/** the user's change to a suggested journal: the whole entry as it should be (not the difference), so it reads the same later */
+export interface JournalEdit {
+  date: string;
+  narration: string;
+  legs: Leg[];
+  remark: string;
+  /** the suggested legs it was made on (to see if the suggestion has changed since) */
+  base: string;
+  /** the user dropped the suggestion altogether */
+  removed?: boolean;
+}
+export interface ManualJournal {
+  id: string;
+  date: string;
+  title: string;
+  narration: string;
+  legs: Leg[];
+  remark: string;
+}
+export interface JournalEdits {
+  edits: Record<string, JournalEdit>;
+  manual: ManualJournal[];
+}
+export const legSig = (legs: Leg[]) => legs.map(l => `${l.account}|${l.head}|${l.dr}|${l.cr}`).join(';');
 export interface SetupIssue {
   level: 'fix' | 'check' | 'note';
   what: string;
@@ -62,6 +94,8 @@ export interface Year {
   setup: SetupIssue[];
   comps: Comp[];
   journals: Journal[];
+  /** suggested journals the user removed (shown so they can be brought back) */
+  dropped: { id: string; title: string; remark: string }[];
   closing: Closing[];
 }
 
@@ -197,26 +231,30 @@ const DEFS: { id: string; block: Block; label: string; buckets: string[]; gsign:
     action: 'Post the suggested cash payment journal.',
   },
 ];
-const JGROUPS: { title: string; comps: string[]; balance: string; why: string }[] = [
+const JGROUPS: { id: string; title: string; comps: string[]; balance: string; why: string }[] = [
   {
+    id: 'setoff',
     title: 'ITC set-off as per the GST portal',
     comps: ['itc_setoff', 'paid_itc'],
     balance: 'Suspense (check the set-off)',
     why: 'set-off of ITC against tax as per the credit ledger and liability register',
   },
   {
+    id: 'cashpaid',
     title: 'Tax, interest and fees paid in cash as per the GST portal',
     comps: ['paid_cash', 'cash_used', 'fee_interest', 'fee_latefee', 'fee_penalty'],
     balance: 'Suspense (check the payment)',
     why: 'tax, interest and fees paid from the electronic cash ledger as per the portal',
   },
   {
+    id: 'deposit',
     title: 'Cash ledger deposits and refunds as per the GST portal',
     comps: ['cash_deposit', 'cash_refund'],
     balance: 'Bank (confirm the account)',
     why: 'challans deposited into / refunds from the electronic cash ledger as per the portal',
   },
   {
+    id: 'itcrefund',
     title: 'ITC refund as per the GST portal',
     comps: ['itc_refund'],
     balance: 'GST refund receivable',
@@ -225,7 +263,7 @@ const JGROUPS: { title: string; comps: string[]; balance: string; why: string }[
 ];
 const signOf = (k: string) => bucketOf(k)?.sign ?? 1;
 
-export function yearRecon(r: Result, inp: Inputs, opts: { has2b: boolean }): Year {
+export function yearRecon(r: Result, inp: Inputs, opts: { has2b: boolean; journalEdits?: JournalEdits }): Year {
   const months = r.months.filter(m => m >= inp.from && m <= inp.to);
   // ---- components from the month-wise cells (same heads as the engine compared: accounts not split by head are in ALL)
   const cell = new Map<string, { b: number; p: number }>();
@@ -365,6 +403,8 @@ export function yearRecon(r: Result, inp: Inputs, opts: { has2b: boolean }): Yea
     L.sort((a, b) => b.dr - a.dr || a.cr - b.cr);
     const mlist = [...ms].sort();
     journals.push({
+      id: g.id,
+      origin: 'suggested',
       no: `J${journals.length + 1}`,
       date: endDate,
       title: g.title,
@@ -374,12 +414,50 @@ export function yearRecon(r: Result, inp: Inputs, opts: { has2b: boolean }): Yea
     });
   }
 
+  // ---- the user's changes: edited and removed suggestions, journals added by hand
+  const dropped: Year['dropped'] = [];
+  const ed = opts.journalEdits;
+  const jfinal: Journal[] = [];
+  for (const j of journals) {
+    const e = ed?.edits[j.id];
+    if (!e) {
+      jfinal.push(j);
+      continue;
+    }
+    if (e.removed) {
+      dropped.push({ id: j.id, title: j.title, remark: e.remark });
+      continue;
+    }
+    jfinal.push({
+      ...j,
+      origin: 'edited',
+      date: e.date,
+      narration: e.narration,
+      legs: e.legs.map(l => ({ ...l })),
+      auto: j.legs,
+      remark: e.remark,
+      stale: e.base !== legSig(j.legs),
+    });
+  }
+  for (const m of ed?.manual || [])
+    jfinal.push({
+      id: m.id,
+      no: m.id,
+      origin: 'manual',
+      date: m.date,
+      title: m.title,
+      narration: m.narration,
+      legs: m.legs.map(l => ({ ...l })),
+      comps: [],
+      remark: m.remark,
+    });
+
   // ---- closing statement: books closing + journals = adjusted; what still differs from the portal, line by line
   const closing: Closing[] = (['itc', 'liab', 'cash'] as const).map(b => {
     const books = r.flowBooks.closing[b],
       portal = r.flowPortal.closing[b];
     const journalsE = zero();
-    for (const j of journals)
+    for (const j of jfinal)
       for (const l of j.legs) if (l.block === b) journalsE[l.head] += b === 'liab' ? l.cr - l.dr : l.dr - l.cr;
     const adjusted = zero(),
       diff = zero();
@@ -478,5 +556,5 @@ export function yearRecon(r: Result, inp: Inputs, opts: { has2b: boolean }): Yea
       action: 'Add the 2B JSONs of the period to split the ITC difference invoice by invoice.',
     });
   void HEADS;
-  return { setup, comps, journals, closing };
+  return { setup, comps, journals: jfinal, dropped, closing };
 }

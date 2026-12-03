@@ -152,7 +152,7 @@ export function helpHtml(): string {
           <li><b>Set-up checks:</b> a missing portal ledger, a books account with no opening balance where the portal has one, lines not placed in any flow row, coverage gaps, no GSTR-2B loaded. Fix these first.</li>
           <li><b>Year comparison:</b> one line per movement, books against portal for the year. The year-end cut-off is separated, and the rest is "to look at". Open a line to see the month-by-month difference and the entries behind it.</li>
           <li><b>ITC three ways:</b> books invoices (built from the purchase vouchers) are matched to GSTR-2B with the Input Reco rules, which bridges books to 2B. 2B to 3B is compared month by month against the credit ledger.</li>
-          <li><b>Suggested journals:</b> for set-off, cash payments and fees, deposits and refunds, dated at the period end. They are suggestions only; nothing is posted anywhere.</li>
+          <li><b>Suggested journals:</b> for set-off, cash payments and fees, deposits and refunds, dated at the period end. They are suggestions only; nothing is posted anywhere. <b>Edit</b> an entry to change the account, tax head, amount, date or narration (it must balance and needs a remark), remove a suggestion, or <b>Add a journal</b> of your own. Your changes feed the Closing statement and the Journals and Audit sheets, and come back when you reload the workpaper.</li>
           <li><b>Closing statement:</b> closing per books + journals = adjusted, less each remaining difference, = closing per portal, with a nil check.</li>
         </ol>
       </li>
