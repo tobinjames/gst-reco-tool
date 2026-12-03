@@ -23,7 +23,9 @@ export type Style =
   | 'band'
   | 'bandSub'
   | 'kpi'
-  | 'formula';
+  | 'formula'
+  | 'brand'
+  | 'bandPlain';
 const STYLE_ID: Record<Style, number> = {
   title: 1,
   sub: 2,
@@ -45,6 +47,8 @@ const STYLE_ID: Record<Style, number> = {
   bandSub: 18,
   kpi: 19,
   formula: 20,
+  brand: 21,
+  bandPlain: 22,
 };
 export interface CellObj {
   v?: string | number | null;
@@ -57,7 +61,7 @@ export interface SheetSpec {
   rows: C[][];
   widths?: number[];
   freeze?: { row: number; col?: number };
-  filter?: { row: number; cols: number };
+  filter?: { row: number; cols: number; col0?: number };
   tab?: string;
   /** row heights (points) by row number (1-based) */
   heights?: Record<number, number>;
@@ -127,7 +131,7 @@ function sheetXml(sh: SheetSpec) {
     .join('');
   const af =
     sh.filter && sh.rows.length > sh.filter.row
-      ? `<autoFilter ref="A${sh.filter.row}:${col(sh.filter.cols - 1)}${sh.rows.length}"/>`
+      ? `<autoFilter ref="${col(sh.filter.col0 ?? 0)}${sh.filter.row}:${col((sh.filter.col0 ?? 0) + sh.filter.cols - 1)}${sh.rows.length}"/>`
       : '';
   const dv = sh.lists?.length
     ? `<dataValidations count="${sh.lists.length}">${sh.lists.map(l => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="warning" sqref="${l.sqref}"><formula1>${xmlEsc(l.list)}</formula1></dataValidation>`).join('')}</dataValidations>`
@@ -164,7 +168,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleShe
 <fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2C388E"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE3E6F5"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE8F5EE"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFDEEEC"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF8E1"/></patternFill></fill></fills>
 <borders count="3"><border/><border><top style="thin"><color rgb="FF2C388E"/></top><bottom style="double"><color rgb="FF2C388E"/></bottom></border><border><bottom style="thin"><color rgb="FFD3D7E6"/></bottom></border></borders>
 <cellStyleXfs count="1"><xf/></cellStyleXfs>
-<cellXfs count="21">
+<cellXfs count="23">
 <xf/>
 <xf fontId="1" applyFont="1"/>
 <xf fontId="2" applyFont="1"/>
@@ -186,9 +190,54 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleShe
 <xf fontId="9" fillId="2" applyFont="1" applyFill="1"><alignment vertical="center"/></xf>
 <xf numFmtId="164" fontId="10" applyNumberFormat="1" applyFont="1"/>
 <xf fontId="11" applyFont="1"><alignment wrapText="1" vertical="top"/></xf>
+<xf fontId="5" applyFont="1"/>
+<xf fontId="4" applyFont="1"/>
 </cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
-export async function writeBook(sheets: SheetSpec[], defined: { name: string; ref: string }[] = []): Promise<Uint8Array> {
+// ---- the B2 layout: a margin column A and a margin row 1 on every sheet (like the ITC workpaper). Sheets are written as if the
+// tables started at A1; this moves everything one column right and one row down and rewrites every cell reference to match.
+const COLN = (c: string) => c.split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
+const REF =
+  /((?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_]*)!)?(?:(\$?)([A-Z]{1,3})(\$?)(\d+)(?::(\$?)([A-Z]{1,3})(\$?)(\d+))?|(\$?)([A-Z]{1,3}):(\$?)([A-Z]{1,3}))(?![A-Za-z0-9_(])/g;
+/** a formula with every cell reference moved one column right and one row down (text in quotes is left alone) */
+export function shiftRefs(f: string, dr = 1, dc = 1): string {
+  return f
+    .split(/("(?:[^"]|"")*")/)
+    .map((p, i) =>
+      i % 2
+        ? p
+        : p.replace(REF, (m, sh, d1, c1, d2, r1, d3, c2, d4, r2, d5, c3, d6, c4, off, whole) => {
+            if (off > 0 && /[A-Za-z0-9_.]/.test(whole[off - 1])) return m;
+            if (c3) return `${sh || ''}${d5}${col(COLN(c3) - 1 + dc)}:${d6}${col(COLN(c4) - 1 + dc)}`;
+            let out = `${sh || ''}${d1}${col(COLN(c1) - 1 + dc)}${d2}${+r1 + dr}`;
+            if (c2) out += `:${d3}${col(COLN(c2) - 1 + dc)}${d4}${+r2 + dr}`;
+            return out;
+          }),
+    )
+    .join('');
+}
+const shiftSqref = (sq: string) => sq.replace(/\$?([A-Z]{1,3})\$?(\d+)/g, (_, c, r) => `${col(COLN(c))}${+r + 1}`);
+export function marginSheet(sh: SheetSpec): SheetSpec {
+  const mv = (c: C): C => (c !== null && typeof c === 'object' && c.f ? { ...c, f: shiftRefs(c.f.replace(/^=/, '')) } : c);
+  return {
+    ...sh,
+    rows: [[], ...sh.rows.map(r => [null, ...(r || []).map(mv)])],
+    widths: [3, ...(sh.widths || (sh.rows[0] || []).map(() => 14))],
+    freeze: sh.freeze
+      ? { row: sh.freeze.row ? sh.freeze.row + 1 : 0, col: sh.freeze.col ? sh.freeze.col + 1 : undefined }
+      : undefined,
+    filter: sh.filter ? { row: sh.filter.row + 1, cols: sh.filter.cols, col0: 1 } : undefined,
+    heights: sh.heights ? Object.fromEntries(Object.entries(sh.heights).map(([k, v]) => [+k + 1, v])) : undefined,
+    lists: sh.lists?.map(l => ({ sqref: shiftSqref(l.sqref), list: shiftRefs(l.list) })),
+  };
+}
+
+export async function writeBook(
+  sheetsIn: SheetSpec[],
+  defined: { name: string; ref: string }[] = [],
+  layout: 'plain' | 'b2' = 'plain',
+): Promise<Uint8Array> {
+  const sheets = layout === 'b2' ? sheetsIn.map(marginSheet) : sheetsIn;
   const z = new JSZip();
   const n = sheets.length;
   z.file(
@@ -202,7 +251,7 @@ export async function writeBook(sheets: SheetSpec[], defined: { name: string; re
   const filters = sheets
     .map((s, i) =>
       s.filter && s.rows.length > s.filter.row
-        ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlEsc(s.name)}'!$A$${s.filter.row}:$${col(s.filter.cols - 1)}$${s.rows.length}</definedName>`
+        ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${xmlEsc(s.name)}'!$${col(s.filter.col0 ?? 0)}$${s.filter.row}:$${col((s.filter.col0 ?? 0) + s.filter.cols - 1)}$${s.rows.length}</definedName>`
         : '',
     )
     .join('');
