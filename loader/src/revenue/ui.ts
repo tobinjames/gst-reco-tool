@@ -746,7 +746,7 @@ export class RevenueTab {
             this.f = { ...NOF(), reason: b.dataset.show.split(',')[0], diffOnly: true };
             this.sel.clear();
             this.renderItems();
-            $('rv-items').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            document.dispatchEvent(new CustomEvent('wiz-show', { detail: 'rv-items' }));
           }),
       );
   }
@@ -969,6 +969,31 @@ export class RevenueTab {
       this.log('B2CS month', `${it.bNo} ${it.party}`.trim(), ymLabel(it.b2cMonth) || '-', ymLabel(ym) || 'not in B2CS');
     }
   }
+  /** pair books-only entries with GSTR-1-only entries by hand (code M001 ...), like Compare invoices on the other tabs */
+  private matchByHand(books: Item[], g1: Item[]) {
+    const u = this.st.user,
+      m = (u.manual ??= {});
+    let i = 1;
+    while (m['M' + String(i).padStart(3, '0')]) i++;
+    const code = 'M' + String(i).padStart(3, '0');
+    m[code] = { b: books.flatMap(x => x.bIds), r: g1.flatMap(x => x.rIds) };
+    this.log('Matched by hand', books.map(x => x.bNo).join(' + '), '', g1.map(x => x.gNo).join(' + '), code);
+    this.sel.clear();
+    this.rerun();
+  }
+  private unmatchByHand(list: Item[]) {
+    const u = this.st.user,
+      m = (u.manual ??= {}),
+      ap = (u.apart ??= []);
+    for (const it of list) {
+      const code = Object.keys(m).find(k => m[k].b.some(x => it.bIds.includes(x)));
+      if (code) delete m[code];
+      else for (const id of [...it.bIds, ...it.rIds]) if (!ap.includes(id)) ap.push(id);
+      this.log('Unmatched', it.bNo, it.gNo, '', code ?? 'kept apart');
+    }
+    this.sel.clear();
+    this.rerun();
+  }
   private rerun() {
     this.run();
     this.render();
@@ -1011,11 +1036,16 @@ export class RevenueTab {
         <label class="tg"><input type="checkbox" data-f="diffOnly" ${f.diffOnly ? 'checked' : ''}/> Differences only</label>
         <button class="link" id="rvClear">Clear filters</button></div></div>`;
     const foot = `<div class="rv-foot top"><span><b>${l.length}</b> entries shown</span><span>Taxable: books ${fmt(tot[0])} · GSTR-1 ${fmt(tot[1])} · diff <b>${fmt(r2(tot[1] - tot[0]))}</b></span><span>Tax: books ${fmt(tot[2])} · GSTR-1 ${fmt(tot[3])} · diff <b>${fmt(r2(tot[3] - tot[2]))}</b></span>${l.length ? `<button class="link" id="rvSelAll">select all ${l.length} shown</button>` : ''}</div>`;
+    const bOnly = selItems.filter(i => i.bIds.length && !i.rIds.length),
+      gOnly = selItems.filter(i => i.rIds.length && !i.bIds.length),
+      paired = selItems.filter(i => i.bIds.length && i.rIds.length);
+    const canMatch = bOnly.length > 0 && gOnly.length > 0,
+      canUnmatch = paired.length > 0;
     const bulk = selItems.length
       ? `<div class="rv-sel"><span><b>${selItems.length}</b> selected · taxable diff ${fmt(r2(selItems.reduce((a, i) => a + i.g[0] - i.b[0], 0)))}</span>
         <span class="acts">${reasonSel('', 'id="rvBulkR"', 'Set reason…')}<input id="rvBulkN" placeholder="remark (optional)" style="min-width:0;width:180px;padding:6px 10px;font-size:13px"/><button class="small" id="rvBulkApply">Apply</button>
         ${monthSel('', 'id="rvBulkM"').replace('<option value="">not in B2CS</option>', '<option value="-">B2CS month…</option><option value="">not in B2CS</option>')}<button class="small ghost" id="rvBulkMApply">Set month</button>
-        <button class="small ghost" id="rvBulkClear">Back to tool's reason</button><button class="link" id="rvSelClear">Clear</button></span></div>`
+        <button class="small ghost" id="rvBulkClear">Back to tool's reason</button>${canMatch ? '<button class="small" id="rvMatch">Match selected books ↔ GSTR-1</button>' : ''}${canUnmatch ? '<button class="small ghost" id="rvUnmatch">Unmatch</button>' : ''}<button class="link" id="rvSelClear">Clear</button></span></div>`
       : '';
     const rows = l
       .slice(0, this.limit)
@@ -1122,6 +1152,8 @@ export class RevenueTab {
       this.sel.clear();
       this.rerun();
     });
+    on('#rvMatch', 'onclick', () => this.matchByHand(bOnly, gOnly));
+    on('#rvUnmatch', 'onclick', () => this.unmatchByHand(paired));
     on('#rvBulkClear', 'onclick', () => {
       this.setReason(selItems, '');
       this.sel.clear();
