@@ -133,7 +133,7 @@ export function helpHtml(): string {
       <tr><td>In books, not in 2B</td><td>The supplier has not reported it</td><td>Do not claim until it appears; follow up with the supplier</td></tr>
       <tr><td>In 2B, not in books</td><td>Reported by the supplier, not booked</td><td>Book it, or ask the supplier if it is not yours</td></tr>
     </table>
-    <p>You can filter by status, party or period with totals, select documents and <b>match</b> them by hand (one to many is fine) or <b>keep apart</b> (code X). Every change is listed under "Your changes" with an undo, and becomes a Match code in the workbook.</p>
+    <p>You can filter by status, party or period with totals, select documents and <b>match</b> them by hand (one to many is fine) or <b>keep apart</b> (code X). On the purchases side you can also select books invoices and <b>Mark as RCM</b> (reverse charge: the supplier did not charge GST, so the invoice is not an ordinary 2B invoice). Marked invoices found in 2B match as usual with an RCM note; the rest (and unregistered suppliers) go to Not compared, with ITC via 3B 4A(3) after the tax is paid in cash. If your register already has a supply-type / reverse-charge column, map it in step 2 and no marking is needed. Every change is listed under "Your changes" with an undo, and becomes a Match code in the workbook.</p>
     <h3>The workbook</h3>
     <p>Summary (the ITC position and <b>claimable ITC</b> per tax head: for matched documents, the lower of books and 2B), Recon_Purchases (one row per document, with your match codes and remarks), Recon_Suppliers, Month_wise, Books_Purchase and RAW_2B. Every summary figure is a visible SUMIFS over the detail sheet, so it can be followed without the tool.</p>
   </section>

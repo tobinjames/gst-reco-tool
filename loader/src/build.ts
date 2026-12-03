@@ -29,6 +29,8 @@ import { DEFAULT_MATCH, KeepApart, Manual, MatchOptions, describeMatch, reconPur
 export interface Decisions {
   manual: Manual;
   keepApart: KeepApart;
+  /** purchases only: books invoices marked as reverse charge (Match code "RCM") */
+  rcm?: Set<string>;
 }
 export interface ReconExtra {
   match?: MatchOptions;
@@ -487,7 +489,7 @@ export async function buildWorkbook(
   await fixReconLayout(wb, baseRd);
   const rawOf = async (sh: string) => written[sh] ?? (baseRd && baseRd.has(sh) ? await readRows(baseRd, sh, 6) : []);
   const booksOf = async (sh: string, given?: any[][]) => given ?? (baseRd && baseRd.has(sh) ? await readRows(baseRd, sh, 6) : []);
-  const { remarks, manual, keepApart } = await reconStateFor(baseRd, files, 'annual');
+  const { remarks, manual, keepApart, rcm } = await reconStateFor(baseRd, files, 'annual');
   const mo = extra.match ?? DEFAULT_MATCH;
   const recon: any = {};
   const bp = (await booksOf('Books_Purchase', extra.purchases)).filter(
@@ -513,6 +515,7 @@ export async function buildWorkbook(
         notes,
         mo,
         dp?.keepApart ?? keepApart.Recon_Purchases,
+        dp?.rcm ?? rcm,
       );
       notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
       await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows), true);
@@ -619,6 +622,7 @@ async function reconStateFor(baseRd: Reader | null, files: InFile[], mode: 'itc'
     st.manual.Recon_Purchases = o.manual.Recon_Purchases;
     st.keepApart.Recon_Purchases = o.keepApart.Recon_Purchases;
   }
+  if (!st.rcm.size) st.rcm = o.rcm;
   return st;
 }
 
@@ -627,6 +631,7 @@ export async function readReconState(baseRd: Reader | null) {
   const remarks = new Map<string, string>();
   const manual: Record<string, Manual> = { Recon_Purchases: new Map(), Recon_Sales: new Map() };
   const keepApart: Record<string, KeepApart> = { Recon_Purchases: new Set(), Recon_Sales: new Set() };
+  const rcm = new Set<string>();
   if (baseRd)
     for (const [sh, start, codeCol, remCol, idCol] of [
       ['Recon_Purchases', 16, 27, 28, 29],
@@ -648,6 +653,8 @@ export async function readReconState(baseRd: Reader | null) {
         }
         if (code === 'X') {
           for (const part of id.split(/[~,]/)) if (part) keepApart[sh].add(part);
+        } else if (code === 'RCM' && sh === 'Recon_Purchases') {
+          for (const part of id.split(/[~,]/)) if (part.startsWith('B|')) rcm.add(part);
         } else if (code) {
           const g = manual[sh].get(code) ?? { b: new Set<string>(), r: new Set<string>() };
           for (const part of id.split(/[~,]/)) {
@@ -662,7 +669,7 @@ export async function readReconState(baseRd: Reader | null) {
     const rc = String((await baseRd.get('Recon_Suppliers', 'K5')).v ?? '') === 'Remarks' ? 10 : 11;
     for (const r of await readRows(baseRd, 'Recon_Suppliers', 6)) if (r[0] && r[rc]) remarks.set('S|' + r[0], String(r[rc]));
   }
-  return { remarks, manual, keepApart };
+  return { remarks, manual, keepApart, rcm };
 }
 
 // ================================================================ monthly mode: ITC reconciliation workbook
@@ -715,7 +722,7 @@ export async function buildItc(
   const position: Record<string, number[]> = {};
   let recon: any;
   if (raw2b.length && bp.length) {
-    const { remarks, manual, keepApart } = await readReconState(baseRd);
+    const { remarks, manual, keepApart, rcm } = await readReconState(baseRd);
     const notes: string[] = [];
     const mo = extra.match ?? DEFAULT_MATCH,
       dp = extra.decisions?.purchases;
@@ -730,6 +737,7 @@ export async function buildItc(
       notes,
       mo,
       dp?.keepApart ?? keepApart.Recon_Purchases,
+      dp?.rcm ?? rcm,
     );
     await wb.setCells('Recon_Purchases', { G3: `Tax = CGST + SGST + IGST + cess. ${describeMatch(mo)}` });
     notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
@@ -841,7 +849,7 @@ export async function reconPreview(
     rows.filter(r => r && cols.some(i => typeof r[i] === 'number' && r[i] !== 0));
   const bp = nonzero(extra.purchases ?? (await fromBase('Books_Purchase')), [12, 13, 14, 15, 16]);
   const bs = mode === 'annual' ? nonzero(extra.sales ?? (await fromBase('Books_Sales')), [11, 12, 13, 14, 15]) : [];
-  const { remarks, manual, keepApart } = await reconStateFor(baseRd, files, mode);
+  const { remarks, manual, keepApart, rcm } = await reconStateFor(baseRd, files, mode);
   const mo = extra.match ?? DEFAULT_MATCH;
   const notes: string[] = [];
   const out: {
@@ -852,7 +860,7 @@ export async function reconPreview(
   } = {
     notes,
     saved: {
-      purchases: { manual: manual.Recon_Purchases, keepApart: keepApart.Recon_Purchases },
+      purchases: { manual: manual.Recon_Purchases, keepApart: keepApart.Recon_Purchases, rcm },
       sales: { manual: manual.Recon_Sales, keepApart: keepApart.Recon_Sales },
     },
   };
@@ -868,6 +876,7 @@ export async function reconPreview(
       notes,
       mo,
       d?.keepApart ?? keepApart.Recon_Purchases,
+      d?.rcm ?? rcm,
     );
   }
   if (bs.length && raw1.length) {
