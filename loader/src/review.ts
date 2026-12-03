@@ -763,7 +763,7 @@ export class Review {
       <div class="kpi tot"><span>Tax: books vs ${L.ret}</span><b>${fmt(r2(allT.bTax))}</b><em>${L.ret} ${fmt(r2(allT.rTax))} · diff ${fmt(r2(allT.bTax - allT.rTax))}</em></div></div>`;
     const sideTabs =
       sides.length > 1
-        ? `<div class="gtabs" style="padding:0;margin:14px 0 4px">${sides.map(s => `<button class="gtab ${s === this.side ? 'on' : ''}" data-side="${s}">${s === 'purchases' ? 'Purchases vs GSTR-2B' : 'Sales vs GSTR-1'}</button>`).join('')}</div>`
+        ? `<div class="undertabs" role="tablist">${sides.map(s => `<button role="tab" class="${s === this.side ? 'on' : ''}" data-side="${s}">${s === 'purchases' ? 'Purchases vs GSTR-2B' : 'Sales vs GSTR-1'}</button>`).join('')}</div>`
         : '';
     const viewTabs = `<div class="rv-bar"><div class="seg">${(['suppliers', 'invoices'] as View[]).map(v => `<button class="${v === this.view ? 'on' : ''}" data-view="${v}">${v === 'suppliers' ? L.parties : 'Invoices'}</button>`).join('')}</div>
       <label class="tg"><input type="checkbox" id="rvDense" ${this.dense ? 'checked' : ''}/> Compact rows</label>
