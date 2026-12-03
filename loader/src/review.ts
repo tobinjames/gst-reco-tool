@@ -178,6 +178,8 @@ export class Review {
   private limit = 300;
   private timer: any = 0;
   private busy = false;
+  private dense = false;
+  private open = '';
   private err = '';
   constructor(
     private card: HTMLElement,
@@ -185,7 +187,14 @@ export class Review {
     private inputs: () => ReviewInputs | null,
     /** the tab's matching options, set under "Matching settings" */
     private matchOf: () => MatchOptions = () => DEFAULT_MATCH,
-  ) {}
+  ) {
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && document.body.classList.contains('rvfull')) {
+        document.body.classList.remove('rvfull');
+        this.draw();
+      }
+    });
+  }
   private get match(): MatchOptions {
     return this.matchOf();
   }
@@ -735,6 +744,8 @@ export class Review {
         ? `<div class="gtabs" style="padding:0;margin:14px 0 4px">${sides.map(s => `<button class="gtab ${s === this.side ? 'on' : ''}" data-side="${s}">${s === 'purchases' ? 'Purchases vs GSTR-2B' : 'Sales vs GSTR-1'}</button>`).join('')}</div>`
         : '';
     const viewTabs = `<div class="rv-bar"><div class="seg">${(['suppliers', 'invoices'] as View[]).map(v => `<button class="${v === this.view ? 'on' : ''}" data-view="${v}">${v === 'suppliers' ? L.parties : 'Invoices'}</button>`).join('')}</div>
+      <label class="tg"><input type="checkbox" id="rvDense" ${this.dense ? 'checked' : ''}/> Compact rows</label>
+      <button class="ghost" id="rvFull">${document.body.classList.contains('rvfull') ? '✕ Exit full screen' : '⛶ Full screen'}</button>
       <button class="ghost" id="rvDl">⤓ Download this view (.xlsx)</button></div>`;
     const periods = [...new Set(all.map(x => x.period).filter(Boolean))].sort((a, b) =>
       (a.slice(3) + a.slice(0, 2)).localeCompare(b.slice(3) + b.slice(0, 2)),
@@ -804,11 +815,11 @@ export class Review {
       const canRcm = this.side === 'purchases' && selItems.some(x => !x.code && x.bIds.length && x.group !== 'nc');
       const canUnRcm = this.side === 'purchases' && selItems.some(x => x.code === 'RCM');
       const gstins = new Set(selItems.map(x => x.gstin).filter(Boolean));
-      table = `<div class="tablewrap rv-tw"><table class="rv"><thead><tr><th class="cb"><input type="checkbox" id="rvAll" title="Select all shown"/></th>${th('status', 'Status')}${th('name', L.party)}${th('bno', 'Books no.')}${th('rno', `${L.ret} no.`)}${th('bdate', 'Date')}${th('bTx', 'Books taxable', true)}${th('rTx', `${L.ret} taxable`, true)}${th('bTax', 'Books tax', true)}${th('rTax', `${L.ret} tax`, true)}${th('dTax', 'Diff tax', true)}</tr></thead><tbody>
+      table = `<div class="tablewrap rv-tw"><table class="rv ${this.dense ? 'dense' : ''}"><thead><tr><th class="cb"><input type="checkbox" id="rvAll" title="Select all shown"/></th>${th('status', 'Status')}${th('name', L.party)}${th('bno', 'Books no.')}${th('rno', `${L.ret} no.`)}${th('bdate', 'Date')}${th('bTx', 'Books taxable', true)}${th('rTx', `${L.ret} taxable`, true)}${th('bTax', 'Books tax', true)}${th('rTax', `${L.ret} tax`, true)}${th('dTax', 'Diff tax', true)}</tr></thead><tbody>
         ${l
           .slice(0, this.limit)
           .map(
-            x => `<tr class="${this.sel.has(x.key) ? 'sel' : ''}"><td class="cb"><input type="checkbox" data-sel="${esc(x.key)}" ${this.sel.has(x.key) ? 'checked' : ''} ${x.group === 'nc' && x.code !== 'RCM' ? 'disabled' : ''}/></td>
+            x => `<tr class="click-row ${this.sel.has(x.key) ? 'sel' : ''}" data-open="${esc(x.key)}"><td class="cb"><input type="checkbox" data-sel="${esc(x.key)}" ${this.sel.has(x.key) ? 'checked' : ''} ${x.group === 'nc' && x.code !== 'RCM' ? 'disabled' : ''}/></td>
           <td><span class="st st-${x.group}">${esc((t => t.charAt(0).toUpperCase() + t.slice(1))(x.status.replace(/^Matched - /, '')))}</span>${x.code ? ` <span class="tag" title="${x.code === 'X' ? 'Kept apart by you' : x.code === 'RCM' ? 'Marked by you as reverse charge (RCM)' : 'Manual match'}">${esc(x.code)}</span>` : ''}<div class="muted small">${esc(x.basis)}</div></td>
           <td>${esc(x.name)}<div class="muted small">${esc(x.gstin)}</div></td><td>${esc(x.bno)}</td><td>${esc(x.rno)}<div class="muted small">${esc(x.period)}</div></td>
           <td class="nw">${esc(x.bdate || x.rdate)}${x.bdate && x.rdate && x.bdate !== x.rdate ? `<div class="muted small">${L.ret} ${esc(x.rdate)}</div>` : ''}</td>
@@ -836,6 +847,21 @@ export class Review {
     const notes = this.notes.length
       ? `<ul class="warns">${this.notes.map(n => `<li class="warn-warn">${esc(n)}</li>`).join('')}</ul>`
       : '';
+    let panel = '';
+    const oi = this.view === 'invoices' ? all.find(x => x.key === this.open) : undefined;
+    if (oi) {
+      const row = (l: string, a: number | null | undefined, c: number | null | undefined) =>
+        `<tr><td>${l}</td><td class="r">${fmt(a)}</td><td class="r">${fmt(c)}</td><td class="r ${a != null && c != null && Math.abs(a - c) > m.tol ? 'neg' : ''}">${a != null && c != null ? fmt(r2(a - c)) : ''}</td></tr>`;
+      const hd = ['CGST', 'SGST', 'IGST', 'Cess'];
+      panel = `<aside class="rv-panel"><button class="link" id="rvClose" style="float:right">✕</button><h3>${esc(oi.name || '—')}</h3><div class="muted small">${esc(oi.gstin)} · ${esc(oi.status.replace(/^Matched - /, ''))}</div>
+        <table><thead><tr><th></th><th class="r">Books</th><th class="r">${L.ret}</th><th class="r">Diff</th></tr></thead><tbody>
+        <tr><td>Invoice no.</td><td class="r">${esc(oi.bno) || '—'}</td><td class="r">${esc(oi.rno) || '—'}</td><td></td></tr>
+        <tr><td>Date</td><td class="r">${esc(oi.bdate) || '—'}</td><td class="r">${esc(oi.rdate) || '—'}</td><td></td></tr>
+        ${row('Taxable', oi.bTx, oi.rTx)}${oi.heads ? hd.map((n, i) => (oi.heads!.b[i] || oi.heads!.r[i] ? row(n, oi.heads!.b[i], oi.heads!.r[i]) : '')).join('') : ''}${row('Total tax', oi.bTax, oi.rTax)}</tbody></table>
+        <div class="muted small">Matched on: ${esc(oi.basis) || '—'}${oi.code ? ` · code ${esc(oi.code)}` : ''}</div></aside>`;
+    }
+    if (this.view === 'invoices')
+      table = `<div class="rv-split ${panel ? 'open' : ''}"><div style="min-width:0">${table}</div>${panel}</div>`;
     b.innerHTML =
       settings +
       sideTabs +
@@ -972,6 +998,28 @@ export class Review {
       this.limit += 300;
       this.draw();
     });
+    q('tr[data-open]').forEach(
+      el =>
+        (el.onclick = (e: any) => {
+          if (e.target.closest('input,button,a')) return;
+          this.open = this.open === el.dataset.open ? '' : el.dataset.open;
+          this.draw();
+        }),
+    );
+    on('rvClose', () => {
+      this.open = '';
+      this.draw();
+    });
+    on('rvFull', () => {
+      document.body.classList.toggle('rvfull');
+      this.draw();
+    });
+    const dn = b.querySelector('#rvDense') as any;
+    if (dn)
+      dn.onchange = () => {
+        this.dense = dn.checked;
+        this.draw();
+      };
     on('rvDl', () => {
       this.download().catch(e => console.error('download failed', e));
     });
