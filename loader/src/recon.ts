@@ -282,6 +282,11 @@ function pair(books: Doc[], ret: Doc[], gstinMatters: boolean, o: MatchOptions =
 
 // ---------------------------------------------------------------- purchases vs 2B
 /** Books_Purchase row of a debit note / purchase return (negative amounts) → 'N' */
+const GSTIN_OK = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/;
+const RCM_UNREG_WHY =
+  'Marked as RCM, supplier unregistered: not in 2B. Tax is paid in cash under reverse charge (3B 3.1(d)); ITC is claimed in 3B 4A(3) after payment';
+const RCM_NOTE =
+  'Marked as RCM: tax is paid in cash under reverse charge (3B 3.1(d)); ITC is claimed in 3B 4A(3) after payment, not from 2B';
 const noteCls = (r: any[]) => (nz(r[12]) + nz(r[13]) + nz(r[14]) + nz(r[15]) + nz(r[16]) < 0 ? 'N' : '');
 export function reconPurchases(
   bookRows: any[][],
@@ -293,6 +298,8 @@ export function reconPurchases(
   notes: string[] = [],
   o: MatchOptions = DEFAULT_MATCH,
   keepApart: KeepApart = new Set(),
+  /** books invoices the user marked as reverse charge (RCM): ids `B|GSTIN|no`, saved as Match code "RCM" */
+  rcm: Set<string> = new Set(),
 ) {
   const TOL = o.tol;
   // Books_Purchase columns: A date, B no, C supplier, D GSTIN, E type, F ITC type, G status, H claimed FY, ... M taxable, N C, O S, P I, Q cess
@@ -325,7 +332,13 @@ export function reconPurchases(
     };
     const zeroTax = Math.abs(tax(d.amt)) < 0.01;
     if (zeroTax) d.extra.why = 'No GST charged - nothing to match in 2B';
-    (!zeroTax && (COMPARED.has(d.extra.type) || !d.extra.type || (!d.gstin && d.extra.type === 'RCM-UNREG'))
+    if (rcm.has(d.id)) {
+      // marked as reverse charge by the user: the supplier does not charge GST, so it is not an ordinary 2B invoice
+      d.extra.rcmMarked = '1';
+      d.extra.type = GSTIN_OK.test(d.gstin) ? 'RCM-REG' : 'RCM-UNREG';
+      if (!d.gstin) d.extra.why = RCM_UNREG_WHY;
+    }
+    (!zeroTax && (COMPARED.has(d.extra.type) || !d.extra.type || (!d.gstin && d.extra.type === 'RCM-UNREG' && !d.extra.rcmMarked))
       ? books
       : notCompared
     ).push(d);
@@ -408,6 +421,18 @@ export function reconPurchases(
     notes.push(
       `${noGstin} purchase invoice(s) had no supplier GSTIN in books; ${inferred} were given the GSTIN found in 2B (by supplier name or invoice no. + amount)${noGstin - inferred ? `, ${noGstin - inferred} could not be identified` : ''}. See "Match basis" in Recon_Purchases.`,
     );
+  // marked as RCM and not in 2B (2B lists reverse-charge invoices of registered suppliers, but not every one): nothing to
+  // match, so they go with the other documents that are not compared
+  if (rcm.size) {
+    const inManual = new Set([...manual.values()].flatMap(g => [...g.b]));
+    const in2b = new Set(ret.map(r => `${r.gstin}|${normNo(r.no)}`));
+    for (let i = books.length - 1; i >= 0; i--) {
+      const b = books[i];
+      if (!b.extra.rcmMarked || inManual.has(b.id) || in2b.has(`${b.gstin}|${normNo(b.no)}`)) continue;
+      b.extra.why = RCM_NOTE + ' (not found in 2B)';
+      notCompared.push(...books.splice(i, 1));
+    }
+  }
   const isImp = (d: Doc) => /^IMPG/.test(d.extra.section || d.extra.type || '');
   // imports have no supplier GSTIN in books: match on BOE number only
   const man = applyManual(books, ret, manual, notes);
@@ -516,6 +541,7 @@ export function reconPurchases(
       else if (r.extra.dfy && r.extra.dfy !== cy) effect = 'Previous-FY invoice in this FY 2B: if availed this FY → 6A1';
       else if (dX > TOL) effect = 'Tax differs from 2B: ITC limited to 2B; check 8D';
       if (r.extra.avl === 'N') effect = (effect ? effect + '; ' : '') + '2B shows ITC not available';
+      if (b.extra.rcmMarked) effect = (effect ? effect + '; ' : '') + RCM_NOTE;
     } else if (b) {
       status = 'In books, not in 2B';
       effect =
@@ -556,7 +582,7 @@ export function reconPurchases(
       b?.extra.status ?? '',
       b?.extra.claimFy ?? '',
       effect,
-      code ?? (keepApart.has((b ?? r)!.id) ? 'X' : ''),
+      code ?? (keepApart.has((b ?? r)!.id) ? 'X' : b?.extra.rcmMarked ? 'RCM' : ''),
       remarkOf(remarks, id),
       id,
     ]);
@@ -565,7 +591,7 @@ export function reconPurchases(
     const id = `${d.id}~`;
     out.push([
       'Not compared (RCM / ISD / imports)',
-      d.extra.why ? 'No GST' : d.extra.type,
+      d.extra.rcmMarked ? 'RCM (marked)' : d.extra.why ? 'No GST' : d.extra.type,
       d.gstin,
       d.name,
       d.no,
@@ -586,7 +612,7 @@ export function reconPurchases(
       d.extra.status,
       d.extra.claimFy,
       d.extra.why ?? 'Not in 2B scope (RCM from unregistered, import of services, ISD)',
-      '',
+      d.extra.rcmMarked ? 'RCM' : '',
       remarkOf(remarks, id),
       id,
     ]);
