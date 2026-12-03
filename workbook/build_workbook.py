@@ -881,11 +881,11 @@ def recon_sheet(name, sub, headers, widths, num_cols, summary=None, start=16):
     # style row: the Loader copies these cell styles onto every row it writes
     for j in range(len(headers)):
         c = ws[f'{CL(j + 1)}{start}']
-        c.font = f_input if headers[j].startswith(('Remarks', 'Match code')) else f_norm
+        c.font = f_input if headers[j].startswith(('Remarks', 'Match code', 'Reviewer', 'Reviewed')) else f_norm
         c.border = box
         if CL(j + 1) in num_cols:
             c.number_format = NUM
-        if headers[j].startswith(('Remarks', 'Match code')):
+        if headers[j].startswith(('Remarks', 'Match code', 'Reviewer', 'Reviewed')):
             c.fill = fill_input
     ws.freeze_panes = f'C{start}'
     ws.auto_filter.ref = f'A{hr}:{CL(len(headers))}{hr}'
@@ -918,7 +918,7 @@ def status_summary(statuses, status_col, sum_cols, labels):
         ws.column_dimensions['A'].width = max(ws.column_dimensions['A'].width or 0, 34)
     return f
 
-HELPER = ['Books tax', '2B tax', 'Claimable CGST', 'Claimable SGST', 'Claimable IGST', 'Claimable cess', 'Claimable tax', 'Books month']
+HELPER = ['Books tax', '2B tax', 'Claimable CGST', 'Claimable SGST', 'Claimable IGST', 'Claimable cess', 'Claimable tax', 'Books month', 'Reviewer note', 'Reviewed by / date']
 HELPER_NUM = {'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ'}
 P_STATUS = ['Matched', 'Matched - value difference', 'Matched - invoice no. differs', 'Matched - supplier GSTIN differs',
             'Matched - in next FY 2B', 'Matched - supplier total', 'Matched - manual', 'In books, not in 2B', 'In 2B, not in books', 'Not compared (RCM / ISD / imports)']
@@ -927,7 +927,7 @@ recon_sheet('Recon_Purchases', 'Purchase register vs GSTR-2B, invoice by invoice
              'Books taxable', 'Books CGST', 'Books SGST', 'Books IGST', 'Books cess', '2B taxable', '2B CGST', '2B SGST', '2B IGST', '2B cess',
              'Diff taxable (books - 2B)', 'Diff tax (books - 2B)', '2B period', '2B section', '2B ITC available', 'Books ITC status', 'Books ITC claimed FY',
              'GSTR-9 effect', 'Match code', 'Remarks', 'ID'] + HELPER,
-            [26, 20, 17, 26, 16, 16, 11, 11] + [12] * 12 + [9, 8, 8, 16, 10, 30, 10, 30, 22] + [12] * 7 + [10],
+            [26, 20, 17, 26, 16, 16, 11, 11] + [12] * 12 + [9, 8, 8, 16, 10, 30, 10, 30, 22] + [12] * 7 + [10, 34, 20],
             set('IJKLMNOPQRST') | HELPER_NUM,
             status_summary(P_STATUS, 'A', ['I', 'N', 'S', 'T'], ['Books taxable', '2B taxable', 'Diff taxable', 'Diff tax']))
 wb['Recon_Purchases']['G3'] = 'Tax = CGST + SGST + IGST + cess. Tolerance Rs 1.'
@@ -940,8 +940,8 @@ S_STATUS = ['Matched', 'Matched - value difference', 'Matched - GSTIN differs', 
 recon_sheet('Recon_Sales', 'Sales register vs GSTR-1, document by document (B2B, exports, SEZ, deemed exports, notes, B2C large). Manual match: same Match code on the rows that belong together, then drop the workbook into the Loader.',
             ['Status', 'Match basis', 'Customer GSTIN (books)', 'Customer GSTIN (GSTR-1)', 'Customer', 'Doc type', 'Doc no. (books)', 'Doc no. (GSTR-1)',
              'Date (books)', 'Date (GSTR-1)', 'GSTR-1 section', 'GSTR-1 period', 'Books taxable', 'Books tax', 'GSTR-1 taxable', 'GSTR-1 tax',
-             'Diff taxable (books - GSTR-1)', 'Diff tax (books - GSTR-1)', 'Supply type (books)', 'GSTR-9 effect', 'Match code', 'Remarks', 'ID'],
-            [26, 18, 17, 17, 26, 8, 16, 16, 11, 11, 10, 9, 13, 12, 13, 12, 13, 12, 12, 30, 10, 30, 20],
+             'Diff taxable (books - GSTR-1)', 'Diff tax (books - GSTR-1)', 'Supply type (books)', 'GSTR-9 effect', 'Match code', 'Remarks', 'ID', 'Reviewer note', 'Reviewed by / date'],
+            [26, 18, 17, 17, 26, 8, 16, 16, 11, 11, 10, 9, 13, 12, 13, 12, 13, 12, 12, 30, 10, 30, 20, 34, 20],
             set('MNOPQR'),
             status_summary(S_STATUS, 'A', ['M', 'O', 'Q', 'R'], ['Books taxable', 'GSTR-1 taxable', 'Diff taxable', 'Diff tax']))
 recon_sheet('Recon_Sales_Monthly', 'Month-wise: books (by document date) vs GSTR-1 (by return period), net of credit notes. Advances excluded.',
