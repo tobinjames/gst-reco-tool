@@ -100,4 +100,31 @@ assert.equal(xr.length, 2);
 const man = new Map([['M001', { b: new Set([`B|${G}|XYZ`]), r: new Set([`R|${G}|TOT1`]) }]]);
 const mm = run(DEFAULT_MATCH, man, new Set([`B|${G}|XYZ`]));
 assert.equal(mm.basis['XYZ'], 'Manual (M001)');
+// RCM: marked invoice found in 2B matches (with a note, code RCM); one not in 2B and one with no GSTIN are not compared
+const rb = [bk('R-1', '05-10-2026', 1000, 180), bk('R-2', '06-10-2026', 2000, 360), bk('R-3', '07-10-2026', 3000, 540, '')];
+const rr = (rcm: Set<string>) =>
+  reconPurchases(
+    rb,
+    [tb('R-1', '05-10-2026', 1000, 180)],
+    '2026-27',
+    '2027-28',
+    new Map(),
+    new Map(),
+    [],
+    DEFAULT_MATCH,
+    new Set(),
+    rcm,
+  );
+const plain = rr(new Set());
+assert.equal(plain.rows.find(x => x[4] === 'R-2')![0], 'In books, not in 2B');
+const marked = rr(new Set([`B|${G}|R1`, `B|${G}|R2`, `B||R3`]));
+const row = (no: string) => marked.rows.find(x => x[4] === no)!;
+assert.equal(row('R-1')[0], 'Matched');
+assert.equal(row('R-1')[26], 'RCM');
+assert.match(row('R-1')[25], /RCM/);
+for (const n of ['R-2', 'R-3']) {
+  assert.equal(row(n)[0], 'Not compared (RCM / ISD / imports)');
+  assert.equal(row(n)[26], 'RCM');
+  assert.equal(row(n)[1], 'RCM (marked)');
+}
 console.log('match.ts: all checks passed');
