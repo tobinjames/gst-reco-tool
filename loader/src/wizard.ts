@@ -24,6 +24,8 @@ export interface Step {
   sub?: string[];
   /** the manual's section for this step */
   help?: string;
+  /** use the full window width and height (big tables) */
+  wide?: boolean;
   /** null when the step is complete, else the reason in plain words */
   missing?: (c: Ctx) => string | null;
 }
@@ -63,7 +65,14 @@ export const STEPS: Record<TabId, Step[]> = {
       id: 'review',
       title: 'Review matches',
       hint: 'See what matched and what did not. Fix a match by hand if needed.',
-      cards: ['dash-itc', 'supcard', 'rvcard'],
+      cards: ['dash-itc', 'supcard'],
+    },
+    {
+      id: 'compare',
+      title: 'Compare invoices',
+      hint: 'Every invoice in your books next to the return, on a big screen. Match by hand, mark RCM, or press Full screen.',
+      cards: ['rvcard'],
+      wide: true,
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['c-build'] },
   ],
@@ -87,7 +96,14 @@ export const STEPS: Record<TabId, Step[]> = {
       id: 'review',
       title: 'Review matches',
       hint: 'See what matched and what did not. Fix a match by hand if needed.',
-      cards: ['dash-annual', 'supcard', 'rvcard'],
+      cards: ['dash-annual', 'supcard'],
+    },
+    {
+      id: 'compare',
+      title: 'Compare invoices',
+      hint: 'Every invoice in your books next to the return, on a big screen. Match by hand, mark RCM, or press Full screen.',
+      cards: ['rvcard'],
+      wide: true,
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['c-build'] },
     {
@@ -321,6 +337,8 @@ export class Wizard {
       steps = this.steps;
     if (c.nFiles > 0) this.home = false;
     document.body.classList.toggle('wizhome', this.home);
+    document.body.classList.toggle('wizwide', !!this.steps[this.current]?.wide);
+    if (!this.steps[this.current]?.wide) document.body.classList.remove('rvfull');
     const homeEl = el('wizhome');
     if (this.home && homeEl) {
       homeEl.innerHTML = this.homeHtml();
