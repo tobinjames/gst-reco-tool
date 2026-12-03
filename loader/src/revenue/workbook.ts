@@ -784,7 +784,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     ...(meta.ledgers?.length
       ? [{ name: 'Ledgers', role: 'Working', about: 'Revenue ledgers in the GL dump and the class you gave each.' } as SheetInfo]
       : []),
-    { name: 'Audit', role: 'Your input', about: 'Your decisions: reasons, B2CS months, ledger classes.' },
+    { name: 'Audit', role: 'Your input', about: 'Your decisions: reasons, B2CS months, invoice categories, ledger classes.' },
     { name: 'Lists', role: 'Reference', about: 'The drop-down lists used in Rev_Items.' },
   ];
   const sheets: SheetSpec[] = [
