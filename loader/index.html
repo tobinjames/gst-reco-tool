@@ -123,6 +123,110 @@
       .pill .ps {
         display: none;
       }
+      /* Compare invoices step: whole window, tall table, optional full screen, detail panel */
+      body.wizwide main,
+      body.wizwide .wizbar {
+        max-width: none;
+      }
+      body.wizwide .rv-tw {
+        max-height: calc(100vh - 360px);
+        min-height: 320px;
+      }
+      table.rv.dense td {
+        padding: 2px 10px;
+      }
+      table.rv.dense td .small {
+        display: none;
+      }
+      .rv-split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+        align-items: start;
+      }
+      .rv-split.open {
+        grid-template-columns: minmax(0, 1fr) 360px;
+      }
+      .rv-panel {
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        padding: 14px;
+        background: var(--card);
+        position: sticky;
+        top: 8px;
+      }
+      .rv-panel h3 {
+        margin: 0 0 2px;
+        font-size: 15px;
+        color: var(--strong);
+      }
+      .rv-panel table {
+        width: 100%;
+        margin: 10px 0;
+      }
+      .rv-panel td,
+      .rv-panel th {
+        padding: 4px 6px;
+      }
+      table.rv tr.click-row {
+        cursor: pointer;
+      }
+      table.rv tr.click-row:hover td {
+        background: var(--tint);
+      }
+      body.wizwide .rv-sel {
+        position: sticky;
+        bottom: 0;
+        z-index: 3;
+      }
+      body.rvfull {
+        overflow: hidden;
+      }
+      body.rvfull #rvcard {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        margin: 0;
+        border-radius: 0;
+        overflow: auto;
+        max-width: none;
+      }
+      body.rvfull #rvcard > h2,
+      body.rvfull #rvcard > p,
+      body.rvfull #rv > p.muted,
+      body.rvfull #rv .kpis {
+        display: none;
+      }
+      body.rvfull .rv-tw {
+        max-height: calc(100vh - 250px);
+      }
+      body.wizwide .hero,
+      body.wizwide #rvcard > h2,
+      body.wizwide #rvcard > p {
+        display: none;
+      }
+      body.wizwide .rv-split.open {
+        grid-template-columns: minmax(0, 1fr) 320px;
+      }
+      body.wizwide #rv .kpis {
+        margin: 0 0 8px;
+        gap: 8px;
+      }
+      body.wizwide #rv .kpi {
+        padding: 6px 12px;
+      }
+      body.wizwide #rv .kpi b {
+        font-size: 17px;
+        display: inline;
+        margin-left: 6px;
+      }
+      body.wizwide #rv .kpi em {
+        display: block;
+        font-size: 11px;
+      }
+      body.wizwide table.rv td {
+        white-space: nowrap;
+      }
       /* hero */
       .hero {
         max-width: 1180px;
