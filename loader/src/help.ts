@@ -120,7 +120,7 @@ export function helpHtml(): string {
     </ol>
     <p>Books lines without a supplier GSTIN take it from GSTR-2B by supplier name: exact names are applied automatically, similar names are suggested under <b>Confirm supplier names</b> and applied only when you confirm them.</p>
     <p>Amendments in GSTR-2B (B2BA, CDNRA) carry the full revised values. The tool sets the original aside and counts only the latest version, so an amended invoice is never counted twice. Credit notes, debit notes and returns reduce ITC and are never paired with an invoice of the same number.</p>
-    <h3>What you see in Review matches and Compare invoices (the invoice table has its own step: full width, a details panel when you click a row, and a Full screen button)</h3>
+    <h3>What you see in Review matches and Compare invoices (the invoice table has its own step, with a details panel when you click a row)</h3>
     <table>
       <tr><th>Status</th><th>Meaning</th><th>What to do</th></tr>
       <tr><td>Matched</td><td>Same invoice, amounts agree</td><td>Nothing</td></tr>
@@ -204,7 +204,7 @@ export function helpHtml(): string {
       ${reasons}
     </table>
     <p>In <b>Books invoices: check the category</b> every books invoice shows the category the Loader worked out (B2B, B2C, export, SEZ, exempt, nil, non-GST, not a supply) and why. Tick one or many, pick the right category and give a remark (required); the statements update at once. <i>Back to worked-out</i> and <i>undo</i> reverse a change, every change goes to the Audit sheet, and the changes are saved in the workpaper, so a saved workpaper brings them back.</p>
-    <p>In <b>Entries and reasons</b> you can filter (customer, type, month, invoice date, reason, search, differences only) and pick a reason and a remark for one entry or in bulk. In the workbook, the yellow columns <i>Your reason</i>, <i>B2CS month</i> and <i>Remark</i> have drop-downs and are read back when the workbook is dropped again.</p>
+    <p>In <b>Compare, match and reasons</b> (step Compare invoices) you can match two entries by hand (tick the books-only line and the GSTR-1-only line, then Match; Unmatch separates a pair), and you can filter (customer, type, month, invoice date, reason, search, differences only) and pick a reason and a remark for one entry or in bulk. In the workbook, the yellow columns <i>Your reason</i>, <i>B2CS month</i> and <i>Remark</i> have drop-downs and are read back when the workbook is dropped again.</p>
   </section>
 
   <section id="h-annual">

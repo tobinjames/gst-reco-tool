@@ -96,6 +96,25 @@ near(line(r2, 'B2C'), [18000, 3240], 'B2C now: Dec B2CS 18,000 has no books entr
 near(line(r2, 'unx'), [0, 0], 'still ties');
 assert.equal(r2.items.find(i => i.bNo === 'SAL/1103')!.remark, 'cancelled, not reported');
 
+// ---- 2a. a books invoice paired by hand with a GSTR-1 invoice of another number
+{
+  const nb = r.items.find(i => i.derived === 'NOT_IN_BOOKS' && i.rIds.length && !i.bIds.length)!;
+  const bo = r.items.find(i => i.bNo === 'SAL/1103')!;
+  assert.ok(nb && bo.bIds.length && !bo.rIds.length, 'one GSTR-1-only and one books-only invoice');
+  const um = emptyUser();
+  um.manual = { M001: { b: bo.bIds, r: nb.rIds } };
+  const rm = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: um });
+  const paired = rm.items.find(i => i.bIds.join() === bo.bIds.join())!;
+  assert.ok(paired.hasB && paired.hasG, 'now one pair');
+  assert.ok(!rm.items.some(i => i.id === nb.id), 'the GSTR-1-only line is gone');
+  near(line(rm, 'unx'), [0, 0], 'still ties after a manual match');
+  const un = emptyUser();
+  un.manual = {};
+  un.apart = [...bo.bIds];
+  const ru = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: un });
+  near(line(ru, 'NOT_REPORTED'), line(r, 'NOT_REPORTED'), 'kept apart: same as automatic');
+}
+
 // ---- 2b. category set by hand on a books invoice (old workpapers have no `cat`: still run)
 {
   const old: any = emptyUser();

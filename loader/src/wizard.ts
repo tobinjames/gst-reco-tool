@@ -24,8 +24,6 @@ export interface Step {
   sub?: string[];
   /** the manual's section for this step */
   help?: string;
-  /** use the full window width and height (big tables) */
-  wide?: boolean;
   /** null when the step is complete, else the reason in plain words */
   missing?: (c: Ctx) => string | null;
 }
@@ -70,9 +68,8 @@ export const STEPS: Record<TabId, Step[]> = {
     {
       id: 'compare',
       title: 'Compare invoices',
-      hint: 'Every invoice in your books next to the return, on a big screen. Match by hand, mark RCM, or press Full screen.',
+      hint: 'Every invoice in your books next to the return. Match by hand or mark RCM.',
       cards: ['rvcard'],
-      wide: true,
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['c-build'] },
   ],
@@ -101,9 +98,8 @@ export const STEPS: Record<TabId, Step[]> = {
     {
       id: 'compare',
       title: 'Compare invoices',
-      hint: 'Every invoice in your books next to the return, on a big screen. Match by hand, mark RCM, or press Full screen.',
+      hint: 'Every invoice in your books next to the return. Match by hand or mark RCM.',
       cards: ['rvcard'],
-      wide: true,
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['c-build'] },
     {
@@ -171,7 +167,15 @@ export const STEPS: Record<TabId, Step[]> = {
       title: 'Results',
       hint: 'The dashboard, the two statements and the reason for each difference.',
       cards: ['rv-dash'],
-      sub: ['rv-st1', 'rv-st2', 'rv-cats', 'rv-items'],
+      sub: ['rv-st1', 'rv-st2'],
+    },
+    {
+      id: 'compare',
+      title: 'Compare invoices',
+      hint: 'Every sales invoice next to GSTR-1. Fix a category, match two entries by hand, or set a reason.',
+      cards: [],
+      sub: ['rv-items', 'rv-cats'],
+      help: 'h-rev',
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['rv-build'] },
   ],
@@ -261,7 +265,22 @@ export class Wizard {
   home = false;
   /** the user has saved a file since the last change: no warning when closing the page */
   saved = true;
-  constructor(private h: Hooks) {}
+  constructor(private h: Hooks) {
+    // a link inside a result asks to show another card (maybe on another step or sub-tab)
+    if (typeof document !== 'undefined')
+      document.addEventListener('wiz-show', (e: any) => {
+        if (!this.showCard(String(e.detail))) document.getElementById(String(e.detail))?.scrollIntoView({ behavior: 'smooth' });
+      });
+  }
+  /** go to the step (and sub-tab) that shows this card; false if no step has it */
+  showCard(id: string): boolean {
+    const i = this.steps.findIndex(s => s.cards.includes(id) || (s.sub || []).includes(id));
+    if (i < 0) return false;
+    const sub = this.steps[i].sub || [];
+    if (sub.includes(id)) this.subIdx[`${this.tab}:${this.steps[i].id}`] = sub.indexOf(id);
+    this.go(i);
+    return true;
+  }
 
   get steps() {
     return STEPS[this.tab];
@@ -337,8 +356,6 @@ export class Wizard {
       steps = this.steps;
     if (c.nFiles > 0) this.home = false;
     document.body.classList.toggle('wizhome', this.home);
-    document.body.classList.toggle('wizwide', !!this.steps[this.current]?.wide);
-    if (!this.steps[this.current]?.wide) document.body.classList.remove('rvfull');
     const homeEl = el('wizhome');
     if (this.home && homeEl) {
       homeEl.innerHTML = this.homeHtml();

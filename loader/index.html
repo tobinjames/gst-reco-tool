@@ -123,15 +123,7 @@
       .pill .ps {
         display: none;
       }
-      /* Compare invoices step: whole window, tall table, optional full screen, detail panel */
-      body.wizwide main,
-      body.wizwide .wizbar {
-        max-width: none;
-      }
-      body.wizwide .rv-tw {
-        max-height: calc(100vh - 360px);
-        min-height: 320px;
-      }
+      /* Compare invoices: tall table, detail panel */
       table.rv.dense td {
         padding: 2px 10px;
       }
@@ -174,58 +166,10 @@
       table.rv tr.click-row:hover td {
         background: var(--tint);
       }
-      body.wizwide .rv-sel {
+      #rvcard .rv-sel {
         position: sticky;
-        bottom: 0;
+        bottom: 56px;
         z-index: 3;
-      }
-      body.rvfull {
-        overflow: hidden;
-      }
-      body.rvfull #rvcard {
-        position: fixed;
-        inset: 0;
-        z-index: 60;
-        margin: 0;
-        border-radius: 0;
-        overflow: auto;
-        max-width: none;
-      }
-      body.rvfull #rvcard > h2,
-      body.rvfull #rvcard > p,
-      body.rvfull #rv > p.muted,
-      body.rvfull #rv .kpis {
-        display: none;
-      }
-      body.rvfull .rv-tw {
-        max-height: calc(100vh - 250px);
-      }
-      body.wizwide .hero,
-      body.wizwide #rvcard > h2,
-      body.wizwide #rvcard > p {
-        display: none;
-      }
-      body.wizwide .rv-split.open {
-        grid-template-columns: minmax(0, 1fr) 320px;
-      }
-      body.wizwide #rv .kpis {
-        margin: 0 0 8px;
-        gap: 8px;
-      }
-      body.wizwide #rv .kpi {
-        padding: 6px 12px;
-      }
-      body.wizwide #rv .kpi b {
-        font-size: 17px;
-        display: inline;
-        margin-left: 6px;
-      }
-      body.wizwide #rv .kpi em {
-        display: block;
-        font-size: 11px;
-      }
-      body.wizwide table.rv td {
-        white-space: nowrap;
       }
       /* hero */
       .hero {
@@ -2879,7 +2823,7 @@
         <div id="sups"></div>
       </section>
       <section class="card" id="rvcard" data-tabs="itc annual" style="display: none">
-        <h2><span class="num">4</span> Review matches</h2>
+        <h2><span class="num">4</span> Compare invoices</h2>
         <p class="muted">
           The reconciliation, run here before anything is built, with the rules chosen under Matching settings. Filter by status,
           party or period with totals, and match or unmatch documents by hand. Your choices go into the workbook.
@@ -2990,10 +2934,11 @@
         <div id="rvCats"></div>
       </section>
       <section class="card" data-tabs="revenue" id="rv-items">
-        <h2><span class="num">8</span> Entries and reasons</h2>
+        <h2><span class="num">8</span> Compare, match and reasons</h2>
         <p class="muted">
           Every invoice, credit note, B2CS and Table 8 row with its books and GSTR-1 side. Filter by customer, type, month, date
-          or reason, select entries and set a reason for all of them at once.
+          or reason, select entries and set a reason for all of them at once. To pair an invoice with a different number in
+          GSTR-1, tick the books-only line and the GSTR-1-only line and press Match; Unmatch undoes a pair.
         </p>
         <div id="rvItems"></div>
       </section>
