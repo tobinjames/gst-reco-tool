@@ -190,14 +190,7 @@ export class Review {
     private inputs: () => ReviewInputs | null,
     /** the tab's matching options, set under "Matching settings" */
     private matchOf: () => MatchOptions = () => DEFAULT_MATCH,
-  ) {
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && document.body.classList.contains('rvfull')) {
-        document.body.classList.remove('rvfull');
-        this.draw();
-      }
-    });
-  }
+  ) {}
   private get match(): MatchOptions {
     return this.matchOf();
   }
@@ -770,11 +763,10 @@ export class Review {
       <div class="kpi tot"><span>Tax: books vs ${L.ret}</span><b>${fmt(r2(allT.bTax))}</b><em>${L.ret} ${fmt(r2(allT.rTax))} · diff ${fmt(r2(allT.bTax - allT.rTax))}</em></div></div>`;
     const sideTabs =
       sides.length > 1
-        ? `<div class="gtabs" style="padding:0;margin:14px 0 4px">${sides.map(s => `<button class="gtab ${s === this.side ? 'on' : ''}" data-side="${s}">${s === 'purchases' ? 'Purchases vs GSTR-2B' : 'Sales vs GSTR-1'}</button>`).join('')}</div>`
+        ? `<div class="undertabs" role="tablist">${sides.map(s => `<button role="tab" class="${s === this.side ? 'on' : ''}" data-side="${s}">${s === 'purchases' ? 'Purchases vs GSTR-2B' : 'Sales vs GSTR-1'}</button>`).join('')}</div>`
         : '';
     const viewTabs = `<div class="rv-bar"><div class="seg">${(['suppliers', 'invoices'] as View[]).map(v => `<button class="${v === this.view ? 'on' : ''}" data-view="${v}">${v === 'suppliers' ? L.parties : 'Invoices'}</button>`).join('')}</div>
       <label class="tg"><input type="checkbox" id="rvDense" ${this.dense ? 'checked' : ''}/> Compact rows</label>
-      <button class="ghost" id="rvFull">${document.body.classList.contains('rvfull') ? '✕ Exit full screen' : '⛶ Full screen'}</button>
       <button class="ghost" id="rvDl">⤓ Download this view (.xlsx)</button></div>`;
     const periods = [...new Set(all.map(x => x.period).filter(Boolean))].sort((a, b) =>
       (a.slice(3) + a.slice(0, 2)).localeCompare(b.slice(3) + b.slice(0, 2)),
@@ -1042,10 +1034,6 @@ export class Review {
     );
     on('rvClose', () => {
       this.open = '';
-      this.draw();
-    });
-    on('rvFull', () => {
-      document.body.classList.toggle('rvfull');
       this.draw();
     });
     const dn = b.querySelector('#rvDense') as any;
