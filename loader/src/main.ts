@@ -815,7 +815,13 @@ const buildNow = async () => {
       tpl,
       activeFiles().filter(f => f.kind !== 'Register' && f.kind !== 'Portal ledger' && f.kind !== 'Books ledger'),
       fy,
-      { gstin: $('gstin').value.trim(), legalName: $('legal').value.trim(), ...registerRows(fy), ...review.extra() },
+      {
+        gstin: $('gstin').value.trim(),
+        legalName: $('legal').value.trim(),
+        ...registerRows(fy),
+        ...review.extra(),
+        wpTol: settings.get('annual').wpTol,
+      },
     );
     res.bytes = await addStateSheets(res.bytes, packState('annual', clientGstin(), fy, nowTxt()));
     const name = `GSTR9_${($('gstin').value || 'client').trim()}_${fy}.xlsx`;
