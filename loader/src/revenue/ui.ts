@@ -308,6 +308,14 @@ export class RevenueTab {
             this.st.user.reasons[x.id] = { r: cur?.r, note: x.remark };
             n++;
           }
+          if (x.revNote || x.revBy || this.st.user.rev?.[x.id]) {
+            const rv = (this.st.user.rev ??= {});
+            if (rv[x.id]?.note !== x.revNote || rv[x.id]?.by !== x.revBy) {
+              if (x.revNote || x.revBy) rv[x.id] = { note: x.revNote, by: x.revBy };
+              else delete rv[x.id];
+              n++;
+            }
+          }
           if (it && it.hasB) {
             const ym = x.b2c ? (lab2ym.get(x.b2c.toLowerCase()) ?? '') : '';
             if (ym !== it.b2cMonth) {
@@ -1139,6 +1147,7 @@ export class RevenueTab {
           this.source === 'register' ? 'Sales register' : this.source === 'gl' ? 'Day book / GL dump (revenue ledgers)' : 'None',
         files: c.files.filter(f => f.kind !== 'Unknown').map(f => ({ name: f.name, kind: f.kind, note: f.note || '' })),
         audit: this.st.audit,
+        reviewer: this.st.user.rev,
         notes: collectNotes('revenue', c.gstin, c.fy),
         builtAt: nowTxt(),
         g1: this.g1raw,

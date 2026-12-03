@@ -53,12 +53,20 @@ export const HELPER_HEADERS = [
   'Claimable cess',
   'Claimable tax',
   'Books month',
+  'Reviewer note',
+  'Reviewed by / date',
 ];
 /** the cell of each helper header (AD-AK in LEGACY) */
 export const helperHeaderCells = (L: Layout): Record<string, string> =>
   Object.fromEntries(HELPER_HEADERS.map((h, i) => [`${cs(L, 'A' + String.fromCharCode(68 + i))}${L.ph}`, h]));
+/** the reviewer's note and sign-off typed in the workbook (the last two columns), by row ID */
+export type Reviewer = Map<string, [string, string]>;
+export const reviewerCells = (rev: Reviewer, id: any): [string | null, string | null] => {
+  const x = rev.get(String(id ?? ''));
+  return [x?.[0] || null, x?.[1] || null];
+};
 /** the helper formulas AD-AK for the Recon_Purchases rows written from the first invoice row */
-export function withHelpers(rows: any[][], L: Layout = LEGACY): V[][] {
+export function withHelpers(rows: any[][], L: Layout = LEGACY, rev: Reviewer = new Map()): V[][] {
   const c = (x: string, r: number, abs = false) => `${abs ? '$' : ''}${cs(L, x)}${r}`;
   return rows.map((row, i) => {
     const r = L.p + i,
@@ -72,6 +80,7 @@ export function withHelpers(rows: any[][], L: Layout = LEGACY): V[][] {
       ...BK.map((b, j) => f(`IF(${ok},MIN(${c(b, r)},${c(TB[j], r)}),0)`)),
       f(`SUM(${c('AF', r)}:${c('AI', r)})`),
       f(`IF(LEN(${c('G', r, true)})=10,MID(${c('G', r, true)},4,2)&"/"&RIGHT(${c('G', r, true)},4),"")`),
+      ...reviewerCells(rev, row[28]),
     );
     return out;
   });
