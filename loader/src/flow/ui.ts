@@ -1,4 +1,5 @@
 // GST ledger flow tab: portal ledgers, books GST accounts, balances, the three flow statements, reasons, cross-checks, workbook
+import { rememberWorkbook } from '../pack';
 import type { InFile } from '../build';
 import { addStateSheets, packState } from '../state';
 import { withProgress } from '../progress';
@@ -1365,6 +1366,7 @@ export class FlowTab {
       const bytes = await addStateSheets(book, packState('flow', c.gstin, c.fy, nowTxt()));
       const full = this.inp.from === monthsOf(c.fy)[0] && this.inp.to === monthsOf(c.fy)[11];
       const name = `GST_Flow_${c.gstin || 'client'}_${c.fy}${full ? '' : `_${ymLabel(this.inp.from)}_to_${ymLabel(this.inp.to)}`}.xlsx`;
+      rememberWorkbook('flow', c.gstin, c.fy, name, bytes);
       const url = URL.createObjectURL(
         new Blob([bytes as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
       );

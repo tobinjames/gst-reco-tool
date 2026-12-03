@@ -20,6 +20,8 @@ export interface CheckIn {
   files: CheckFile[];
   /** files of another GSTIN, ignored everywhere */
   otherGstin: number;
+  /** the workpapers a client pack would hold */
+  pack?: { tab: TabId; name: string; from: 'built' | 'loaded' }[];
   /** what each tab's Results step says (null = not run yet) */
   status: Record<TabId, { level: Level; text: string } | null>;
 }
@@ -97,5 +99,20 @@ export function checklistHtml(c: CheckIn): string {
     <h3>Return months loaded</h3>
     <table class="cov"><tr><th class="cvl">Return</th>${MONTHS.map(m => `<th class="cvh">${m}</th>`).join('')}</tr>${grid}</table>
     <p class="muted">✕ is a month missing between the first and last month loaded. Quarterly GSTR-1 counts for its three months.</p>
+    ${packHtml(c)}
     <h3>By tab</h3><div class="ck-tabs">${tabs}</div></div>`;
+}
+
+/** the client pack: one zip of every tab's workpaper, restoring all of them at once when dropped */
+function packHtml(c: CheckIn): string {
+  const have = new Map((c.pack ?? []).map(p => [p.tab, p]));
+  const rows = (Object.keys(TABS) as TabId[])
+    .map(t => {
+      const p = have.get(t);
+      return `<li class="${p ? 'ok' : 'miss'}"><span class="ck">${p ? '✓' : '○'}</span> ${esc(TABS[t].name)}: ${p ? `${esc(p.name)} <span class="muted">(${p.from === 'built' ? 'built in this session' : 'dropped in'})</span>` : '<span class="muted">no workpaper yet: build it on the tab first</span>'}</li>`;
+    })
+    .join('');
+  return `<h3>Client pack</h3><p class="muted">One file for this client and year. Drop it into the Loader later and every tab comes back with its settings, your decisions and its source files.</p>
+    <ul class="ck-needs">${rows}</ul>
+    <button type="button" class="small" id="ckPack" ${have.size ? '' : 'disabled'}>Download client pack${have.size ? ` (${have.size} workpaper${have.size > 1 ? 's' : ''})` : ''}</button>`;
 }
