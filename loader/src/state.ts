@@ -76,7 +76,7 @@ export function tabKeys(tab: TabId, gstin: string, fy: string): string[] {
 }
 /** keys whose value is a map of choices (name → choice): restoring adds to what the browser has, the workpaper winning */
 const isMerged = (k: string) =>
-  k === 'jjalias' || k.startsWith('jjflow:acc:') || k.startsWith('jjrev:cls:') || k.startsWith('jjrev:cust:');
+  k === 'jjalias' || k === 'jjftype' || k.startsWith('jjflow:acc:') || k.startsWith('jjrev:cls:') || k.startsWith('jjrev:cust:');
 
 export interface PackFile {
   name: string;

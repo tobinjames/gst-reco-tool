@@ -2,7 +2,17 @@ import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
 import * as pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs';
 import templateUrl from '../template/GST_Annual_Return_Workbook.xlsx?inline';
 import itcTemplateUrl from '../template/ITC_Recon_Template.xlsx?inline';
-import { InFile, WORKBOOK_KINDS, buildItc, buildWorkbook, classify } from './build';
+import {
+  FILE_TYPE_LABEL,
+  FileType,
+  InFile,
+  WORKBOOK_KINDS,
+  buildItc,
+  buildWorkbook,
+  classify,
+  convertFile,
+  typeChoosable,
+} from './build';
 import { linesFromItems, parse3b } from './gstr3b';
 import { esc, fyShift, inr, store } from './util';
 import { step, withProgress } from './progress';
@@ -168,6 +178,32 @@ const ignoreCell = (f: InFile) =>
       : `<button class="link" data-ign="${files.indexOf(f)}" title="Keep the file loaded but leave it out of ${TAB_NAME[tab]}">ignore in this tab</button> · `
     : '';
 
+/** the type of a table file as it is read now */
+const fileTypeOf = (f: InFile): FileType | undefined =>
+  f.kind === 'Register'
+    ? regState.get(f)?.kind
+    : f.kind === 'Books ledger'
+      ? 'books'
+      : f.kind === 'Customer list'
+        ? 'customers'
+        : f.kind === 'Portal ledger'
+          ? 'portal'
+          : undefined;
+/** confirm what a table file is (the guess from the name and headings can be wrong) */
+const fileTypeCell = (f: InFile) => {
+  const cur = typeChoosable(f) ? fileTypeOf(f) : undefined;
+  if (!cur) return '';
+  return ` <select class="small" data-ftype="${files.indexOf(f)}" title="Confirm what this file is">${(Object.keys(FILE_TYPE_LABEL) as FileType[]).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${FILE_TYPE_LABEL[k]}</option>`).join('')}</select>`;
+};
+/** apply a type the user confirmed earlier (saved in the workpapers) to a file just loaded */
+async function applyChosenType(f: InFile) {
+  const t = ((store.get(FTYPE_KEY) || {}) as Record<string, FileType>)[f.name];
+  if (!t || !typeChoosable(f) || !FILE_TYPE_LABEL[t]) return;
+  if (t === 'sales' || t === 'purchases') {
+    if (f.kind !== 'Register') await convertFile(f, t);
+  } else if (fileTypeOf(f) !== t) await convertFile(f, t);
+}
+
 const WIZ = wizardOn();
 const wiz = new Wizard({
   ctx: () => {
@@ -223,11 +259,44 @@ function render() {
       sorted
         .map(
           f =>
-            `<tr><td>${esc(f.name)}</td><td><span class="tag">${f.kind}</span></td><td>${esc(f.gstin)}${other.has(f) ? ' <span class="warn-error">other GSTIN: ignored</span>' : ''}</td><td>${fmtP(f.period)}</td><td>${esc(f.fy)}</td><td class="muted">${esc(f.note)}</td><td>${ignoreCell(f)}<button class="link" data-i="${files.indexOf(f)}">remove</button></td></tr>`,
+            `<tr><td>${esc(f.name)}</td><td><span class="tag">${f.kind}</span>${fileTypeCell(f)}</td><td>${esc(f.gstin)}${other.has(f) ? ' <span class="warn-error">other GSTIN: ignored</span>' : ''}</td><td>${fmtP(f.period)}</td><td>${esc(f.fy)}</td><td class="muted">${esc(f.note)}</td><td>${ignoreCell(f)}<button class="link" data-i="${files.indexOf(f)}">remove</button></td></tr>`,
         )
         .join('') +
       '</table></div>'
     : '';
+  $('files')
+    .querySelectorAll('select[data-ftype]')
+    .forEach(
+      (sel: any) =>
+        (sel.onchange = async () => {
+          const f = files[+sel.dataset.ftype];
+          const to = sel.value as FileType;
+          if (to === 'sales' || to === 'purchases') {
+            if (f.kind !== 'Register') {
+              const err = await convertFile(f, to);
+              if (err) return fileTypeError(f, err);
+            }
+            let st = regState.get(f);
+            if (!st) {
+              await initReg(f);
+              st = regState.get(f)!;
+            }
+            st.kind = to;
+            st.userKind = true;
+            st.header = detectHeader(st.sheets[st.sheet].rows, fieldsOf(to));
+            remap(st);
+          } else {
+            const err = await convertFile(f, to);
+            if (err) return fileTypeError(f, err);
+            regState.delete(f);
+          }
+          store.set(FTYPE_KEY, { ...(store.get(FTYPE_KEY) || {}), [f.name]: to });
+          wiz.saved = false;
+          render();
+          flow.refresh();
+          revenue.refresh();
+        }),
+    );
   $('files')
     .querySelectorAll('button[data-ign]')
     .forEach(
@@ -557,6 +626,7 @@ async function addFilesNow(all: File[]) {
       wpTab = x.saved!.tab;
     }
   for (const x of got.filter(x => !x.saved)) {
+    await applyChosenType(x);
     if (!add(x)) continue;
     for (const old of await replacedBy(x)) {
       files.splice(files.indexOf(old), 1);
@@ -600,6 +670,7 @@ async function restoreWorkpaper(wp: InFile) {
         y.fromWp = wp.name;
         y.note = `${y.note ? y.note + ' · ' : ''}from the workpaper`;
         if (files.some(z => z.hash && z.hash === y.hash)) continue;
+        await applyChosenType(y);
         if (files.some(z => z.name === y.name)) y.name = `${y.name} (${y.kind}${y.period ? ' ' + fmtP(y.period) : ''})`;
         files.push(y);
         n++;
@@ -847,12 +918,20 @@ interface RegState {
   sheet: number;
   header: number;
   kind: RegKind;
+  /** the user confirmed the type of this file (file list), so it is not guessed or forced again */
+  userKind?: boolean;
   map: Mapping;
   d: Record<string, string>;
   /** Zoho Books Bills / Expenses sheets: the mapping read from the Zoho column names, per sheet */
   zoho?: Map<number, { kind: ZohoKind; map: Mapping }>;
 }
 const regState = new Map<InFile, RegState>();
+/** file type confirmed by the user, per file name (saved in the workpapers) */
+const FTYPE_KEY = 'jjftype';
+function fileTypeError(f: InFile, msg: string) {
+  $('status').textContent = `${f.name}: ${msg}`;
+  render();
+}
 /** key of the saved mapping before Zoho recognition (also what the register's defaults are kept under) */
 const legacySig = (st: RegState) =>
   'jjmap:' +
@@ -894,6 +973,12 @@ async function initReg(f: InFile) {
     st.kind = 'purchases';
     st.header = detectHeader(sheets[zohoSheet].rows, PURCHASE_FIELDS);
   }
+  const chosen = ((store.get(FTYPE_KEY) || {}) as Record<string, string>)[f.name];
+  if (chosen === 'sales' || chosen === 'purchases') {
+    st.kind = chosen;
+    st.userKind = true;
+    st.header = detectHeader(sheets[st.sheet].rows, fieldsOf(chosen));
+  }
   remap(st);
   regState.set(f, st);
 }
@@ -922,7 +1007,7 @@ function renderRegisters() {
   if (tab === 'itc')
     for (const f of regs) {
       const st = regState.get(f);
-      if (st && st.kind !== 'purchases') {
+      if (st && !st.userKind && st.kind !== 'purchases') {
         st.kind = 'purchases';
         st.header = detectHeader(st.sheets[st.sheet].rows, PURCHASE_FIELDS);
         remap(st);
@@ -940,7 +1025,7 @@ function renderRegisters() {
       div.innerHTML = `<h3>${esc(f.name)}</h3><span class="muted">Reading…</span>`;
       initReg(f)
         .then(() => {
-          renderRegisters();
+          render(); // also shows the type choice in the file list
           // the other tabs read the register too, once its columns are known
           flow.refresh();
           revenue.refresh();
@@ -1401,6 +1486,9 @@ setStateProvider(t => {
     const { claimFy: _c, ...d } = st.d;
     if (Object.keys(d).length) keys[dKeyOf(st)] = d;
   }
+  const ft = store.get(FTYPE_KEY) || {};
+  const rk = Object.fromEntries(act.filter(f => typeChoosable(f) && ft[f.name]).map(f => [f.name, ft[f.name]]));
+  if (Object.keys(rk).length) keys[FTYPE_KEY] = rk;
   // supplier names of this client only: the names in its purchase register, or GSTINs in its 2B
   const al = aliasStore();
   let names: Set<string> | null = null;
