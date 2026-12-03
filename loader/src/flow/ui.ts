@@ -88,6 +88,9 @@ export class FlowTab {
   private view: 'books' | 'portal' | 'diff' = 'diff';
   private showAll = false;
   private editing = '';
+  private lineSel = new Set<string>();
+  private lineF = { month: '', acc: '', cat: '', q: '', status: 'all', limit: 200 };
+  private lineHist: { label: string; before: { id: string; old?: LineOverride }[] }[] = [];
   private open = new Set<string>();
   private res: Result | null = null;
   private year: Year | null = null;
@@ -109,6 +112,8 @@ export class FlowTab {
     const k = `${c.gstin || '-'}:${c.fy}`;
     if (k === this.key) return;
     this.key = k;
+    this.lineSel.clear();
+    this.lineHist = [];
     this.acc = store.get(`jjflow:acc:${c.gstin || '-'}`) || {};
     this.st = { ov: {}, bal: { books: {}, portal: {} }, audit: [], ...(store.get(`jjflow:${k}`) || {}) };
   }
@@ -230,6 +235,7 @@ export class FlowTab {
     this.renderBalances(books, portal);
     this.renderDash();
     this.renderFlow();
+    this.renderLines();
     this.renderReasons();
     this.renderChecks();
     $('flBuild').disabled = !this.res;
@@ -670,7 +676,211 @@ export class FlowTab {
     };
   }
 
-  // ---------- 7. reconciliation: set-up, year comparison, ITC three ways, journals, closing
+  // ---------- 7. books lines: auto flow row, set it by hand for one or many lines
+  private renderLines() {
+    const box = $('flLines');
+    const r = this.res;
+    if (!r || !r.books.some(e => e.block)) {
+      box.innerHTML = '<p class="muted">Add the books GST ledgers to check their lines.</p>';
+      return;
+    }
+    const rows = r.books.filter(e => e.where === 'in' && e.block);
+    const months = [...new Set(rows.map(e => ymOfDate(e.line.date)))].sort();
+    const accs = [...new Set(rows.map(e => e.line.account))].sort();
+    const cats = [...new Set(rows.map(e => e.bucket))];
+    const F = this.lineF;
+    const opt = (v: string, t: string, cur: string) =>
+      `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
+    box.innerHTML = `<div class="row" style="gap:12px;flex-wrap:wrap;align-items:end">
+      <label>Month<select id="flLm">${opt('', 'All months', F.month)}${months.map(m => opt(m, ymLabel(m), F.month)).join('')}</select></label>
+      <label>Account<select id="flLa">${opt('', 'All GST accounts', F.acc)}${accs.map(a => opt(a, a, F.acc)).join('')}</select></label>
+      <label>Flow row<select id="flLc">${opt('', 'All flow rows', F.cat)}${cats.map(c => opt(c, bucketLabel(c), F.cat)).join('')}</select></label>
+      <label style="flex:1 1 200px">Search<input id="flLq" type="search" value="${esc(F.q)}" placeholder="Party, voucher no., narration" style="min-width:0;width:100%"/></label></div>
+      <div id="flLChips" class="row" style="gap:6px;margin:10px 0"></div>
+      <div id="flLTbl"></div><div id="flLBar"></div><div id="flLHist"></div>`;
+    ($('flLm') as any).onchange = (e: any) => ((F.month = e.target.value), (F.limit = 200), this.drawLines());
+    ($('flLa') as any).onchange = (e: any) => ((F.acc = e.target.value), (F.limit = 200), this.drawLines());
+    ($('flLc') as any).onchange = (e: any) => ((F.cat = e.target.value), (F.limit = 200), this.drawLines());
+    ($('flLq') as any).oninput = (e: any) => ((F.q = e.target.value), (F.limit = 200), this.drawLines());
+    this.drawLines();
+  }
+
+  private drawLines() {
+    const r = this.res;
+    if (!r) return;
+    const F = this.lineF,
+      ov = this.st.ov;
+    const all = r.books.filter(e => e.where === 'in' && e.block);
+    const byId = new Map(all.map(e => [e.id, e]));
+    for (const id of [...this.lineSel]) if (!byId.has(id)) this.lineSel.delete(id);
+    const changed = (e: BEntry) => !!ov[e.id]?.bucket;
+    const q = F.q.trim().toLowerCase();
+    const n = {
+      all: all.length,
+      un: all.filter(e => e.bucket === UNMAPPED).length,
+      chg: all.filter(changed).length,
+      auto: all.filter(e => !changed(e) && e.bucket !== UNMAPPED).length,
+    };
+    const chips: [string, string][] = [
+      ['all', 'All'],
+      ['un', 'Needs a flow row'],
+      ['chg', 'Changed by you'],
+      ['auto', 'Worked out by the Loader'],
+    ];
+    $('flLChips').innerHTML = chips
+      .map(
+        ([k, t]) =>
+          `<button class="small ${F.status === k ? '' : 'ghost'}" data-st="${k}">${t} (${n[k as keyof typeof n]})</button>`,
+      )
+      .join('');
+    $('flLChips')
+      .querySelectorAll('button')
+      .forEach((b: any) => (b.onclick = () => ((F.status = b.dataset.st), (F.limit = 200), this.drawLines())));
+    const list = all.filter(e => {
+      if (F.month && ymOfDate(e.line.date) !== F.month) return false;
+      if (F.acc && e.line.account !== F.acc) return false;
+      if (F.cat && e.bucket !== F.cat) return false;
+      if (F.status === 'un' && e.bucket !== UNMAPPED) return false;
+      if (F.status === 'chg' && !changed(e)) return false;
+      if (F.status === 'auto' && (changed(e) || e.bucket === UNMAPPED)) return false;
+      if (
+        q &&
+        !`${e.line.party} ${e.line.vchType} ${e.line.vchNo} ${e.line.narration} ${e.line.ref || ''}`.toLowerCase().includes(q)
+      )
+        return false;
+      return true;
+    });
+    const shown = list.slice(0, F.limit);
+    const allSel = shown.length > 0 && shown.every(e => this.lineSel.has(e.id));
+    const val = (e: BEntry) => (bucketOf(e.bucket)?.sign ?? 1) * e.effect;
+    const rowH = (e: BEntry) => {
+      const o = ov[e.id],
+        l = e.line;
+      const by = changed(e);
+      return `<tr class="${this.lineSel.has(e.id) ? 'sel' : ''}"><td><input type="checkbox" data-sel="${esc(e.id)}" ${this.lineSel.has(e.id) ? 'checked' : ''} aria-label="Select this line"/></td>
+        <td class="nw">${esc(l.date)}</td><td>${esc(l.vchType)} ${esc(l.vchNo)}</td><td>${esc(l.party) || '<span class="muted">(no party)</span>'}${l.narration ? `<div class="muted" style="font-size:12px">${esc(l.narration.slice(0, 90))}</div>` : ''}</td>
+        <td>${esc(l.account)}</td><td>${e.head}</td><td class="r">${fmt(val(e))}</td>
+        <td><span class="muted">${esc(bucketLabel(e.auto))}</span><div class="muted" style="font-size:11.5px">${esc(by ? 'worked out before your change' : e.rule)}</div></td>
+        <td>${by ? `<span class="tag ok-tag">${esc(bucketLabel(e.bucket))}</span><div class="muted" style="font-size:11.5px">changed by you${o?.remark ? `: ${esc(o.remark)}` : ''}</div>` : e.bucket === UNMAPPED ? '<span class="tag" style="color:var(--err);background:var(--err-bg)">Not classified</span>' : `<span class="tag">${esc(bucketLabel(e.bucket))}</span>`}</td></tr>`;
+    };
+    $('flLTbl').innerHTML =
+      `<div class="tablewrap" style="max-height:560px;overflow:auto"><table class="fl"><tr><th><input type="checkbox" id="flLAll" ${allSel ? 'checked' : ''} aria-label="Select all shown lines"/></th><th>Date</th><th>Voucher</th><th>Party and narration</th><th>Account</th><th>Head</th><th class="r">Amount</th><th>Worked out</th><th>Flow row now</th></tr>${shown.map(rowH).join('') || '<tr><td colspan="9" class="muted">No lines match these filters.</td></tr>'}</table></div>
+      <p class="muted" style="margin:6px 0">${list.length} line${list.length === 1 ? '' : 's'} · total ${fmt(r2(list.reduce((s, e) => s + val(e), 0)))}${list.length > shown.length ? ` · <button class="link" id="flLMore">show ${Math.min(200, list.length - shown.length)} more</button>` : ''}</p>`;
+    const more = document.getElementById('flLMore');
+    if (more)
+      more.onclick = () => {
+        F.limit += 200;
+        this.drawLines();
+      };
+    ($('flLAll') as any).onchange = (ev: any) => {
+      shown.forEach(e => (ev.target.checked ? this.lineSel.add(e.id) : this.lineSel.delete(e.id)));
+      this.drawLines();
+    };
+    $('flLTbl')
+      .querySelectorAll('input[data-sel]')
+      .forEach(
+        (c: any) =>
+          (c.onchange = () => {
+            c.checked ? this.lineSel.add(c.dataset.sel) : this.lineSel.delete(c.dataset.sel);
+            this.drawLines();
+          }),
+      );
+    // action bar
+    const sel = [...this.lineSel].map(id => byId.get(id)!);
+    if (!sel.length) $('flLBar').innerHTML = '';
+    else {
+      const types = [...new Set(sel.map(e => e.accType))];
+      const opts = [...new Set(sel.flatMap(e => [...allowedBuckets(e.accType), UNMAPPED]))].filter(b =>
+        sel.every(e => [...allowedBuckets(e.accType), UNMAPPED].includes(b)),
+      );
+      const accN = new Set(sel.map(e => e.line.account)).size;
+      const canReset = sel.some(changed);
+      $('flLBar').innerHTML =
+        `<div class="rv-sel"><span><b>${sel.length}</b> selected · ${fmt(r2(sel.reduce((s, e) => s + val(e), 0)))}${accN > 1 ? ` · <span class="muted">${accN} accounts, so only flow rows valid for all are offered</span>` : ''}</span>
+        <span class="acts"><select id="flLCat" aria-label="Flow row">${opts.map(b => `<option value="${b}">${esc(bucketLabel(b))}</option>`).join('')}</select>
+        <input id="flLRem" placeholder="Remark (required)" style="min-width:0;width:240px"/>
+        <button class="small" id="flLApply" ${opts.length ? '' : 'disabled'}>Set flow row</button>
+        ${canReset ? '<button class="small ghost" id="flLReset">Back to worked-out</button>' : ''}<button class="link" id="flLClear">Clear</button></span>
+        <span id="flLMsg" style="flex-basis:100%"></span></div>`;
+      void types;
+      const bar = $('flLBar');
+      ($('flLClear') as any).onclick = () => (this.lineSel.clear(), this.drawLines());
+      const apply = (reset: boolean) => {
+        const rem = (($('flLRem') as any).value as string).trim();
+        const cat = ($('flLCat') as any).value as string;
+        if (!reset && !rem) {
+          $('flLMsg').innerHTML =
+            '<span class="warn-error" style="color:#ffd2cd">A remark is needed: say why these lines belong in this flow row.</span>';
+          ($('flLRem') as any).focus();
+          return;
+        }
+        const targets = reset ? sel.filter(changed) : sel;
+        const before: { id: string; old?: LineOverride }[] = [];
+        for (const e of targets) {
+          const old = ov[e.id];
+          before.push({ id: e.id, old: old ? { ...old } : undefined });
+          const o: LineOverride = { ...(old || {}) };
+          if (reset || cat === e.auto) delete o.bucket;
+          else o.bucket = cat;
+          if (o.bucket) o.remark = rem;
+          if (o.bucket || o.head || o.period) {
+            if (!o.bucket) delete o.remark;
+            ov[e.id] = o;
+          } else delete ov[e.id];
+          this.log(
+            reset ? 'Line change undone' : 'Line changed',
+            recTxt(e),
+            bucketLabel(e.bucket),
+            reset ? bucketLabel(e.auto) : bucketLabel(cat),
+            reset ? 'Back to worked-out' : rem,
+          );
+        }
+        this.lineHist.push({
+          label: reset
+            ? `${targets.length} line(s) back to worked-out`
+            : `${targets.length} line(s) → ${bucketLabel(cat)} (${rem})`,
+          before,
+        });
+        this.lineSel.clear();
+        this.refresh();
+      };
+      ($('flLApply') as any).onclick = () => apply(false);
+      const rs = document.getElementById('flLReset');
+      if (rs) rs.onclick = () => apply(true);
+      void bar;
+    }
+    // history
+    const H = this.lineHist;
+    $('flLHist').innerHTML = H.length
+      ? `<details class="rv-hist" open><summary>Your changes here (${H.length}) - saved in the workpaper</summary><ol>${H.map((h, i) => `<li>${esc(h.label)} <button class="link" data-lu="${i}">undo${i < H.length - 1 ? ' (and later)' : ''}</button></li>`).join('')}</ol></details>`
+      : '';
+    $('flLHist')
+      .querySelectorAll('button[data-lu]')
+      .forEach(
+        (b: any) =>
+          (b.onclick = () => {
+            while (this.lineHist.length > +b.dataset.lu) {
+              const h = this.lineHist.pop()!;
+              for (const x of h.before) {
+                if (x.old) ov[x.id] = x.old;
+                else delete ov[x.id];
+                const e = byId.get(x.id);
+                if (e)
+                  this.log(
+                    'Line change undone',
+                    recTxt(e),
+                    bucketLabel(e.bucket),
+                    x.old?.bucket ? bucketLabel(x.old.bucket) : bucketLabel(e.auto),
+                    'Undone in the Loader',
+                  );
+              }
+            }
+            this.refresh();
+          }),
+      );
+  }
+
+  // ---------- 8. reconciliation: set-up, year comparison, ITC three ways, journals, closing
   private renderReasons() {
     const r = this.res,
       y = this.year;
@@ -955,6 +1165,7 @@ export class FlowTab {
           const accHead = this.inp!.accMap[e.line.account]?.head || 'ALL';
           if (g('head') !== accHead) ov.head = g('head') as AccHead;
           if (g('period') !== ymOfDate(e.line.date)) ov.period = g('period');
+          if (Object.keys(ov).length) ov.remark = remark;
           const before = `${bucketLabel(e.bucket)} · ${e.head} · ${ymLabel(e.month)}`;
           if (Object.keys(ov).length) this.st.ov[id] = ov;
           else delete this.st.ov[id];
