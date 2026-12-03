@@ -88,6 +88,7 @@ export class FlowTab {
   private view: 'books' | 'portal' | 'diff' = 'diff';
   private showAll = false;
   private editing = '';
+  private confirmAll = false;
   private lineSel = new Set<string>();
   private lineF = { month: '', acc: '', cat: '', q: '', status: 'all', limit: 200 };
   private lineHist: { label: string; before: { id: string; old?: LineOverride }[] }[] = [];
@@ -175,6 +176,15 @@ export class FlowTab {
   refresh() {
     const c = this.ctx();
     if (!c.active) return;
+    // every section is drawn again: keep the page where the user was (a shorter page for a moment would send it to the top)
+    const y = window.scrollY;
+    try {
+      this.refreshNow(c);
+    } finally {
+      if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+    }
+  }
+  private refreshNow(c: Ctx) {
     this.load(c);
     const { portal, books, threeB, regs } = this.parts(c);
     // accounts: GST-looking ones get a suggested type and head until the user confirms
@@ -380,12 +390,13 @@ export class FlowTab {
         : '') +
       (shown.length
         ? `<div class="row" style="justify-content:space-between;margin:8px 0"><span class="muted">${unconf.length ? `${unconf.length} account(s) to confirm. ` : 'All accounts confirmed. '}Rate-wise ledgers (e.g. Output CGST 6%, 9%) are added up under their tax head.</span>
-        <span>${unconf.length ? `<button class="small" id="flAccAll">Confirm all ${unconf.length}</button>` : ''} <button class="link" id="flAccShow">${this.showAll ? 'show GST accounts only' : `show all accounts${hidden ? ` (${hidden} more)` : ''}`}</button></span></div>
+        <span>${unconf.length ? (this.confirmAll ? `<span class="warn-warn">Confirm all ${unconf.length} account(s) as shown?</span> <button class="small" id="flAccAllYes">Yes, confirm all</button> <button class="small ghost" id="flAccAllNo">Cancel</button>` : `<button class="small ghost" id="flAccAll">Confirm all ${unconf.length}…</button>`) : ''} <button class="link" id="flAccShow">${this.showAll ? 'show GST accounts only' : `show all accounts${hidden ? ` (${hidden} more)` : ''}`}</button></span></div>
         <div class="tablewrap"><table class="fl sup"><tr><th>Account</th><th class="r">Lines</th><th class="r">Debit</th><th class="r">Credit</th><th>What it is</th><th>Tax head</th><th></th></tr>${rows}</table></div>`
         : '') +
       this.guide(['tally', 'zoho', 'other'], 'How to export the GST ledgers from Tally, Zoho and others');
     const box = $('flBooks');
     const setAcc = (name: string, patch: Partial<AccState>) => {
+      this.confirmAll = false;
       const old = this.acc[name] || { type: 'ignore', head: '' },
         nw = { ...old, ...patch };
       if ((patch.type !== undefined && patch.type !== old.type) || (patch.head !== undefined && patch.head !== old.head))
@@ -419,9 +430,22 @@ export class FlowTab {
     box
       .querySelectorAll('button[data-accok]')
       .forEach((el: any) => (el.onclick = () => setAcc(el.dataset.accok, { confirmed: true })));
-    const all = box.querySelector('#flAccAll') as any;
+    const ask = box.querySelector('#flAccAll') as any;
+    if (ask)
+      ask.onclick = () => {
+        this.confirmAll = true;
+        this.renderBooks(books, accs, regs);
+      };
+    const no = box.querySelector('#flAccAllNo') as any;
+    if (no)
+      no.onclick = () => {
+        this.confirmAll = false;
+        this.renderBooks(books, accs, regs);
+      };
+    const all = box.querySelector('#flAccAllYes') as any;
     if (all)
       all.onclick = () => {
+        this.confirmAll = false;
         for (const a of unconf) this.acc[a.name] = { ...this.acc[a.name], confirmed: true };
         this.log('Account types confirmed', `${unconf.length} account(s)`, 'suggested', 'confirmed', 'Confirm all');
         this.refresh();
