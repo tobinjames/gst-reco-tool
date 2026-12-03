@@ -86,6 +86,93 @@ export async function sha1(bytes: Uint8Array) {
 }
 
 /** workbooks written by the tool (never saved inside another workpaper) */
+/** what the user can say a table file is (file list): kinds that are read from the same Excel / CSV file */
+export type FileType = 'sales' | 'purchases' | 'books' | 'customers' | 'portal';
+export const FILE_TYPE_LABEL: Record<FileType, string> = {
+  sales: 'Sales register',
+  purchases: 'Purchase register',
+  books: 'GL dump / day book / ledger',
+  customers: 'Customer list',
+  portal: 'Portal ledger (cash / credit / liability)',
+};
+const bytesOf = (f: InFile) => f.raw || f.bytes;
+/** can the user choose the type of this file? (Excel / CSV tables the tool read, not returns or workbooks) */
+export const typeChoosable = (f: InFile) =>
+  ['Register', 'Books ledger', 'Customer list', 'Portal ledger'].includes(f.kind) &&
+  !!bytesOf(f) &&
+  /\.(xlsx|csv)$/i.test(f.name);
+/** read a table file as the type the user chose, changing the file in place; returns a plain message when it does not fit */
+export async function convertFile(f: InFile, to: FileType): Promise<string | null> {
+  const bytes = bytesOf(f);
+  if (!bytes) return 'The file is not available any more: add it again';
+  const sheets = await readTable(f.name, bytes);
+  const reset = () => {
+    delete f.portal;
+    delete f.books;
+    delete f.customers;
+    f.fy = undefined;
+    f.gstin = undefined;
+  };
+  if (to === 'sales' || to === 'purchases') {
+    reset();
+    f.kind = 'Register';
+    f.bytes = bytes;
+    f.note = 'map columns below';
+    return null;
+  }
+  try {
+    if (to === 'books') {
+      for (const sh of sheets) {
+        let b;
+        try {
+          b = parseBooks(f.name, sh.rows);
+        } catch {
+          continue;
+        }
+        if (!b.lines.length) continue;
+        const ds = b.lines.map(l => l.date.slice(6) + l.date.slice(3, 5) + l.date.slice(0, 2)).sort();
+        reset();
+        f.kind = 'Books ledger';
+        f.bytes = bytes;
+        f.books = b;
+        f.fy = ds.length ? fyOfDate(`${ds[0].slice(6)}-${ds[0].slice(4, 6)}-${ds[0].slice(0, 4)}`) : undefined;
+        f.note = `${b.format === 'tally-dump' ? 'Tally voucher dump' : b.format === 'zoho-gl' ? 'Zoho detailed GL' : `Ledger: ${b.ledger}`} · ${b.lines.length} lines (chosen by you)`;
+        return null;
+      }
+      return 'No ledger lines (Date, Particulars, Debit, Credit) could be read from this file. Check the export, or choose another type';
+    }
+    if (to === 'customers') {
+      for (const sh of sheets) {
+        const cl = parseCustomerList(sh.rows);
+        if (cl) {
+          reset();
+          f.kind = 'Customer list';
+          f.bytes = bytes;
+          f.customers = cl;
+          f.note = `${cl.length} customers with GSTIN (chosen by you)`;
+          return null;
+        }
+      }
+      return 'No customer name + GSTIN columns could be found in this file';
+    }
+    for (const sh of sheets)
+      if (portalKindOf(sh.rows)) {
+        const p = parsePortal(sh.rows);
+        reset();
+        f.kind = 'Portal ledger';
+        f.bytes = bytes;
+        f.portal = p;
+        f.gstin = p.gstin;
+        f.fy = fyOfDate(p.from);
+        f.note = `${PORTAL_LABEL[p.kind]} · ${p.from || '?'} to ${p.to || '?'} (chosen by you)`;
+        return null;
+      }
+    return 'This does not look like a ledger downloaded from the GST portal';
+  } catch (e: any) {
+    return e.message;
+  }
+}
+
 export const WORKBOOK_KINDS: Kind[] = ['Workbook', 'Revenue workbook', 'Flow workbook'];
 
 export async function classify(

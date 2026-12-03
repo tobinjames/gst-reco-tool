@@ -227,7 +227,9 @@ export function pickRegister(fileName: string, sheets: RegSheet[]): { sheet: num
   const rows = sheets[best].rows;
   const header = detectHeader(rows, fieldsOf(kind));
   const hdrTxt = (rows[header] || []).join(' ').toLowerCase();
-  if (/supplier|vendor|bill/.test(hdrTxt) && !/customer/.test(hdrTxt)) kind = 'purchases';
+  // vendor / supplier headings mean purchases even when a Customer column is there (Zoho expenses have one for billable items)
+  if (/supplier|vendor/.test(hdrTxt) || (/\bbill\b|bill#|bill number/.test(hdrTxt) && !/customer/.test(hdrTxt)))
+    kind = 'purchases';
   return { sheet: best, header, kind };
 }
 
