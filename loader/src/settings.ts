@@ -45,6 +45,8 @@ export interface Settings {
   match: MatchOptions;
   /** Input Reco / Annual return: suggest a 2B supplier for a books name at least this similar (%) */
   supNameMin: number;
+  /** Annual return: a workpaper figure within this many rupees of the return counts as agreeing (Workpapers sheet) */
+  wpTol: number;
   cust: CustSettings;
   flow: FlowSettings;
 }
@@ -58,7 +60,7 @@ export const DEFAULT_FLOW: FlowSettings = {
 };
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 export function defaults(_tab?: TabId): Settings {
-  return { match: clone(DEFAULT_MATCH), supNameMin: 55, cust: clone(DEFAULT_CUST), flow: clone(DEFAULT_FLOW) };
+  return { match: clone(DEFAULT_MATCH), supNameMin: 55, wpTol: 1, cust: clone(DEFAULT_CUST), flow: clone(DEFAULT_FLOW) };
 }
 /** stored settings over the defaults (missing keys from older versions take the default) */
 export function merge(tab: TabId, saved: any): Settings {
@@ -67,6 +69,7 @@ export function merge(tab: TabId, saved: any): Settings {
   return {
     match: { ...d.match, ...(saved.match || {}), rules: { ...d.match.rules, ...(saved.match?.rules || {}) } },
     supNameMin: typeof saved.supNameMin === 'number' ? saved.supNameMin : d.supNameMin,
+    wpTol: typeof saved.wpTol === 'number' && saved.wpTol >= 0 ? saved.wpTol : d.wpTol,
     cust: { ...d.cust, ...(saved.cust || {}) },
     flow: { ...d.flow, ...(saved.flow || {}), rules: { ...d.flow.rules, ...(saved.flow?.rules || {}) } },
   };
@@ -188,6 +191,22 @@ const DEFS: Record<TabId, Section[]> = {
       ],
     },
     supNames,
+    {
+      id: 'wp',
+      title: 'Prior workpapers: differences to ignore',
+      intro:
+        'On the Workpapers sheet each figure from the Input Reco, Revenue reco and GST ledger flow workpapers is compared with the return. A difference below this amount shows as OK instead of Look at (use it for rounding).',
+      fields: [
+        {
+          path: 'wpTol',
+          label: 'Ignore differences below ₹',
+          hint: 'Also written on the Workpapers sheet (cell B4), where it can be changed in Excel',
+          kind: 'num',
+          min: 0,
+          step: 1,
+        },
+      ],
+    },
   ],
   flow: [
     {
@@ -373,6 +392,7 @@ export function describe(tab: TabId, s: Settings): string[] {
   } else {
     out.push(`Invoices: ${describeInvoices(s.match)}`);
     out.push(`Supplier names: exact applied, similar suggested from ${s.supNameMin}%`);
+    if (tab === 'annual') out.push(`Prior workpapers: differences below ₹${s.wpTol} count as OK`);
   }
   return out;
 }
