@@ -81,7 +81,7 @@ assert.ok(
 );
 
 // year view: comparison per movement, suggested journals, closing statement
-import { yearRecon } from '../src/flow/year';
+import { legSig, yearRecon } from '../src/flow/year';
 import { itcThreeWay } from '../src/flow/itc3';
 import { process2b } from '../src/gstr2b';
 import { readdirSync } from 'fs';
@@ -271,4 +271,70 @@ const wbBytes = await flowWorkbook(r, {
 if (process.env.OUT) {
   writeFileSync(process.env.OUT, wbBytes);
   console.log('workbook written to', process.env.OUT);
+}
+
+// journals the user edited, removed or added flow into the closing statement
+{
+  const base = yearRecon(r, inp, { has2b: true });
+  const cur = base.journals.find(j => j.id === 'setoff')!;
+  const sig = legSig(cur.legs);
+  const edited = yearRecon(r, inp, {
+    has2b: true,
+    journalEdits: {
+      edits: {
+        setoff: {
+          date: '31-03-2026',
+          narration: 'my narration',
+          remark: 'reclass',
+          base: sig,
+          legs: cur.legs.map(l => ({ ...l, account: l.account === 'Input CGST' ? 'ITC CGST (new)' : l.account })),
+        },
+      },
+      manual: [
+        {
+          id: 'M1',
+          date: '31-03-2026',
+          title: 'Interest',
+          narration: '',
+          remark: 'manual',
+          legs: [
+            { account: 'Interest on GST', head: 'ALL', dr: 100, cr: 0, block: 'fee', existing: true },
+            { account: 'Input CGST', head: 'CGST', dr: 0, cr: 100, block: 'itc', existing: true },
+          ],
+        },
+      ],
+    },
+  });
+  const e1 = edited.journals.find(j => j.id === 'setoff')!;
+  assert.equal(e1.origin, 'edited');
+  assert.equal(e1.legs[0].account, 'ITC CGST (new)', 'edited account is used');
+  assert.equal(e1.stale, false);
+  assert.deepEqual(
+    e1.auto!.map(l => l.account),
+    cur.legs.map(l => l.account),
+    'the suggestion is kept for undo',
+  );
+  const m1 = edited.journals.find(j => j.id === 'M1')!;
+  assert.equal(m1.origin, 'manual');
+  const itcC = (y: typeof base) => y.closing.find(c => c.block === 'itc')!.journals.CGST;
+  assert.equal(itcC(edited), itcC(base) - 100, 'the manual ITC credit moves the ITC closing');
+  const gone = yearRecon(r, inp, {
+    has2b: true,
+    journalEdits: {
+      edits: { setoff: { date: '', narration: '', legs: [], remark: 'n/a', base: sig, removed: true } },
+      manual: [],
+    },
+  });
+  assert.ok(
+    !gone.journals.some(j => j.id === 'setoff') && gone.dropped[0].id === 'setoff',
+    'a removed suggestion drops out and is listed',
+  );
+  const stale = yearRecon(r, inp, {
+    has2b: true,
+    journalEdits: {
+      edits: { setoff: { date: '31-03-2026', narration: '', legs: cur.legs, remark: 'x', base: 'old' } },
+      manual: [],
+    },
+  });
+  assert.equal(stale.journals.find(j => j.id === 'setoff')!.stale, true, 'an edit made on an older suggestion is flagged');
 }
