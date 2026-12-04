@@ -4,7 +4,7 @@ import { Decisions, InFile, ReconExtra, reconPreview } from './build';
 import { DEFAULT_MATCH, MatchOptions, eligMarkOf } from './recon';
 import { describeInvoices } from './settings';
 import { simpleXlsx } from './xlsxbook';
-import { esc, inr, store } from './util';
+import { esc, inr, keepScroll, store } from './util';
 import { meter, ranked, stackedBars, tile, short } from './dash';
 
 type Side = 'purchases' | 'sales';
@@ -736,6 +736,9 @@ export class Review {
 
   // ---------- drawing
   private draw() {
+    keepScroll(() => this.drawNow());
+  }
+  private drawNow() {
     const b = this.box;
     if (this.err) {
       b.innerHTML = `<p class="warn-error">${esc(this.err)}</p>`;

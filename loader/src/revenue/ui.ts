@@ -9,7 +9,7 @@ import type { MatchOptions } from '../recon';
 import { Reader } from '../xlsx';
 import { readRows } from '../integrity';
 import { msHtml, wireMs, MsUi, num } from '../multiselect';
-import { RawRow, Warn, esc, fyShift, inr, r2, store } from '../util';
+import { RawRow, Warn, esc, fyShift, inr, keepScroll, r2, store } from '../util';
 import {
   BookDoc,
   CATS,
@@ -911,6 +911,9 @@ export class RevenueTab {
   }
 
   private drawCats() {
+    keepScroll(() => this.drawCatsNow());
+  }
+  private drawCatsNow() {
     const r = this.res;
     if (!r) return;
     const F = this.catF,
@@ -1163,6 +1166,9 @@ export class RevenueTab {
   }
 
   private renderItems() {
+    keepScroll(() => this.renderItemsNow());
+  }
+  private renderItemsNow() {
     const box = $('rvItems');
     const r = this.res;
     if (!r) {
