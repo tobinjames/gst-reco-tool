@@ -285,6 +285,25 @@ assert.equal(back.find(x => x.id === p1.id)!.revBy, 'AB 03-12-2026');
 assert.equal(back.find(x => x.id === dec.id)!.revNote, '');
 assert.equal(back.find(x => x.id === dec.id)!.b2c, '');
 assert.equal(back.find(x => x.id === r2.items.find(i => i.bNo === 'CS/0425')!.id)!.b2c, 'Apr-25');
+// ---- export with payment of tax: register has the taxable value but no IGST, GSTR-1 EXP has it
+{
+  const ej = {
+    gstin: '32AAACJ1234K1Z5',
+    fp: '042025',
+    exp: [
+      {
+        exp_typ: 'WPAY',
+        inv: [{ inum: 'EXP/001', idt: '10-04-2025', val: 118000, itms: [{ txval: 100000, rt: 18, iamt: 18000 }] }],
+      },
+    ],
+  };
+  const eg = processGstr1([{ name: 'e', json: ej }], FY, '2026-27', []).rows;
+  const eb = [['10-04-2025', 'EXP/001', 'Foreign Co', '', '', 'EXP-WP', 'INV', '', '', '', 0, 100000, 0, 0, 0, 0]];
+  const er = runRevenue({ fy: FY, books: { rows: eb, source: 'register' }, g1: eg, threeB: [], user: emptyUser() });
+  assert.equal(er.items.find(i => i.bNo === 'EXP/001')!.reason, 'EXP_TAX');
+  near(line(er, 'EXP_TAX'), [0, 18000], 'export IGST not in the register');
+  near(line(er, 'unx'), [0, 0], 'export: nothing unexplained');
+}
 // write the workbook for the LibreOffice recalculation check (test/revenue_recalc.py)
 if (process.env.REV_OUT) {
   const { writeFileSync } = await import('fs');

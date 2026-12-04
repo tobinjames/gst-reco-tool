@@ -29,6 +29,7 @@ export type ReasonCode =
   | 'NOT_IN_BOOKS'
   | 'PREV_FY'
   | 'VALUE'
+  | 'EXP_TAX'
   | 'B2C'
   | 'NIL'
   | 'ECO'
@@ -79,6 +80,13 @@ export const REASONS: Reason[] = [
     code: 'VALUE',
     label: 'Value differs between books and GSTR-1',
     action: 'Amend in GSTR-1 or correct the books',
+    derived: true,
+  },
+  {
+    code: 'EXP_TAX',
+    label: 'Export with payment of tax: IGST not in the sales register',
+    action:
+      'Tally / Zoho registers often leave out the IGST on exports with payment of tax. The tax is in the GST ledgers: see GST ledger flow, and check the invoice there',
     derived: true,
   },
   {
@@ -503,7 +511,9 @@ export function runRevenue(inp: RevInputs): RevResult {
       else {
         const dT = Math.abs(b[0] - g[0]),
           dX = Math.abs(b[1] - g[1]);
-        derived = dT > tol || dX > tol ? 'VALUE' : dT > 0.004 || dX > 0.004 ? 'ROUND' : 'MATCHED';
+        // export with payment of tax: the register has the taxable value but no IGST (it is in the ledgers, not the register)
+        const expTax = String(s[10] ?? '').startsWith('EXP') && dT <= tol && Math.abs(b[1]) <= tol && g[1] > tol;
+        derived = expTax ? 'EXP_TAX' : dT > tol || dX > tol ? 'VALUE' : dT > 0.004 || dX > 0.004 ? 'ROUND' : 'MATCHED';
         if (st === 'Matched - GSTIN differs') note = 'Customer GSTIN in GSTR-1 differs from books';
       }
     } else if (hasB) derived = 'NOT_REPORTED';
