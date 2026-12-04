@@ -764,7 +764,9 @@ export function reconSales(
   // documents compared: everything except B2C small / exempt / advances in books; B2C books docs join only if GSTR-1 has them as B2CL
   const SKIP = new Set(['B2C', 'EXEMPT', 'NIL', 'NON-GST', 'ADVANCE']);
   const bMain = books.filter(b => !SKIP.has(b.extra.type));
-  const bB2c = books.filter(b => b.extra.type === 'B2C');
+  // B2C and nil / exempt / non-GST books documents are not compared by default, but one that GSTR-1 reports under the same
+  // number (a large B2C, an export or SEZ supply the register read as exempt or B2C) still joins it
+  const bB2c = books.filter(b => ['B2C', 'EXEMPT', 'NIL', 'NON-GST'].includes(b.extra.type));
   const man = applyManual(books, ret, manual, notes);
   const apart = [...books, ...ret].filter(d => !d.used && keepApart.has(d.id));
   apart.forEach(d => (d.used = true));
@@ -779,7 +781,7 @@ export function reconSales(
     const r = retLeft.get(`${cls(b.extra.dt)}|${normNo(b.no)}`);
     if (r && !r.used && !b.used) {
       r.used = b.used = true;
-      b2cMatches.push({ b, r, basis: 'Invoice no. (B2C large)' });
+      b2cMatches.push({ b, r, basis: b.extra.type === 'B2C' ? 'Invoice no. (B2C large)' : 'Invoice no. (type differs)' });
     }
   }
   const all: { b?: Doc; r?: Doc; basis: string; code?: string }[] = [
