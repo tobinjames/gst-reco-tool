@@ -790,7 +790,7 @@ export class FlowTab {
     box.innerHTML = `${this.staleBanner()}<div class="rv-filters compact"><div class="row">
       <label class="grow">Search<input id="flLq" type="search" value="${esc(F.q)}" placeholder="Party, voucher no., narration" style="min-width:0;width:100%"/></label>
       ${M('cat', 'Flow row', D('cat').opts)}
-      <div class="ms-wrap"><span class="ms-lab">More</span><span id="flLFp"></span></div>
+      <div class="ms-wrap fp-wrap"><span class="ms-lab">More</span><span id="flLFp"></span></div>
       <button class="link" id="flLFClear" hidden>Clear</button></div><div id="flLAct"></div></div>
       <template id="flLInner">${inner}</template>
       <div id="flLChips" class="row" style="gap:6px;margin:10px 0"></div>

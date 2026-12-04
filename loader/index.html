@@ -1090,8 +1090,23 @@
       .rv-filters.compact .row {
         align-items: end;
       }
-      details.fpop {
+      details.fpop,
+      .ms-wrap.fp-wrap {
+        position: static;
+      }
+      .rv-filters.compact > .row {
         position: relative;
+      }
+      .fgrid .ms-wrap:nth-child(3n) .ms-pop {
+        right: 0;
+      }
+      .fgrid .ms-wrap {
+        min-width: 0;
+      }
+      .fgrid details.ms > summary {
+        max-width: none;
+        width: 100%;
+        box-sizing: border-box;
       }
       details.fpop > summary {
         list-style: none;
@@ -1118,7 +1133,7 @@
         top: 100%;
         left: 0;
         margin-top: 4px;
-        width: min(640px, 90vw);
+        right: 0;
         background: #fff;
         border: 1px solid var(--line-2);
         border-radius: var(--r-sm);
@@ -1133,7 +1148,7 @@
         gap: 10px 12px;
         align-items: end;
       }
-      .fgrid label {
+      .fgrid > label {
         display: grid;
         gap: 3px;
         font-size: 12px;
@@ -1256,6 +1271,25 @@
         padding: 3px 4px;
         font-size: 13px;
         cursor: pointer;
+      }
+      .ms-pop .ms-list label {
+        display: flex !important;
+        flex-direction: row;
+        justify-content: flex-start;
+        align-items: center;
+        gap: 8px;
+        text-align: left;
+        color: var(--text);
+        font-size: 13px;
+        white-space: normal;
+      }
+      .ms-pop .ms-list input[type='checkbox'] {
+        width: 16px !important;
+        height: 16px;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        flex: none;
       }
       .ms-list label[hidden] {
         display: none;
