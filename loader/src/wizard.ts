@@ -54,6 +54,7 @@ const TAB_LABEL: Record<string, string> = {
   'rv-st2': 'GSTR-1 → GSTR-3B',
   'rv-items': 'Compare & match',
   'rv-cats': 'Check categories',
+  'rv-catsum': 'Category summary',
 };
 
 export const STEPS: Record<TabId, Step[]> = {
@@ -188,7 +189,7 @@ export const STEPS: Record<TabId, Step[]> = {
       title: 'Compare invoices',
       hint: 'Every sales invoice next to GSTR-1. Fix a category, match two entries by hand, or set a reason.',
       cards: [],
-      sub: ['rv-items', 'rv-cats'],
+      sub: ['rv-items', 'rv-cats', 'rv-catsum'],
       help: 'h-rev',
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['rv-build'] },

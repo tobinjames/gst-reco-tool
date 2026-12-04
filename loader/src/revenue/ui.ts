@@ -341,6 +341,7 @@ export class RevenueTab {
     this.renderDash();
     this.renderStatements();
     this.renderCats();
+    this.renderCatSummary();
     this.renderItems();
     $('rvBuild').disabled = !this.res;
   }
@@ -749,6 +750,52 @@ export class RevenueTab {
             document.dispatchEvent(new CustomEvent('wiz-show', { detail: 'rv-items' }));
           }),
       );
+  }
+
+  // ---------- category-wise summary of the books sales
+  private renderCatSummary() {
+    const box = $('rvCatSum');
+    const r = this.res;
+    if (!r || !r.docs.length) {
+      box.innerHTML = '<p class="muted">Add the sales register or the revenue ledgers to see the summary.</p>';
+      return;
+    }
+    const sg = (d: { dt: string }) => (d.dt === 'CN' ? -1 : 1);
+    const ms = monthsOf(r.fy);
+    const cats = CATS.filter(c => r.docs.some(d => d.cat === c.code));
+    const sum = (l: typeof r.docs) => ({
+      n: l.length,
+      tx: r2(l.reduce((a, d) => a + sg(d) * d.taxable, 0)),
+      tax: r2(l.reduce((a, d) => a + sg(d) * d.tax, 0)),
+    });
+    const rows = cats.map(c => {
+      const l = r.docs.filter(d => d.cat === c.code);
+      return { c, l, ...sum(l), ch: l.filter(d => d.changed).length };
+    });
+    const tot = sum(r.docs);
+    const head = `<tr><th>Category</th><th class="r">Invoices</th><th class="r">Taxable value</th><th class="r">Tax</th><th class="r">Changed by you</th></tr>`;
+    const body = rows
+      .map(
+        x =>
+          `<tr><td>${esc(x.c.label)}</td><td class="r">${x.n}</td><td class="r">${fmt(x.tx)}</td><td class="r">${fmt(x.tax)}</td><td class="r">${x.ch || ''}</td></tr>`,
+      )
+      .join('');
+    const foot = `<tr class="tot"><td><b>Total</b></td><td class="r"><b>${tot.n}</b></td><td class="r"><b>${fmt(tot.tx)}</b></td><td class="r"><b>${fmt(tot.tax)}</b></td><td class="r">${rows.reduce((a, x) => a + x.ch, 0) || ''}</td></tr>`;
+    const mh = `<tr><th>Category (taxable value)</th>${ms.map(m => `<th class="r">${ymLabel(m)}</th>`).join('')}<th class="r">Year</th></tr>`;
+    const mb = rows
+      .map(
+        x =>
+          `<tr><td>${esc(x.c.label)}</td>${ms.map(m => `<td class="r">${fmt(sum(x.l.filter(d => d.ym === m)).tx)}</td>`).join('')}<td class="r"><b>${fmt(x.tx)}</b></td></tr>`,
+      )
+      .join('');
+    const mf = `<tr class="tot"><td><b>Total</b></td>${ms.map(m => `<td class="r"><b>${fmt(sum(r.docs.filter(d => d.ym === m)).tx)}</b></td>`).join('')}<td class="r"><b>${fmt(tot.tx)}</b></td></tr>`;
+    const out = r.docs.filter(d => d.cat === 'NOSUPPLY');
+    box.innerHTML =
+      `<div class="tablewrap"><table class="rv"><thead>${head}</thead><tbody>${body}${foot}</tbody></table></div>` +
+      (out.length
+        ? `<p class="muted" style="margin:8px 0 0">"Not a supply" (${out.length}) is left out of the books turnover of ${fmt(r.books.turnover[0])}.</p>`
+        : '') +
+      `<h3 style="margin:18px 0 6px;font-size:15px">Month by month</h3><div class="tablewrap"><table class="rv"><thead>${mh}</thead><tbody>${mb}${mf}</tbody></table></div>`;
   }
 
   // ---------- books invoices: the category the tool worked out, set by hand for one or many
