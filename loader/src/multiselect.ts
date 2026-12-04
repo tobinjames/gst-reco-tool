@@ -1,5 +1,5 @@
 // Tick-box drop-downs (pick several values of a filter at once) shared by the invoice and line lists.
-import { esc, keepScroll } from './util';
+import { esc, keepScroll, store } from './util';
 
 export interface MsUi {
   /** drop-downs that are open (kept across redraws of the list) and the scroll position of their lists */
@@ -81,3 +81,9 @@ if (!docWired) {
     });
   });
 }
+
+/** the filter area of the lists is shown in full or folded away; the choice is remembered in the browser */
+export const filtersOpen = (): boolean => store.get('filtersOpen') !== false;
+export const setFiltersOpen = (v: boolean) => store.set('filtersOpen', v);
+export const filtToggleHtml = (id: string, open: boolean, n: number) =>
+  `<button type="button" class="small ghost" id="${id}" aria-expanded="${open}">${open ? '▾ Hide filters' : '▸ Show filters'}${n ? ` · ${n} in use` : ''}</button>`;

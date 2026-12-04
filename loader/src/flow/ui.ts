@@ -46,7 +46,7 @@ import { AuditRow, flowWorkbook } from './workbook';
 import { BLOCK_NAME, Comp, Journal, JournalEdits, Leg, Year, legSig, yearRecon } from './year';
 import { BridgeLine, Itc3, itcThreeWay } from './itc3';
 import { process2b } from '../gstr2b';
-import { msHtml, wireMs, fpopHtml, chipsHtml, wireFpop, MsUi, num } from '../multiselect';
+import { msHtml, wireMs, chipsHtml, wireFpop, filtersOpen, setFiltersOpen, filtToggleHtml, MsUi, num } from '../multiselect';
 import { esc, fyShift, inr, keepScroll, store } from '../util';
 import { FLOW_GUIDE } from './guide';
 import { readTable } from '../register';
@@ -778,7 +778,7 @@ export class FlowTab {
       { k: 'vch', label: 'Voucher type', opts: vchs.map(v => ({ v, t: v })) },
     ];
     const D = (k: string) => this.lineDefs.find(d => d.k === k)!;
-    const inner = `<div class="fgrid">${(['month', 'acc', 'party', 'vch'] as const).map(k => M(k, D(k).label, D(k).opts)).join('')}
+    const inner = `<div class="fgrid">${(['cat', 'month', 'acc', 'party', 'vch'] as const).map(k => M(k, D(k).label, D(k).opts)).join('')}
         <label>Narration has<input id="flLnar" value="${esc(F.nar)}" placeholder="all these words"/></label>
         <label>Narration does not have<input id="flLnot" value="${esc(F.narNot)}" placeholder="none of these words"/></label>
         <label>Date from<input id="flLfrom" type="date" value="${F.from}"/></label>
@@ -787,18 +787,14 @@ export class FlowTab {
         <label>is<select id="flLdir"><option value="">any sign</option><option value="pos" ${F.dir === 'pos' ? 'selected' : ''}>positive (adds to the row)</option><option value="neg" ${F.dir === 'neg' ? 'selected' : ''}>negative</option></select></label>
         <label>at least ₹<input id="flLmin" value="${esc(F.min)}" inputmode="decimal" placeholder="0"/></label>
         <label>at most ₹<input id="flLmax" value="${esc(F.max)}" inputmode="decimal" placeholder="no limit"/></label></div>`;
-    box.innerHTML = `${this.staleBanner()}<div class="rv-filters compact"><div class="row">
+    const open = filtersOpen();
+    box.innerHTML = `${this.staleBanner()}<div class="rv-filters"><div class="row">
       <label class="grow">Search<input id="flLq" type="search" value="${esc(F.q)}" placeholder="Party, voucher no., narration" style="min-width:0;width:100%"/></label>
-      ${M('cat', 'Flow row', D('cat').opts)}
-      <div class="ms-wrap fp-wrap"><span class="ms-lab">More</span><span id="flLFp"></span></div>
-      <button class="link" id="flLFClear" hidden>Clear</button></div><div id="flLAct"></div></div>
-      <template id="flLInner">${inner}</template>
+      <span id="flLFt"></span>
+      <button class="link" id="flLFClear" hidden>Clear</button></div>
+      <div ${open ? '' : 'hidden'}>${inner}</div><div id="flLAct"></div></div>
       <div id="flLChips" class="row" style="gap:6px;margin:10px 0"></div>
       <div id="flLTbl"></div><div id="flLBar"></div><div id="flLHist"></div>`;
-    // the Filters panel is built once per redraw; its button count and the chips follow every change (drawLineChips)
-    const tpl = $('flLInner') as HTMLTemplateElement;
-    $('flLFp').innerHTML = fpopHtml('lines', 0, tpl.innerHTML, this.msUi.open.has('fp:lines'));
-    tpl.remove();
     wireMs(
       box,
       this.msUi,
@@ -939,7 +935,7 @@ export class FlowTab {
       });
     const act = document.getElementById('flLAct');
     if (!act) return;
-    act.innerHTML = chipsHtml(chips);
+    act.innerHTML = filtersOpen() ? '' : chipsHtml(chips);
     wireFpop(act, this.msUi, (k, v) => {
       if (k === 'date') F.from = F.to = '';
       else if (k === 'amt') Object.assign(F, { dir: '', min: '', max: '' });
@@ -949,10 +945,14 @@ export class FlowTab {
       F.limit = 200;
       this.renderLines();
     });
-    const sm = document.querySelector('#flLFp details.fpop > summary');
-    if (sm) {
-      sm.textContent = chips.length ? `Filters · ${chips.length}` : 'Filters';
-      sm.classList.toggle('on', chips.length > 0);
+    const ft = document.getElementById('flLFt');
+    if (ft) {
+      const n = chips.length + F.cat.size;
+      ft.innerHTML = filtToggleHtml('flLFToggle', filtersOpen(), n);
+      (document.getElementById('flLFToggle') as any).onclick = () => {
+        setFiltersOpen(!filtersOpen());
+        this.renderLines();
+      };
     }
     const clr = document.getElementById('flLFClear');
     if (clr) clr.hidden = !(chips.length || F.cat.size || F.q);

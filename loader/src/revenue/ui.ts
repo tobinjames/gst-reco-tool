@@ -8,7 +8,7 @@ import { processGstr1 } from '../gstr1';
 import type { MatchOptions } from '../recon';
 import { Reader } from '../xlsx';
 import { readRows } from '../integrity';
-import { msHtml, wireMs, fpopHtml, chipsHtml, wireFpop, MsUi, num } from '../multiselect';
+import { msHtml, wireMs, chipsHtml, wireFpop, filtersOpen, setFiltersOpen, filtToggleHtml, MsUi, num } from '../multiselect';
 import { RawRow, Warn, esc, fyShift, inr, keepScroll, r2, store } from '../util';
 import {
   BookDoc,
@@ -1211,10 +1211,6 @@ export class RevenueTab {
       { k: 'side', label: 'Found in', opts: SIDE },
       { k: 'month', label: 'Month', opts: ms.map(m => ({ v: m, t: ymLabel(m) })) },
     ];
-    const reasonOpts = reasons.map(x => ({
-      v: x.code,
-      t: `${x.label} (${r.items.filter(i => i.reason === x.code && (!f.diffOnly || Math.abs(i.g[0] - i.b[0]) + Math.abs(i.g[1] - i.b[1]) > 0.004 || i.userReason)).length})`,
-    }));
     const dateOn = !!(f.from || f.to),
       diffOn = !!(f.dir || f.min || f.max || f.basis !== 'any');
     const chips: { k: string; v: string; t: string }[] = [];
@@ -1238,12 +1234,22 @@ export class RevenueTab {
         <label>is<select data-f="dir">${opt('', 'higher or lower', f.dir)}${opt('up', 'higher in GSTR-1', f.dir)}${opt('down', 'higher in books', f.dir)}</select></label>
         <label>at least ₹<input data-fn="min" value="${esc(f.min)}" inputmode="decimal" placeholder="0"/></label>
         <label>at most ₹<input data-fn="max" value="${esc(f.max)}" inputmode="decimal" placeholder="no limit"/></label></div>`;
-    const filters = `<div class="rv-filters compact"><div class="row">
+    const open = filtersOpen();
+    const filters = `<div class="rv-filters"><div class="row">
         <label class="grow">Search<input data-f="q" value="${esc(f.q)}" placeholder="customer, GSTIN, invoice no. or remark"/></label>
-        ${msHtml('i:reason', 'Reason', reasonOpts, f.reason, this.msUi.open.has('i:reason'))}
-        <div class="ms-wrap fp-wrap"><span class="ms-lab">More</span>${fpopHtml('items', nFilt, inner, this.msUi.open.has('fp:items'))}</div>
+        ${filtToggleHtml('rvFToggle', open, nFilt + f.reason.size)}
         <label class="tg"><input type="checkbox" data-f="diffOnly" ${f.diffOnly ? 'checked' : ''}/> Differences only</label>
-        ${nFilt || f.reason.size || f.q ? '<button class="link" id="rvClear">Clear</button>' : ''}</div>${chipsHtml(chips)}</div>`;
+        ${nFilt || f.reason.size || f.q ? '<button class="link" id="rvClear">Clear</button>' : ''}</div>
+      ${
+        open
+          ? `<div class="fchips">${reasons
+              .map(
+                x =>
+                  `<button class="fchip ${f.reason.has(x.code) ? 'on' : ''}" data-fr="${x.code}">${esc(x.label)} <span>${r.items.filter(i => i.reason === x.code && (!f.diffOnly || Math.abs(i.g[0] - i.b[0]) + Math.abs(i.g[1] - i.b[1]) > 0.004 || i.userReason)).length}</span></button>`,
+              )
+              .join('')}</div>${inner}`
+          : chipsHtml(chips)
+      }</div>`;
     const foot = `<div class="rv-foot top"><span><b>${l.length}</b> entries shown</span><span>Taxable: books ${fmt(tot[0])} · GSTR-1 ${fmt(tot[1])} · diff <b>${fmt(r2(tot[1] - tot[0]))}</b></span><span>Tax: books ${fmt(tot[2])} · GSTR-1 ${fmt(tot[3])} · diff <b>${fmt(r2(tot[3] - tot[2]))}</b></span>${l.length ? `<button class="link" id="rvSelAll">select all ${l.length} shown</button>` : ''}</div>`;
     const bOnly = selItems.filter(i => i.bIds.length && !i.rIds.length),
       gOnly = selItems.filter(i => i.rIds.length && !i.bIds.length),
@@ -1320,6 +1326,16 @@ export class RevenueTab {
           n?.setSelectionRange(n.value.length, n.value.length);
         }, 250);
       };
+    on('#rvFToggle', 'onclick', () => {
+      setFiltersOpen(!filtersOpen());
+      this.renderItems();
+    });
+    on('button[data-fr]', 'onclick', el => {
+      const s = this.f.reason;
+      s.has(el.dataset.fr) ? s.delete(el.dataset.fr) : s.add(el.dataset.fr);
+      this.limit = 200;
+      this.renderItems();
+    });
     wireFpop(box, this.msUi, (k, v) => {
       const F = this.f as any;
       if (k === 'date') F.from = F.to = '';
