@@ -8,6 +8,7 @@ import { processGstr1 } from '../gstr1';
 import type { MatchOptions } from '../recon';
 import { Reader } from '../xlsx';
 import { readRows } from '../integrity';
+import { msHtml, wireMs, MsUi, num } from '../multiselect';
 import { RawRow, Warn, esc, fyShift, inr, r2, store } from '../util';
 import {
   BookDoc,
@@ -73,16 +74,40 @@ interface State {
 }
 interface Filters {
   q: string;
-  party: string;
-  type: string;
-  reason: string;
-  month: string;
+  /** the pick-lists below allow several values at once; empty = no filter */
+  party: Set<string>;
+  type: Set<string>;
+  reason: Set<string>;
+  status: Set<string>;
+  section: Set<string>;
+  side: Set<string>;
+  month: Set<string>;
   from: string;
   to: string;
   diffOnly: boolean;
+  /** which difference the amount filter looks at, its direction (GSTR-1 higher / books higher) and the size (absolute) */
+  basis: 'any' | 'taxable' | 'tax';
+  dir: '' | 'up' | 'down';
+  min: string;
+  max: string;
 }
-const NOF = (): Filters => ({ q: '', party: '', type: '', reason: '', month: '', from: '', to: '', diffOnly: true });
-
+const NOF = (): Filters => ({
+  q: '',
+  party: new Set(),
+  type: new Set(),
+  reason: new Set(),
+  status: new Set(),
+  section: new Set(),
+  side: new Set(),
+  month: new Set(),
+  from: '',
+  to: '',
+  diffOnly: true,
+  basis: 'any',
+  dir: '',
+  min: '',
+  max: '',
+});
 export class RevenueTab {
   private key = '';
   private st: State = { user: emptyUser(), audit: [], imported: [] };
@@ -109,7 +134,20 @@ export class RevenueTab {
   private side: 0 | 1 = 0;
   private g1Key = '';
   private catSel = new Set<string>();
-  private catF = { month: '', cat: '', q: '', status: 'all', limit: 200 };
+  /** pick-lists that are open (kept across redraws) and their scroll position */
+  private msUi: MsUi = { open: new Set(), scroll: {} };
+  private catF = {
+    month: new Set<string>(),
+    cat: new Set<string>(),
+    party: new Set<string>(),
+    dt: new Set<string>(),
+    gst: new Set<string>(),
+    q: '',
+    status: 'all',
+    min: '',
+    max: '',
+    limit: 200,
+  };
   private catHist: { label: string; before: { key: string; old?: { t: string; note?: string } }[] }[] = [];
   constructor(private ctx: () => RevCtx) {
     $('rvBuild').onclick = () => this.build();
@@ -810,16 +848,64 @@ export class RevenueTab {
     const F = this.catF;
     const months = [...new Set(r.docs.map(d => d.ym))].filter(Boolean).sort();
     const cats = [...new Set(r.docs.map(d => d.cat))];
-    const opt = (v: string, t: string, cur: string) =>
-      `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
-    box.innerHTML = `<div class="row" style="gap:12px;flex-wrap:wrap;align-items:end">
-      <label>Month<select id="rvCm">${opt('', 'All months', F.month)}${months.map(m => opt(m, ymLabel(m), F.month)).join('')}</select></label>
-      <label>Category<select id="rvCc">${opt('', 'All categories', F.cat)}${cats.map(c => opt(c, catLabel(c), F.cat)).join('')}</select></label>
+    const parties = [...new Set(r.docs.map(d => d.party || '(no name)'))].sort();
+    const dts = [...new Set(r.docs.map(d => d.dt))].sort();
+    const M = (k: 'month' | 'cat' | 'party' | 'dt' | 'gst', label: string, opts: { v: string; t: string }[]) =>
+      msHtml('c:' + k, label, opts, F[k], this.msUi.open.has('c:' + k));
+    box.innerHTML = `<div class="rv-filters"><div class="row" style="gap:12px;flex-wrap:wrap;align-items:end">
+      ${M(
+        'month',
+        'Month',
+        months.map(m => ({ v: m, t: ymLabel(m) })),
+      )}
+      ${M(
+        'cat',
+        'Category',
+        cats.map(c => ({ v: c, t: catLabel(c) })),
+      )}
+      ${M(
+        'party',
+        'Customer',
+        parties.map(p => ({ v: p, t: p })),
+      )}
+      ${M(
+        'dt',
+        'Document',
+        dts.map(t => ({ v: t, t: t === 'CN' ? 'Credit note' : t === 'DN' ? 'Debit note' : t === 'INV' ? 'Invoice' : t })),
+      )}
+      ${M('gst', 'GSTIN', [
+        { v: 'has', t: 'Has a GSTIN' },
+        { v: 'none', t: 'No GSTIN' },
+      ])}
       <label style="flex:1 1 200px">Search<input id="rvCq" type="search" value="${esc(F.q)}" placeholder="Customer, GSTIN, invoice no." style="min-width:0;width:100%"/></label></div>
+      <div class="row amt" style="margin-top:8px"><span class="ms-lab">Taxable value</span>
+        <label>at least ₹<input id="rvCmin" value="${esc(F.min)}" inputmode="decimal" placeholder="0" style="min-width:0;width:110px"/></label>
+        <label>at most ₹<input id="rvCmax" value="${esc(F.max)}" inputmode="decimal" placeholder="no limit" style="min-width:0;width:110px"/></label>
+        <button class="link" id="rvCClear">Clear filters</button></div></div>
       <div id="rvCChips" class="row" style="gap:6px;margin:10px 0"></div>
       <div id="rvCTbl"></div><div id="rvCBar"></div><div id="rvCHist"></div>`;
-    ($('rvCm') as any).onchange = (e: any) => ((F.month = e.target.value), (F.limit = 200), this.drawCats());
-    ($('rvCc') as any).onchange = (e: any) => ((F.cat = e.target.value), (F.limit = 200), this.drawCats());
+    this.wireMs(
+      box,
+      k => (F as any)[k.slice(2)],
+      () => ((F.limit = 200), this.renderCats()),
+    );
+    ($('rvCmin') as any).oninput = (e: any) => ((F.min = e.target.value), (F.limit = 200), this.drawCats());
+    ($('rvCmax') as any).oninput = (e: any) => ((F.max = e.target.value), (F.limit = 200), this.drawCats());
+    ($('rvCClear') as any).onclick = () => {
+      Object.assign(F, {
+        month: new Set(),
+        cat: new Set(),
+        party: new Set(),
+        dt: new Set(),
+        gst: new Set(),
+        q: '',
+        status: 'all',
+        min: '',
+        max: '',
+        limit: 200,
+      });
+      this.renderCats();
+    };
     ($('rvCq') as any).oninput = (e: any) => ((F.q = e.target.value), (F.limit = 200), this.drawCats());
     this.drawCats();
   }
@@ -858,9 +944,16 @@ export class RevenueTab {
       .querySelectorAll('button')
       .forEach((b: any) => (b.onclick = () => ((F.status = b.dataset.st), (F.limit = 200), this.drawCats())));
     const q = F.q.trim().toLowerCase();
+    const mn = num(F.min),
+      mx = num(F.max);
     const list = all.filter(d => {
-      if (F.month && d.ym !== F.month) return false;
-      if (F.cat && d.cat !== F.cat) return false;
+      if (F.month.size && !F.month.has(d.ym)) return false;
+      if (F.cat.size && !F.cat.has(d.cat)) return false;
+      if (F.party.size && !F.party.has(d.party || '(no name)')) return false;
+      if (F.dt.size && !F.dt.has(d.dt)) return false;
+      if (F.gst.size && !F.gst.has(d.gstin ? 'has' : 'none')) return false;
+      if (mn !== null && d.taxable < mn - 0.005) return false;
+      if (mx !== null && d.taxable > mx + 0.005) return false;
       if (F.status === 'look' && !look(d)) return false;
       if (F.status === 'chg' && !d.changed) return false;
       if (F.status === 'auto' && d.changed) return false;
@@ -979,6 +1072,10 @@ export class RevenueTab {
       );
   }
 
+  private wireMs(box: HTMLElement, get: (key: string) => Set<string>, changed: () => void) {
+    wireMs(box, this.msUi, get, changed);
+  }
+
   // ---------- entries with reasons
   private filtered(): Item[] {
     const r = this.res!,
@@ -987,10 +1084,29 @@ export class RevenueTab {
     const dn = (d: string) => (d ? d.slice(6) + d.slice(3, 5) + d.slice(0, 2) : '');
     return r.items.filter(i => {
       if (f.diffOnly && Math.abs(i.g[0] - i.b[0]) < 0.005 && Math.abs(i.g[1] - i.b[1]) < 0.005 && !i.userReason) return false;
-      if (f.reason && i.reason !== f.reason) return false;
-      if (f.party && (i.party || '(no name)') !== f.party) return false;
-      if (f.type && i.type !== f.type) return false;
-      if (f.month && i.bYm !== f.month && i.gYm !== f.month) return false;
+      if (f.reason.size && !f.reason.has(i.reason)) return false;
+      if (f.party.size && !f.party.has(i.party || '(no name)')) return false;
+      if (f.type.size && !f.type.has(i.type)) return false;
+      if (f.status.size && !f.status.has(i.status)) return false;
+      if (f.section.size && !f.section.has(i.gSection || '(not in GSTR-1)')) return false;
+      if (f.side.size && !f.side.has(i.hasB && i.hasG ? 'both' : i.hasB ? 'books' : 'g1')) return false;
+      if (f.month.size && !f.month.has(i.bYm) && !f.month.has(i.gYm)) return false;
+      if (f.min || f.max || f.dir) {
+        const dT = r2(i.g[0] - i.b[0]),
+          dX = r2(i.g[1] - i.b[1]);
+        const vals = f.basis === 'taxable' ? [dT] : f.basis === 'tax' ? [dX] : [dT, dX];
+        const mn = num(f.min),
+          mx = num(f.max);
+        // for 'either', one of the two differences has to satisfy every condition
+        const ok = vals.some(
+          v =>
+            (f.dir !== 'up' || v > 0) &&
+            (f.dir !== 'down' || v < 0) &&
+            (mn === null || Math.abs(v) >= mn - 0.005) &&
+            (mx === null || Math.abs(v) <= mx + 0.005),
+        );
+        if (!ok) return false;
+      }
       if (f.from && (!i.bDate || dn(i.bDate) < f.from.replace(/-/g, ''))) return false;
       if (f.to && (!i.bDate || dn(i.bDate) > f.to.replace(/-/g, ''))) return false;
       if (q && ![i.party, i.gstin, i.bNo, i.gNo, i.remark].some(x => String(x).toLowerCase().includes(q))) return false;
@@ -1059,6 +1175,11 @@ export class RevenueTab {
     const parties = [...new Set(r.items.map(i => i.party || '(no name)'))].sort();
     const types = [...new Set(r.items.map(i => i.type).filter(Boolean))].sort();
     const reasons = REASONS.filter(x => r.items.some(i => i.reason === x.code));
+    const statuses = [...new Set(r.items.map(i => i.status).filter(Boolean))].sort();
+    const sections = [...new Set(r.items.map(i => i.gSection || '(not in GSTR-1)'))].sort();
+    const O = (a: string[]) => a.map(v => ({ v, t: v }));
+    const ms1 = (k: keyof Filters, label: string, opts: { v: string; t: string }[]) =>
+      msHtml('i:' + k, label, opts, f[k] as Set<string>, this.msUi.open.has('i:' + k));
     const opt = (v: string, label: string, cur: string) =>
       `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
     const reasonSel = (cur: string, attr: string, blank = '— tool —') =>
@@ -1070,18 +1191,35 @@ export class RevenueTab {
     const filters = `<div class="rv-filters"><div class="fchips">${reasons
       .map(
         x =>
-          `<button class="fchip ${f.reason === x.code ? 'on' : ''}" data-fr="${x.code}">${esc(x.label)} <span>${r.items.filter(i => i.reason === x.code && (!f.diffOnly || Math.abs(i.g[0] - i.b[0]) + Math.abs(i.g[1] - i.b[1]) > 0.004 || i.userReason)).length}</span></button>`,
+          `<button class="fchip ${f.reason.has(x.code) ? 'on' : ''}" data-fr="${x.code}">${esc(x.label)} <span>${r.items.filter(i => i.reason === x.code && (!f.diffOnly || Math.abs(i.g[0] - i.b[0]) + Math.abs(i.g[1] - i.b[1]) > 0.004 || i.userReason)).length}</span></button>`,
       )
       .join('')}</div>
       <div class="row">
         <label class="grow">Search<input data-f="q" value="${esc(f.q)}" placeholder="customer, GSTIN, invoice no. or remark"/></label>
-        <label>Customer<select data-f="party"><option value="">All</option>${parties.map(p => opt(p, p, f.party)).join('')}</select></label>
-        <label>Type<select data-f="type"><option value="">All</option>${types.map(t => opt(t, t, f.type)).join('')}</select></label>
-        <label>Month<select data-f="month"><option value="">All</option>${ms.map(m => opt(m, ymLabel(m), f.month)).join('')}</select></label>
+        ${ms1('party', 'Customer', O(parties))}
+        ${ms1('type', 'Type', O(types))}
+        ${ms1('status', 'Status', O(statuses))}
+        ${ms1('section', 'GSTR-1 section', O(sections))}
+        ${ms1('side', 'Found in', [
+          { v: 'both', t: 'Books and GSTR-1' },
+          { v: 'books', t: 'Books only' },
+          { v: 'g1', t: 'GSTR-1 only' },
+        ])}
+        ${ms1(
+          'month',
+          'Month',
+          ms.map(m => ({ v: m, t: ymLabel(m) })),
+        )}
         <label>Invoice date from<input type="date" data-f="from" value="${f.from}" style="min-width:0"/></label>
         <label>to<input type="date" data-f="to" value="${f.to}" style="min-width:0"/></label>
         <label class="tg"><input type="checkbox" data-f="diffOnly" ${f.diffOnly ? 'checked' : ''}/> Differences only</label>
-        <button class="link" id="rvClear">Clear filters</button></div></div>`;
+        <button class="link" id="rvClear">Clear filters</button></div>
+      <div class="row amt"><span class="ms-lab">Difference (GSTR-1 − books)</span>
+        <label>of<select data-f="basis">${opt('any', 'taxable or tax', f.basis)}${opt('taxable', 'taxable value', f.basis)}${opt('tax', 'tax', f.basis)}</select></label>
+        <label>is<select data-f="dir">${opt('', 'higher or lower', f.dir)}${opt('up', 'higher in GSTR-1', f.dir)}${opt('down', 'higher in books', f.dir)}</select></label>
+        <label>at least ₹<input data-fn="min" value="${esc(f.min)}" inputmode="decimal" placeholder="0" style="min-width:0;width:110px"/></label>
+        <label>at most ₹<input data-fn="max" value="${esc(f.max)}" inputmode="decimal" placeholder="no limit" style="min-width:0;width:110px"/></label>
+        <span class="muted small">Size is counted without the sign, so "at least 1,000" finds both +1,000 and −1,000.</span></div></div>`;
     const foot = `<div class="rv-foot top"><span><b>${l.length}</b> entries shown</span><span>Taxable: books ${fmt(tot[0])} · GSTR-1 ${fmt(tot[1])} · diff <b>${fmt(r2(tot[1] - tot[0]))}</b></span><span>Tax: books ${fmt(tot[2])} · GSTR-1 ${fmt(tot[3])} · diff <b>${fmt(r2(tot[3] - tot[2]))}</b></span>${l.length ? `<button class="link" id="rvSelAll">select all ${l.length} shown</button>` : ''}</div>`;
     const bOnly = selItems.filter(i => i.bIds.length && !i.rIds.length),
       gOnly = selItems.filter(i => i.rIds.length && !i.bIds.length),
@@ -1125,6 +1263,27 @@ export class RevenueTab {
       this.limit = 200;
       this.renderItems();
     });
+    box.querySelectorAll('input[data-fn]').forEach((el: any) => {
+      el.oninput = () => {
+        (this.f as any)[el.dataset.fn] = el.value;
+        this.limit = 200;
+        clearTimeout((this as any)._t);
+        (this as any)._t = setTimeout(() => {
+          this.renderItems();
+          const n = $('rvItems').querySelector(`input[data-fn="${el.dataset.fn}"]`);
+          n?.focus();
+          n?.setSelectionRange(n.value.length, n.value.length);
+        }, 400);
+      };
+    });
+    this.wireMs(
+      box,
+      k => (this.f as any)[k.slice(2)],
+      () => {
+        this.limit = 200;
+        this.renderItems();
+      },
+    );
     const q = box.querySelector('input[data-f="q"]');
     if (q)
       q.oninput = () => {
@@ -1138,7 +1297,9 @@ export class RevenueTab {
         }, 250);
       };
     on('button[data-fr]', 'onclick', el => {
-      this.f.reason = this.f.reason === el.dataset.fr ? '' : el.dataset.fr;
+      const s = this.f.reason;
+      s.has(el.dataset.fr) ? s.delete(el.dataset.fr) : s.add(el.dataset.fr);
+      this.limit = 200;
       this.renderItems();
     });
     on('#rvClear', 'onclick', () => {

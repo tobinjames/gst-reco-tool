@@ -46,6 +46,7 @@ import { AuditRow, flowWorkbook } from './workbook';
 import { BLOCK_NAME, Comp, Journal, JournalEdits, Leg, Year, legSig, yearRecon } from './year';
 import { BridgeLine, Itc3, itcThreeWay } from './itc3';
 import { process2b } from '../gstr2b';
+import { msHtml, wireMs, MsUi, num } from '../multiselect';
 import { esc, fyShift, inr, store } from '../util';
 import { FLOW_GUIDE } from './guide';
 import { readTable } from '../register';
@@ -99,7 +100,25 @@ export class FlowTab {
   private stale: { id: string; o: LineOverride }[] = [];
   private carryReport = '';
   private lineSel = new Set<string>();
-  private lineF = { month: '', acc: '', cat: '', q: '', status: 'all', limit: 200 };
+  private lineF = {
+    month: new Set<string>(),
+    acc: new Set<string>(),
+    cat: new Set<string>(),
+    party: new Set<string>(),
+    vch: new Set<string>(),
+    q: '',
+    /** narration contains all of these words / none of these words */
+    nar: '',
+    narNot: '',
+    from: '',
+    to: '',
+    dir: '',
+    min: '',
+    max: '',
+    status: 'all',
+    limit: 200,
+  };
+  private msUi: MsUi = { open: new Set(), scroll: {} };
   private lineHist: { label: string; before: { id: string; old?: LineOverride }[] }[] = [];
   private open = new Set<string>();
   private res: Result | null = null;
@@ -746,18 +765,85 @@ export class FlowTab {
     const accs = [...new Set(rows.map(e => e.line.account))].sort();
     const cats = [...new Set(rows.map(e => e.bucket))];
     const F = this.lineF;
-    const opt = (v: string, t: string, cur: string) =>
-      `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(t)}</option>`;
-    box.innerHTML = `${this.staleBanner()}<div class="row" style="gap:12px;flex-wrap:wrap;align-items:end">
-      <label>Month<select id="flLm">${opt('', 'All months', F.month)}${months.map(m => opt(m, ymLabel(m), F.month)).join('')}</select></label>
-      <label>Account<select id="flLa">${opt('', 'All GST accounts', F.acc)}${accs.map(a => opt(a, a, F.acc)).join('')}</select></label>
-      <label>Flow row<select id="flLc">${opt('', 'All flow rows', F.cat)}${cats.map(c => opt(c, bucketLabel(c), F.cat)).join('')}</select></label>
-      <label style="flex:1 1 200px">Search<input id="flLq" type="search" value="${esc(F.q)}" placeholder="Party, voucher no., narration" style="min-width:0;width:100%"/></label></div>
+    const parties = [...new Set(rows.map(e => e.line.party || '(no party)'))].sort();
+    const vchs = [...new Set(rows.map(e => e.line.vchType).filter(Boolean))].sort();
+    const M = (k: 'month' | 'acc' | 'cat' | 'party' | 'vch', label: string, opts: { v: string; t: string }[]) =>
+      msHtml('l:' + k, label, opts, F[k], this.msUi.open.has('l:' + k));
+    box.innerHTML = `${this.staleBanner()}<div class="rv-filters"><div class="row" style="gap:12px;flex-wrap:wrap;align-items:end">
+      ${M(
+        'month',
+        'Month',
+        months.map(m => ({ v: m, t: ymLabel(m) })),
+      )}
+      ${M(
+        'acc',
+        'GST account',
+        accs.map(a => ({ v: a, t: a })),
+      )}
+      ${M(
+        'cat',
+        'Flow row',
+        cats.map(c => ({ v: c, t: bucketLabel(c) })),
+      )}
+      ${M(
+        'party',
+        'Party',
+        parties.map(p => ({ v: p, t: p })),
+      )}
+      ${M(
+        'vch',
+        'Voucher type',
+        vchs.map(v => ({ v, t: v })),
+      )}
+      <label style="flex:1 1 200px">Search<input id="flLq" type="search" value="${esc(F.q)}" placeholder="Party, voucher no., narration" style="min-width:0;width:100%"/></label>
+      <button class="link" id="flLFClear">Clear filters</button></div>
+      <div class="row amt">
+        <label>Narration has<input id="flLnar" value="${esc(F.nar)}" placeholder="words, all must appear" style="min-width:0;width:200px"/></label>
+        <label>Narration does not have<input id="flLnot" value="${esc(F.narNot)}" placeholder="words, none may appear" style="min-width:0;width:200px"/></label>
+        <label>Date from<input id="flLfrom" type="date" value="${F.from}" style="min-width:0"/></label>
+        <label>to<input id="flLto" type="date" value="${F.to}" style="min-width:0"/></label></div>
+      <div class="row amt"><span class="ms-lab">Amount</span>
+        <label>is<select id="flLdir"><option value="">any sign</option><option value="pos" ${F.dir === 'pos' ? 'selected' : ''}>positive (adds to the row)</option><option value="neg" ${F.dir === 'neg' ? 'selected' : ''}>negative</option></select></label>
+        <label>at least ₹<input id="flLmin" value="${esc(F.min)}" inputmode="decimal" placeholder="0" style="min-width:0;width:110px"/></label>
+        <label>at most ₹<input id="flLmax" value="${esc(F.max)}" inputmode="decimal" placeholder="no limit" style="min-width:0;width:110px"/></label>
+        <span class="muted small">Size is counted without the sign.</span></div></div>
       <div id="flLChips" class="row" style="gap:6px;margin:10px 0"></div>
       <div id="flLTbl"></div><div id="flLBar"></div><div id="flLHist"></div>`;
-    ($('flLm') as any).onchange = (e: any) => ((F.month = e.target.value), (F.limit = 200), this.drawLines());
-    ($('flLa') as any).onchange = (e: any) => ((F.acc = e.target.value), (F.limit = 200), this.drawLines());
-    ($('flLc') as any).onchange = (e: any) => ((F.cat = e.target.value), (F.limit = 200), this.drawLines());
+    wireMs(
+      box,
+      this.msUi,
+      k => (F as any)[k.slice(2)],
+      () => ((F.limit = 200), this.renderLines()),
+    );
+    const txt = (id: string, k: 'nar' | 'narNot' | 'min' | 'max') =>
+      (($(id) as any).oninput = (e: any) => ((F[k] = e.target.value), (F.limit = 200), this.drawLines()));
+    txt('flLnar', 'nar');
+    txt('flLnot', 'narNot');
+    txt('flLmin', 'min');
+    txt('flLmax', 'max');
+    ($('flLfrom') as any).onchange = (e: any) => ((F.from = e.target.value), (F.limit = 200), this.drawLines());
+    ($('flLto') as any).onchange = (e: any) => ((F.to = e.target.value), (F.limit = 200), this.drawLines());
+    ($('flLdir') as any).onchange = (e: any) => ((F.dir = e.target.value), (F.limit = 200), this.drawLines());
+    ($('flLFClear') as any).onclick = () => {
+      Object.assign(F, {
+        month: new Set(),
+        acc: new Set(),
+        cat: new Set(),
+        party: new Set(),
+        vch: new Set(),
+        q: '',
+        nar: '',
+        narNot: '',
+        from: '',
+        to: '',
+        dir: '',
+        min: '',
+        max: '',
+        status: 'all',
+        limit: 200,
+      });
+      this.renderLines();
+    };
     ($('flLq') as any).oninput = (e: any) => ((F.q = e.target.value), (F.limit = 200), this.drawLines());
     this.wireStale();
     this.drawLines();
@@ -868,10 +954,36 @@ export class FlowTab {
     $('flLChips')
       .querySelectorAll('button')
       .forEach((b: any) => (b.onclick = () => ((F.status = b.dataset.st), (F.limit = 200), this.drawLines())));
+    const dn = (d: string) => (d ? d.slice(6) + d.slice(3, 5) + d.slice(0, 2) : '');
+    const words = (s: string) =>
+      s
+        .toLowerCase()
+        .split(/[\s,]+/)
+        .filter(Boolean);
+    const nar = words(F.nar),
+      narNot = words(F.narNot);
+    const mn = num(F.min),
+      mx = num(F.max);
+    const valOf = (e: BEntry) => (bucketOf(e.bucket)?.sign ?? 1) * e.effect;
     const list = all.filter(e => {
-      if (F.month && ymOfDate(e.line.date) !== F.month) return false;
-      if (F.acc && e.line.account !== F.acc) return false;
-      if (F.cat && e.bucket !== F.cat) return false;
+      if (F.month.size && !F.month.has(ymOfDate(e.line.date))) return false;
+      if (F.acc.size && !F.acc.has(e.line.account)) return false;
+      if (F.cat.size && !F.cat.has(e.bucket)) return false;
+      if (F.party.size && !F.party.has(e.line.party || '(no party)')) return false;
+      if (F.vch.size && !F.vch.has(e.line.vchType)) return false;
+      if (F.from && dn(e.line.date) < F.from.replace(/-/g, '')) return false;
+      if (F.to && dn(e.line.date) > F.to.replace(/-/g, '')) return false;
+      if (nar.length || narNot.length) {
+        const t = (e.line.narration || '').toLowerCase();
+        if (!nar.every(w => t.includes(w)) || narNot.some(w => t.includes(w))) return false;
+      }
+      if (F.dir || mn !== null || mx !== null) {
+        const v = valOf(e);
+        if (F.dir === 'pos' && !(v > 0)) return false;
+        if (F.dir === 'neg' && !(v < 0)) return false;
+        if (mn !== null && Math.abs(v) < mn - 0.005) return false;
+        if (mx !== null && Math.abs(v) > mx + 0.005) return false;
+      }
       if (F.status === 'un' && e.bucket !== UNMAPPED) return false;
       if (F.status === 'chg' && !changed(e)) return false;
       if (F.status === 'auto' && (changed(e) || e.bucket === UNMAPPED)) return false;
