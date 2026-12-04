@@ -1241,7 +1241,7 @@ export class RevenueTab {
     const filters = `<div class="rv-filters compact"><div class="row">
         <label class="grow">Search<input data-f="q" value="${esc(f.q)}" placeholder="customer, GSTIN, invoice no. or remark"/></label>
         ${msHtml('i:reason', 'Reason', reasonOpts, f.reason, this.msUi.open.has('i:reason'))}
-        <div class="ms-wrap"><span class="ms-lab">More</span>${fpopHtml('items', nFilt, inner, this.msUi.open.has('fp:items'))}</div>
+        <div class="ms-wrap fp-wrap"><span class="ms-lab">More</span>${fpopHtml('items', nFilt, inner, this.msUi.open.has('fp:items'))}</div>
         <label class="tg"><input type="checkbox" data-f="diffOnly" ${f.diffOnly ? 'checked' : ''}/> Differences only</label>
         ${nFilt || f.reason.size || f.q ? '<button class="link" id="rvClear">Clear</button>' : ''}</div>${chipsHtml(chips)}</div>`;
     const foot = `<div class="rv-foot top"><span><b>${l.length}</b> entries shown</span><span>Taxable: books ${fmt(tot[0])} · GSTR-1 ${fmt(tot[1])} · diff <b>${fmt(r2(tot[1] - tot[0]))}</b></span><span>Tax: books ${fmt(tot[2])} · GSTR-1 ${fmt(tot[3])} · diff <b>${fmt(r2(tot[3] - tot[2]))}</b></span>${l.length ? `<button class="link" id="rvSelAll">select all ${l.length} shown</button>` : ''}</div>`;
