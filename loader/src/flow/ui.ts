@@ -46,7 +46,7 @@ import { AuditRow, flowWorkbook } from './workbook';
 import { BLOCK_NAME, Comp, Journal, JournalEdits, Leg, Year, legSig, yearRecon } from './year';
 import { BridgeLine, Itc3, itcThreeWay } from './itc3';
 import { process2b } from '../gstr2b';
-import { msHtml, wireMs, MsUi, num } from '../multiselect';
+import { msHtml, wireMs, fpopHtml, chipsHtml, wireFpop, MsUi, num } from '../multiselect';
 import { esc, fyShift, inr, keepScroll, store } from '../util';
 import { FLOW_GUIDE } from './guide';
 import { readTable } from '../register';
@@ -119,6 +119,7 @@ export class FlowTab {
     limit: 200,
   };
   private msUi: MsUi = { open: new Set(), scroll: {} };
+  private lineDefs: { k: 'month' | 'acc' | 'cat' | 'party' | 'vch'; label: string; opts: { v: string; t: string }[] }[] = [];
   private lineHist: { label: string; before: { id: string; old?: LineOverride }[] }[] = [];
   private open = new Set<string>();
   private res: Result | null = null;
@@ -769,52 +770,50 @@ export class FlowTab {
     const vchs = [...new Set(rows.map(e => e.line.vchType).filter(Boolean))].sort();
     const M = (k: 'month' | 'acc' | 'cat' | 'party' | 'vch', label: string, opts: { v: string; t: string }[]) =>
       msHtml('l:' + k, label, opts, F[k], this.msUi.open.has('l:' + k));
-    box.innerHTML = `${this.staleBanner()}<div class="rv-filters"><div class="row" style="gap:12px;flex-wrap:wrap;align-items:end">
-      ${M(
-        'month',
-        'Month',
-        months.map(m => ({ v: m, t: ymLabel(m) })),
-      )}
-      ${M(
-        'acc',
-        'GST account',
-        accs.map(a => ({ v: a, t: a })),
-      )}
-      ${M(
-        'cat',
-        'Flow row',
-        cats.map(c => ({ v: c, t: bucketLabel(c) })),
-      )}
-      ${M(
-        'party',
-        'Party',
-        parties.map(p => ({ v: p, t: p })),
-      )}
-      ${M(
-        'vch',
-        'Voucher type',
-        vchs.map(v => ({ v, t: v })),
-      )}
-      <label style="flex:1 1 200px">Search<input id="flLq" type="search" value="${esc(F.q)}" placeholder="Party, voucher no., narration" style="min-width:0;width:100%"/></label>
-      <button class="link" id="flLFClear">Clear filters</button></div>
-      <div class="row amt">
-        <label>Narration has<input id="flLnar" value="${esc(F.nar)}" placeholder="words, all must appear" style="min-width:0;width:200px"/></label>
-        <label>Narration does not have<input id="flLnot" value="${esc(F.narNot)}" placeholder="words, none may appear" style="min-width:0;width:200px"/></label>
-        <label>Date from<input id="flLfrom" type="date" value="${F.from}" style="min-width:0"/></label>
-        <label>to<input id="flLto" type="date" value="${F.to}" style="min-width:0"/></label></div>
-      <div class="row amt"><span class="ms-lab">Amount</span>
+    this.lineDefs = [
+      { k: 'month', label: 'Month', opts: months.map(m => ({ v: m, t: ymLabel(m) })) },
+      { k: 'acc', label: 'GST account', opts: accs.map(a => ({ v: a, t: a })) },
+      { k: 'cat', label: 'Flow row', opts: cats.map(c => ({ v: c, t: bucketLabel(c) })) },
+      { k: 'party', label: 'Party', opts: parties.map(p => ({ v: p, t: p })) },
+      { k: 'vch', label: 'Voucher type', opts: vchs.map(v => ({ v, t: v })) },
+    ];
+    const D = (k: string) => this.lineDefs.find(d => d.k === k)!;
+    const inner = `<div class="fgrid">${(['month', 'acc', 'party', 'vch'] as const).map(k => M(k, D(k).label, D(k).opts)).join('')}
+        <label>Narration has<input id="flLnar" value="${esc(F.nar)}" placeholder="all these words"/></label>
+        <label>Narration does not have<input id="flLnot" value="${esc(F.narNot)}" placeholder="none of these words"/></label>
+        <label>Date from<input id="flLfrom" type="date" value="${F.from}"/></label>
+        <label>to<input id="flLto" type="date" value="${F.to}"/></label></div>
+      <div class="fgrid amt"><span class="ms-lab" style="grid-column:1/-1">Amount, size without the sign</span>
         <label>is<select id="flLdir"><option value="">any sign</option><option value="pos" ${F.dir === 'pos' ? 'selected' : ''}>positive (adds to the row)</option><option value="neg" ${F.dir === 'neg' ? 'selected' : ''}>negative</option></select></label>
-        <label>at least ₹<input id="flLmin" value="${esc(F.min)}" inputmode="decimal" placeholder="0" style="min-width:0;width:110px"/></label>
-        <label>at most ₹<input id="flLmax" value="${esc(F.max)}" inputmode="decimal" placeholder="no limit" style="min-width:0;width:110px"/></label>
-        <span class="muted small">Size is counted without the sign.</span></div></div>
+        <label>at least ₹<input id="flLmin" value="${esc(F.min)}" inputmode="decimal" placeholder="0"/></label>
+        <label>at most ₹<input id="flLmax" value="${esc(F.max)}" inputmode="decimal" placeholder="no limit"/></label></div>`;
+    box.innerHTML = `${this.staleBanner()}<div class="rv-filters compact"><div class="row">
+      <label class="grow">Search<input id="flLq" type="search" value="${esc(F.q)}" placeholder="Party, voucher no., narration" style="min-width:0;width:100%"/></label>
+      ${M('cat', 'Flow row', D('cat').opts)}
+      <div class="ms-wrap"><span class="ms-lab">More</span><span id="flLFp"></span></div>
+      <button class="link" id="flLFClear" hidden>Clear</button></div><div id="flLAct"></div></div>
+      <template id="flLInner">${inner}</template>
       <div id="flLChips" class="row" style="gap:6px;margin:10px 0"></div>
       <div id="flLTbl"></div><div id="flLBar"></div><div id="flLHist"></div>`;
+    // the Filters panel is built once per redraw; its button count and the chips follow every change (drawLineChips)
+    const tpl = $('flLInner') as HTMLTemplateElement;
+    $('flLFp').innerHTML = fpopHtml('lines', 0, tpl.innerHTML, this.msUi.open.has('fp:lines'));
+    tpl.remove();
     wireMs(
       box,
       this.msUi,
       k => (F as any)[k.slice(2)],
       () => ((F.limit = 200), this.renderLines()),
     );
+    wireFpop(box, this.msUi, (k, v) => {
+      if (k === 'date') F.from = F.to = '';
+      else if (k === 'amt') Object.assign(F, { dir: '', min: '', max: '' });
+      else if (k === 'nar') F.nar = '';
+      else if (k === 'narNot') F.narNot = '';
+      else (F as any)[k].delete(v);
+      F.limit = 200;
+      this.renderLines();
+    });
     const txt = (id: string, k: 'nar' | 'narNot' | 'min' | 'max') =>
       (($(id) as any).oninput = (e: any) => ((F[k] = e.target.value), (F.limit = 200), this.drawLines()));
     txt('flLnar', 'nar');
@@ -922,7 +921,45 @@ export class FlowTab {
       };
   }
 
+  /** chips for the filters in use, and the count on the Filters button */
+  private drawLineChips() {
+    const F = this.lineF;
+    const chips: { k: string; v: string; t: string }[] = [];
+    for (const d of this.lineDefs)
+      if (d.k !== 'cat')
+        for (const v of F[d.k]) chips.push({ k: d.k, v, t: `${d.label}: ${d.opts.find(o => o.v === v)?.t || v}` });
+    if (F.nar) chips.push({ k: 'nar', v: '', t: `Narration has: ${F.nar}` });
+    if (F.narNot) chips.push({ k: 'narNot', v: '', t: `Narration without: ${F.narNot}` });
+    if (F.from || F.to) chips.push({ k: 'date', v: '', t: `Date: ${F.from || '…'} to ${F.to || '…'}` });
+    if (F.dir || F.min || F.max)
+      chips.push({
+        k: 'amt',
+        v: '',
+        t: `Amount${F.dir === 'pos' ? ' positive' : F.dir === 'neg' ? ' negative' : ''}${F.min ? ' ≥ ' + F.min : ''}${F.max ? ' ≤ ' + F.max : ''}`,
+      });
+    const act = document.getElementById('flLAct');
+    if (!act) return;
+    act.innerHTML = chipsHtml(chips);
+    wireFpop(act, this.msUi, (k, v) => {
+      if (k === 'date') F.from = F.to = '';
+      else if (k === 'amt') Object.assign(F, { dir: '', min: '', max: '' });
+      else if (k === 'nar') F.nar = '';
+      else if (k === 'narNot') F.narNot = '';
+      else (F as any)[k].delete(v);
+      F.limit = 200;
+      this.renderLines();
+    });
+    const sm = document.querySelector('#flLFp details.fpop > summary');
+    if (sm) {
+      sm.textContent = chips.length ? `Filters · ${chips.length}` : 'Filters';
+      sm.classList.toggle('on', chips.length > 0);
+    }
+    const clr = document.getElementById('flLFClear');
+    if (clr) clr.hidden = !(chips.length || F.cat.size || F.q);
+  }
+
   private drawLines() {
+    this.drawLineChips();
     keepScroll(() => this.drawLinesNow());
   }
   private drawLinesNow() {
