@@ -1055,6 +1055,99 @@
       .rv-filters label.grow input {
         width: 100%;
       }
+      /* full screen for the invoice lists (fullscreen.ts) */
+      .fs-btn {
+        justify-self: end;
+        margin: 0 0 6px auto;
+        display: block;
+      }
+      .fs-btn.fs-on {
+        position: fixed;
+        top: 10px;
+        right: 16px;
+        z-index: 1001;
+      }
+      body.fsopen {
+        overflow: hidden;
+      }
+      .fsmode {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: #fff;
+        overflow: auto;
+        padding: 52px 20px 20px;
+      }
+      .fsmode .tablewrap,
+      .fsmode .rv-tw {
+        max-height: calc(100vh - 300px) !important;
+      }
+      .ms-wrap {
+        display: grid;
+        gap: 3px;
+        position: relative;
+      }
+      .ms-lab {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .rv-filters .row.amt {
+        align-items: end;
+      }
+      details.ms > summary {
+        list-style: none;
+        cursor: pointer;
+        padding: 7px 28px 7px 10px;
+        border: 1px solid var(--line-2);
+        border-radius: var(--r-sm);
+        background: #fff;
+        font-size: 13.5px;
+        min-width: 110px;
+        max-width: 220px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      details.ms > summary::-webkit-details-marker {
+        display: none;
+      }
+      details.ms > summary.on {
+        border-color: #2c388e;
+        background: #eef0fa;
+        font-weight: 600;
+      }
+      .ms-pop {
+        position: absolute;
+        z-index: 30;
+        margin-top: 4px;
+        min-width: 220px;
+        max-width: 340px;
+        background: #fff;
+        border: 1px solid var(--line-2);
+        border-radius: var(--r-sm);
+        box-shadow: 0 8px 24px rgba(20, 24, 60, 0.18);
+        padding: 8px;
+      }
+      .ms-pop .ms-q {
+        width: 100%;
+        margin-bottom: 4px;
+      }
+      .ms-list {
+        max-height: 240px;
+        overflow: auto;
+        display: grid;
+      }
+      .ms-list label {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 3px 4px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .ms-list label[hidden] {
+        display: none;
+      }
       .fchips {
         display: flex;
         flex-wrap: wrap;
