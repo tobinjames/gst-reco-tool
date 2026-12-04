@@ -169,12 +169,14 @@
       /* the bar's own wrapper must be the sticky element: a sticky child cannot leave its parent */
       #rvcard .rv-sel,
       #rvCBar,
+      #flLBar,
       #rvItems > .rv-sel {
         position: sticky;
         bottom: 72px;
         z-index: 3;
       }
-      #rvCBar .rv-sel {
+      #rvCBar .rv-sel,
+      #flLBar .rv-sel {
         position: static;
       }
       /* hero */
