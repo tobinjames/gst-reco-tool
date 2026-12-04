@@ -32,6 +32,8 @@ import { checklistHtml } from './checklist';
 import { packEntries, packName, packZip, rememberWorkbook } from './pack';
 import { Restored, addStateSheets, applyState, packState, readSavedFiles, setStateProvider, undoState } from './state';
 import { Reader } from './xlsx';
+import { attachFullscreen } from './fullscreen';
+import { attachColResize } from './colresize';
 import { isAutoHeader, zohoPrepare, ZohoKind } from './zoho';
 import { applyAliases, nameKey, supplierSuggestions, suppliersFrom2B } from './suppliers';
 import {
@@ -1392,6 +1394,8 @@ const settings = new SettingsCard(
     if (u) u.onclick = undoRestore;
   },
 );
+for (const id of ['rv', 'flLines', 'rvCats', 'rvItems']) attachFullscreen(document.getElementById(id));
+for (const id of ['rv', 'flLines', 'rvCats', 'rvItems']) attachColResize(document.getElementById(id));
 const review = new Review(
   $('rvcard'),
   $('rv'),
