@@ -1,5 +1,5 @@
 // Tick-box drop-downs (pick several values of a filter at once) shared by the invoice and line lists.
-import { esc } from './util';
+import { esc, keepScroll } from './util';
 
 export interface MsUi {
   /** drop-downs that are open (kept across redraws of the list) and the scroll position of their lists */
@@ -32,13 +32,13 @@ export function wireMs(box: HTMLElement, ui: MsUi, get: (key: string) => Set<str
         const s = get(key);
         c.checked ? s.add(c.dataset.msv) : s.delete(c.dataset.msv);
         ui.scroll[key] = list.scrollTop;
-        changed();
+        keepScroll(changed);
       };
     });
     d.querySelector('[data-msclr]')!.onclick = () => {
       get(key).clear();
       ui.scroll[key] = 0;
-      changed();
+      keepScroll(changed);
     };
     const q = d.querySelector('.ms-q');
     if (q)
@@ -49,12 +49,34 @@ export function wireMs(box: HTMLElement, ui: MsUi, get: (key: string) => Set<str
   });
 }
 
+/** a "Filters" button that opens a panel holding the less used filters, so the list gets the room */
+export function fpopHtml(key: string, active: number, inner: string, open: boolean) {
+  return `<details class="fpop" data-fp="${key}" ${open ? 'open' : ''}><summary class="${active ? 'on' : ''}">Filters${active ? ` · ${active}` : ''}</summary><div class="fpop-body">${inner}</div></details>`;
+}
+
+/** the filters in use as small chips, each removable */
+export function chipsHtml(chips: { k: string; v: string; t: string }[]) {
+  return chips.length
+    ? `<div class="achips">${chips.map(c => `<button type="button" class="achip" data-ck="${esc(c.k)}" data-cv="${esc(c.v)}" title="Remove this filter">${esc(c.t)} ✕</button>`).join('')}</div>`
+    : '';
+}
+
+export function wireFpop(box: HTMLElement, ui: MsUi, onRemove: (k: string, v: string) => void) {
+  box.querySelectorAll('details.fpop').forEach((d: any) => {
+    const key = 'fp:' + d.dataset.fp;
+    d.ontoggle = () => (d.open ? ui.open.add(key) : ui.open.delete(key));
+  });
+  box
+    .querySelectorAll('button[data-ck]')
+    .forEach((b: any) => (b.onclick = () => keepScroll(() => onRemove(b.dataset.ck, b.dataset.cv))));
+}
+
 let docWired = false;
 if (!docWired) {
   docWired = true;
   document.addEventListener('click', e => {
     const t = e.target as HTMLElement;
-    document.querySelectorAll('details.ms[open]').forEach((d: any) => {
+    document.querySelectorAll('details.ms[open], details.fpop[open]').forEach((d: any) => {
       if (!d.contains(t)) d.open = false;
     });
   });
