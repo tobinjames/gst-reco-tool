@@ -1,6 +1,6 @@
 // Matching options, manual matches and "keep apart" (code X). Run: npx tsx test/match.test.ts (or npm test for all)
 import assert from 'assert/strict';
-import { DEFAULT_MATCH, MATCH_PRESETS, MatchOptions, eligMarkOf, reconPurchases } from '../src/recon';
+import { DEFAULT_MATCH, MATCH_PRESETS, MatchOptions, eligMarkOf, reconPurchases, reconSales } from '../src/recon';
 import { withHelpers } from '../src/reconsheets';
 
 const G = '27AABCS1234F1Z5',
@@ -139,4 +139,56 @@ assert.equal(eligMarkOf('Blocked 17(5) (you)'), 'BLOCKED');
 assert.equal(eligMarkOf('Availed'), '');
 const hf = withHelpers([er])[0].map((v: any) => (v && v.f) || '');
 assert.match(hf[32], /LEFT\(\$?X\$?16,10\)<>"Ineligible"/);
+// sales: an export invoice the register read as exempt / B2C (no POS, no tax) still matches GSTR-1 EXP by number
+{
+  const g1 = (no: string, key: string, tx: number, ix: number) => [
+    key,
+    tx,
+    0,
+    0,
+    ix,
+    0,
+    '2025-26',
+    '042025',
+    'EXP',
+    'INV',
+    no,
+    '10-04-2025',
+    '2025-26',
+    '',
+    '',
+    0,
+    'N',
+    'f',
+  ];
+  const bs = (no: string, type: string, tx: number, ix: number) => [
+    '10-04-2025',
+    no,
+    'Foreign Co',
+    '',
+    '',
+    type,
+    'INV',
+    '',
+    '',
+    '',
+    0,
+    tx,
+    0,
+    0,
+    ix,
+    0,
+  ];
+  const sr = reconSales(
+    [bs('EXP/001', 'EXEMPT', 50000, 0), bs('EXP/002', 'B2C', 100000, 18000)],
+    [g1('EXP/001', '5A', 50000, 0), g1('EXP/002', '4C', 100000, 18000)],
+    '2025-26',
+    '2026-27',
+    new Map(),
+  );
+  assert.deepEqual(
+    sr.rows.map((r: any) => r[0]),
+    ['Matched', 'Matched'],
+  );
+}
 console.log('match.ts: all checks passed');
