@@ -166,10 +166,16 @@
       table.rv tr.click-row:hover td {
         background: var(--tint);
       }
-      #rvcard .rv-sel {
+      /* the bar's own wrapper must be the sticky element: a sticky child cannot leave its parent */
+      #rvcard .rv-sel,
+      #rvCBar,
+      #rvItems > .rv-sel {
         position: sticky;
-        bottom: 56px;
+        bottom: 72px;
         z-index: 3;
+      }
+      #rvCBar .rv-sel {
+        position: static;
       }
       /* hero */
       .hero {
@@ -2996,6 +3002,14 @@
       <section class="card" data-tabs="revenue" id="rv-st2">
         <h2><span class="num">6</span> Reconciliation: GSTR-1 to GSTR-3B</h2>
         <div id="rvSt2"></div>
+      </section>
+      <section class="card" data-tabs="revenue" id="rv-catsum">
+        <h2><span class="num">7</span> Category-wise summary</h2>
+        <p class="muted">
+          Books sales by category, after your changes under Check categories: number of invoices, taxable value and tax, and the
+          same month by month. Credit notes reduce their category.
+        </p>
+        <div id="rvCatSum"></div>
       </section>
       <section class="card" data-tabs="revenue" id="rv-cats">
         <h2><span class="num">7</span> Books invoices: check the category</h2>
