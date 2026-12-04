@@ -1055,6 +1055,245 @@
       .rv-filters label.grow input {
         width: 100%;
       }
+      /* full screen for the invoice lists (fullscreen.ts) */
+      .fs-btn {
+        justify-self: end;
+        margin: 0 0 6px auto;
+        display: block;
+      }
+      .fs-btn.fs-on {
+        position: fixed;
+        top: 10px;
+        right: 16px;
+        z-index: 1001;
+      }
+      body.fsopen {
+        overflow: hidden;
+      }
+      .fsmode {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        background: #fff;
+        overflow: auto;
+        padding: 52px 20px 20px;
+      }
+      .fsmode .tablewrap,
+      .fsmode .rv-tw {
+        max-height: calc(100vh - 300px) !important;
+      }
+      /* compact filters: one slim row, the rest in a Filters panel, active filters as chips */
+      .rv-filters.compact {
+        padding: 8px 12px;
+        gap: 6px;
+      }
+      .rv-filters.compact .row {
+        align-items: end;
+      }
+      details.fpop,
+      .ms-wrap.fp-wrap {
+        position: static;
+      }
+      .rv-filters.compact > .row {
+        position: relative;
+      }
+      .fgrid .ms-wrap:nth-child(3n) .ms-pop {
+        right: 0;
+      }
+      .fgrid .ms-wrap {
+        min-width: 0;
+      }
+      .fgrid details.ms > summary {
+        max-width: none;
+        width: 100%;
+        box-sizing: border-box;
+      }
+      details.fpop > summary {
+        list-style: none;
+        cursor: pointer;
+        padding: 7px 14px;
+        border: 1px solid var(--line-2);
+        border-radius: var(--r-sm);
+        background: #fff;
+        font-size: 13.5px;
+        white-space: nowrap;
+      }
+      details.fpop > summary::-webkit-details-marker,
+      details.ms > summary::marker {
+        display: none;
+      }
+      details.fpop > summary.on {
+        border-color: #2c388e;
+        background: #eef0fa;
+        font-weight: 600;
+      }
+      .fpop-body {
+        position: absolute;
+        z-index: 40;
+        top: 100%;
+        left: 0;
+        margin-top: 4px;
+        right: 0;
+        background: #fff;
+        border: 1px solid var(--line-2);
+        border-radius: var(--r-sm);
+        box-shadow: 0 10px 28px rgba(20, 24, 60, 0.2);
+        padding: 12px;
+        display: grid;
+        gap: 12px;
+      }
+      .fgrid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+        gap: 10px 12px;
+        align-items: end;
+      }
+      .fgrid > label {
+        display: grid;
+        gap: 3px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .fgrid input,
+      .fgrid select {
+        width: 100%;
+        min-width: 0;
+      }
+      .achips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+      button.achip {
+        background: #eef0fa;
+        color: #2c388e;
+        border: 1px solid #c9cfee;
+        box-shadow: none;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      table.rv select[data-ir] {
+        max-width: 150px;
+        text-overflow: ellipsis;
+      }
+      /* resizable columns (colresize.ts) */
+      th .rs-h {
+        position: absolute;
+        top: 0;
+        right: -3px;
+        width: 8px;
+        height: 100%;
+        cursor: col-resize;
+        z-index: 3;
+      }
+      th .rs-h:hover,
+      body.rs-drag th .rs-h {
+        background: rgba(44, 56, 142, 0.25);
+      }
+      body.rs-drag {
+        cursor: col-resize;
+        user-select: none;
+      }
+      table.rs-fixed {
+        table-layout: fixed;
+        max-width: none;
+      }
+      table.rs-fixed td {
+        overflow-wrap: anywhere;
+      }
+      table.rs-fixed td select,
+      table.rs-fixed td input.remark {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0;
+      }
+      .ms-wrap {
+        display: grid;
+        gap: 3px;
+        position: relative;
+      }
+      .ms-lab {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .rv-filters .row.amt {
+        align-items: end;
+      }
+      details.ms > summary {
+        list-style: none;
+        cursor: pointer;
+        padding: 7px 28px 7px 10px;
+        border: 1px solid var(--line-2);
+        border-radius: var(--r-sm);
+        background: #fff;
+        font-size: 13.5px;
+        min-width: 110px;
+        max-width: 220px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      details.ms > summary::-webkit-details-marker {
+        display: none;
+      }
+      details.ms > summary.on {
+        border-color: #2c388e;
+        background: #eef0fa;
+        font-weight: 600;
+      }
+      .ms-pop {
+        position: absolute;
+        z-index: 30;
+        margin-top: 4px;
+        min-width: 220px;
+        max-width: 340px;
+        background: #fff;
+        border: 1px solid var(--line-2);
+        border-radius: var(--r-sm);
+        box-shadow: 0 8px 24px rgba(20, 24, 60, 0.18);
+        padding: 8px;
+      }
+      .ms-pop .ms-q {
+        width: 100%;
+        margin-bottom: 4px;
+      }
+      .ms-list {
+        max-height: 240px;
+        overflow: auto;
+        display: grid;
+      }
+      .ms-list label {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 3px 4px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .ms-pop .ms-list label {
+        display: flex !important;
+        flex-direction: row;
+        justify-content: flex-start;
+        align-items: center;
+        gap: 8px;
+        text-align: left;
+        color: var(--text);
+        font-size: 13px;
+        white-space: normal;
+      }
+      .ms-pop .ms-list input[type='checkbox'] {
+        width: 16px !important;
+        height: 16px;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        flex: none;
+      }
+      .ms-list label[hidden] {
+        display: none;
+      }
       .fchips {
         display: flex;
         flex-wrap: wrap;
