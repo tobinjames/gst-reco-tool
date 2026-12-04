@@ -47,7 +47,7 @@ import { BLOCK_NAME, Comp, Journal, JournalEdits, Leg, Year, legSig, yearRecon }
 import { BridgeLine, Itc3, itcThreeWay } from './itc3';
 import { process2b } from '../gstr2b';
 import { msHtml, wireMs, MsUi, num } from '../multiselect';
-import { esc, fyShift, inr, store } from '../util';
+import { esc, fyShift, inr, keepScroll, store } from '../util';
 import { FLOW_GUIDE } from './guide';
 import { readTable } from '../register';
 import { Settings, describe } from '../settings';
@@ -923,6 +923,9 @@ export class FlowTab {
   }
 
   private drawLines() {
+    keepScroll(() => this.drawLinesNow());
+  }
+  private drawLinesNow() {
     const r = this.res;
     if (!r) return;
     const F = this.lineF,

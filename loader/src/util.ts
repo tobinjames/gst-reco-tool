@@ -115,3 +115,27 @@ export const store = {
     }
   },
 };
+
+/**
+ * Run a redraw that replaces a block of the page (a list with tick boxes, say) and keep the page, and any scrolled
+ * table inside it, exactly where the user was. Without this the page gets briefly shorter and the browser jumps up.
+ */
+export function keepScroll<T>(fn: () => T): T {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return fn();
+  const x = window.scrollX,
+    y = window.scrollY;
+  const wraps = [...document.querySelectorAll<HTMLElement>('.tablewrap')].map(e => [e, e.scrollTop, e.scrollLeft] as const);
+  try {
+    return fn();
+  } finally {
+    // the table may have been replaced by the redraw: find its new copy by position in the page
+    const now = [...document.querySelectorAll<HTMLElement>('.tablewrap')];
+    wraps.forEach(([, t, l], i) => {
+      if (now[i] && (now[i].scrollTop !== t || now[i].scrollLeft !== l)) {
+        now[i].scrollTop = t;
+        now[i].scrollLeft = l;
+      }
+    });
+    if (Math.abs(window.scrollY - y) > 1 || Math.abs(window.scrollX - x) > 1) window.scrollTo(x, y);
+  }
+}
