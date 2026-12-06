@@ -1,6 +1,7 @@
 // Help & guide: the in-app manual (how to use the tool, how each tab matches and explains, how to export each report,
 // how to save and reuse a workpaper). The page is plain HTML built here; the export steps come from the same lists the
 // tabs show (flow/guide.ts, revenue/guide.ts), so they cannot drift apart. Menu paths are as of November 2026.
+import { gstr9HelpHtml } from './gstr9help';
 import { FLOW_GUIDE, GuideItem } from './flow/guide';
 import { REV_GUIDE } from './revenue/guide';
 import { REASONS } from './revenue/engine';
@@ -45,6 +46,7 @@ export const HELP_SECTIONS: [string, string][] = [
   ['h-flow', 'GST ledger flow'],
   ['h-rev', 'Revenue reco'],
   ['h-annual', 'Annual return (GSTR-9 / 9C)'],
+  ['h-gstr9', 'GSTR-9 explained (FY 2025-26)'],
   ['h-settings', 'Matching settings explained'],
   ['h-wp', 'Saving and reusing a workpaper'],
   ['h-files', 'Getting the files'],
@@ -133,8 +135,9 @@ export function helpHtml(): string {
     </table>
     <p>You can filter by status, party or period with totals, select documents and <b>match</b> them by hand (one to many is fine) or <b>keep apart</b> (code X). On the purchases side you can also select books invoices and <b>Mark as RCM</b> (reverse charge: the supplier did not charge GST, so the invoice is not an ordinary 2B invoice). Marked invoices found in 2B match as usual with an RCM note; the rest (and unregistered suppliers) go to Not compared, with ITC via 3B 4A(3) after the tax is paid in cash. If your register already has a supply-type / reverse-charge column, map it in step 2 and no marking is needed. Every change is listed under "Your changes" with an undo, and becomes a Match code in the workbook.</p>
     <h3>GSTR-9 category of every invoice</h3>
-    <p>The 2B status says whether an invoice matched. The <b>GSTR-9 category</b> says where the credit goes in the annual return, and it is separate. Each invoice has a <b>nature</b> (the Table 6 row: regular supplier, RCM from an unregistered or registered supplier, import of goods, import of services, ISD; inputs, capital goods or input services) and a <b>treatment</b> (availed, reclaimed, reversed under rule 37, 37A, 38, 39, 42, 43, section 17(5) or other, earlier-year ITC reversed, not availed, ineligible, blocked u/s 17(5), claimed in the next year, or still to classify).</p>
-    <p>The tool suggests a category from the register columns, the 2B section, the supplier GSTIN, the SAC and the vendor name. A vendor name with a word such as hotel, restaurant or motors is tagged <b>Blocked u/s 17(5)</b>, with the word shown; change the words, or switch tagging off, under Matching settings. Tags are suggestions: select invoices in Compare invoices and use <b>Set GSTR-9 category</b> (tick "all invoices of these suppliers" to cover a supplier), or change columns AO and AP of Recon_Purchases in Excel. "GSTR-9 needs a look" lists the guesses and tags. Credit that the books show as taken but that is blocked or ineligible stays in the credit taken (so it agrees with GSTR-3B) and is listed on GSTR9_Bridge as "to be reversed".</p>
+    <p>The 2B status says whether an invoice matched. The <b>GSTR-9 category</b> says where the credit goes in the annual return, and it is separate. Each invoice has a <b>nature</b> (the Table 6 row: regular supplier, RCM from an unregistered or registered supplier, import of goods, import of services, ISD; inputs, capital goods or input services) and a <b>treatment</b> (availed, reclaimed, reversed under rule 37, 37A, 38, 39, 42, 43, section 17(5) or other, earlier-year ITC reversed, not availed, ineligible, blocked u/s 17(5), claimed in the next year, reversed and reclaimed in the next year, or still to classify).</p>
+    <p><b>Credit of this year taken in the next year</b> (GSTR-3B of April to October, filed by 30 November), as in the ICAI Technical Guide on GSTR-9 (November 2026): a first-time claim from a regular supplier goes to <b>8C</b> and Table 13; IGST on imports goes to <b>8H1</b> and Table 13; RCM, ISD and import of services go to Table 13 only. Credit taken and reversed this year and reclaimed next year is <b>Reversed - other, reclaimed in next FY</b>: Table 6, 7H and Table 13, never 8C. A rule 37 / 37A reclaim in the next year goes to neither 8C nor 13 (use Reversed - rule 37 / 37A).</p>
+    <p>The tool suggests a category from the register columns, the 2B section, the supplier GSTIN, the SAC and the vendor name. A vendor name with a word such as hotel, restaurant or motors is tagged <b>Blocked u/s 17(5)</b>, with the word shown. Words such as construction, builder, civil works and interiors are tagged too: section 17(5)(d) now reads "plant and machinery", retrospectively from July 2017 (Finance Act 2025), so credit on building an immovable property is blocked even where it was claimed under the Safari Retreats ruling; reverse it under 17(5) (Table 7E), or through Table 12 if it relates to an earlier year; change the words, or switch tagging off, under Matching settings. Tags are suggestions: select invoices in Compare invoices and use <b>Set GSTR-9 category</b> (tick "all invoices of these suppliers" to cover a supplier), or change columns AO and AP of Recon_Purchases in Excel. "GSTR-9 needs a look" lists the guesses and tags. Credit that the books show as taken but that is blocked or ineligible stays in the credit taken (so it agrees with GSTR-3B) and is listed on GSTR9_Bridge as "to be reversed".</p>
     <p>Drop the GSTR-3B PDFs of the year with the other files and <b>GSTR9_Bridge</b> compares the net credit as classified (4A less 4B) with GSTR-3B Table 4, by line, by head and month by month, with OK / Check against a tolerance. The Annual return takes each invoice's category into its purchase books (Supply Type, ITC Type, ITC Status), so Tables 6, 7, 8 and 13 follow it.</p>
     <h3>Proportional reversals (rule 42, rule 43 and others)</h3>
     <p>A reversal that is not tied to one invoice is added in the <b>Reversals of ITC</b> step of Input Reco (or typed on the <b>Reversals</b> sheet of the workbook): one line per month and rule, with CGST, SGST, IGST and cess. Lines saved in a workbook you drop in again are shown there; once you add or change a line in the Loader, the Loader's list replaces the sheet's. The rule decides the GSTR-3B line (4B(1) for rules 38, 42, 43 and section 17(5); 4B(2) for the others) and the Table 7 or 12 row. Reversing a whole invoice is done on the invoice (treatment), not here.</p>
@@ -227,11 +230,16 @@ export function helpHtml(): string {
       <li>Build the workbook. It has a <b>Workpapers</b> sheet comparing each workpaper's headline figures with the matching GSTR-9 cells, with the difference and OK or Look at.</li>
     </ol>
     <p>Building direct from GSTR-1, 2B, 3B and the registers also works, but is <b>not recommended</b>: it skips the cross-checks the other tabs give.</p>
+    <p><b>FY 2025-26:</b> GSTR-9 is due by 31 December 2026 and is not required where aggregate turnover is up to Rs 2 crore (Notification 15/2025-CT). Tables that were optional for FY 2024-25 (5D-5F, 5H-5K, 6B-6D, 15A-15G, 16A-16C and the inward HSN in 18) stay optional (Notification 05/2026-CT). The tool follows the ICAI Technical Guide on GSTR-9, November 2026 edition.</p>
+    <p>New to the annual return? <a href="#help/h-gstr9" data-help="h-gstr9">GSTR-9 explained</a> walks through every table in plain words.</p>
     <h3>Where the figures come from</h3>
     <ul>
       <li>Outward supplies (Tables 4 and 5) come from GSTR-1, with amendments. Tables 10 and 11 (amendments for the year) come from the next year's GSTR-1, April to October.</li>
       <li>ITC (Tables 6, 7 and 8) comes from GSTR-3B and from GSTR-2B against the books: the current year's 2B, and next year's 2B for April to October only, as ICAI's Technical Guide on GSTR-9 says. Next-year credit notes are tagged for review.</li>
       <li>Tax paid (Table 9) comes from GSTR-3B 6.1, and the 9C reconciliation amounts from the books.</li>
+      <li>Tables 12 and 13 come from the books. Drop next year's GSTR-3B PDFs for April to October as well: the Checks sheet then flags Table 13 above that year's 4A, or Table 12 above its 4B, and warns about a return filed after 30 November.</li>
+      <li>8A on the portal shows, for a credit note, only the ITC reduced in GSTR-3B after IMS (nil if you chose "no reduction"), and for an amendment only the difference. Compare with the column "Actual ITC amount considered for 8A" of the portal's Table 8A download.</li>
+      <li>Table 17: enter the preceding year's aggregate turnover on the Basic sheet; the Checks sheet then counts HSN codes with fewer digits than required (6 above Rs 5 crore, otherwise 4).</li>
       <li>The portal's auto-drafted GSTR-9 is loaded for comparison.</li>
       <li>A <b>Summary</b> sheet lists the figures to file (4N, 5N, 6O, 8A, Table 9, the 9C un-reconciled amounts) and the open checks.</li>
     </ul>
@@ -243,6 +251,7 @@ export function helpHtml(): string {
       <li>On the GST portal: GSTR-9 tile → Prepare Offline → Upload tab → choose the JSON → Upload. Wait for <b>Processed</b>. If it shows "Processed with Error", download the error report.</li>
     </ol>
   </section>
+  ${gstr9HelpHtml()}
 
   <section id="h-settings">
     <h2>Matching settings explained</h2>

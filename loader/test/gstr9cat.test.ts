@@ -13,6 +13,7 @@ import {
   defaultCategory,
   keysOf,
   keywordHit,
+  natureByCode,
   natureOf,
 } from '../src/gstr9cat';
 import { B2, layoutOf } from '../src/reconsheets';
@@ -77,7 +78,20 @@ assert.deepEqual(keysOf({ nature: NATURES[0].label, treatment: 'Availed' }), { k
 assert.deepEqual(keysOf({ nature: NATURES[0].label, treatment: 'Reversed - rule 42' }), { key: '6B-ip', t7: '7C' });
 assert.deepEqual(keysOf({ nature: NATURES[0].label, treatment: 'Not availed' }), { key: '8E', t7: '' });
 assert.deepEqual(keysOf({ nature: NATURES[0].label, treatment: TREAT.BLOCKED_NA }), { key: '8F', t7: '' });
-assert.deepEqual(keysOf({ nature: NATURES[0].label, treatment: TREAT.NEXTFY }), { key: '13', t7: '' });
+assert.deepEqual(keysOf({ nature: NATURES[0].label, treatment: TREAT.NEXTFY }), { key: '8C', t7: '' });
+// next-FY claims by nature (ICAI TG Nov 2026): imports -> 8H1, RCM / ISD / import of services -> 13 only
+assert.deepEqual(keysOf({ nature: natureByCode('6E-ip')!.label, treatment: TREAT.NEXTFY }), { key: '8H1', t7: '' });
+assert.deepEqual(keysOf({ nature: natureByCode('6D-is')!.label, treatment: TREAT.NEXTFY }), { key: '13', t7: '' });
+assert.deepEqual(keysOf({ nature: natureByCode('6G')!.label, treatment: TREAT.NEXTFY }), { key: '13', t7: '' });
+// availed and reversed this FY, reclaimed next FY: Table 6 + 7H (and 13 in the annual workbook, by ITC Status)
+assert.deepEqual(keysOf({ nature: NATURES[0].label, treatment: 'Reversed - other, reclaimed in next FY' }), {
+  key: '6B-ip',
+  t7: '7H',
+});
+assert.equal(
+  booksColumns({ nature: NATURES[0].label, treatment: 'Reversed - other, reclaimed in next FY' }, '2026-27').status,
+  'Reversed-Other, reclaimed next FY',
+);
 assert.deepEqual(keysOf({ nature: NATURES[0].label, treatment: 'Reversal of previous-year ITC (Table 12)' }), {
   key: '',
   t7: '12',

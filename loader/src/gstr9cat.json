@@ -197,6 +197,15 @@
    "net": 0
   },
   {
+   "label": "Reversed - other, reclaimed in next FY",
+   "status": "Reversed-Other, reclaimed next FY",
+   "taken": true,
+   "t7": "7H",
+   "rev": "2",
+   "group": "Reversed",
+   "net": 0
+  },
+  {
    "label": "Reversal of previous-year ITC (Table 12)",
    "status": "Reversed-PY ITC (Table 12)",
    "taken": false,
@@ -252,7 +261,7 @@
    "label": "Claimed in next FY",
    "status": "Availed",
    "taken": false,
-   "key": "13",
+   "key": "13*",
    "group": "Not taken",
    "net": 0
   },

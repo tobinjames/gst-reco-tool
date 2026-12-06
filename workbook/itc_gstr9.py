@@ -27,7 +27,7 @@ def build(wb, S):
 
     # ------------------------------------------------------------ Lists (hidden)
     ls = wb.create_sheet('Lists')
-    for j, h in enumerate(['Treatment', 'Table 6/8/13 key (* = the nature\'s own)', 'Table 7 key', 'Net credit (1 taken, 0 none / taken and reversed, -1 earlier-year reversal)', '', 'Nature']):
+    for j, h in enumerate(['Treatment', 'Table 6/8/13 key (* = the nature\'s own; 13* = next-FY claim: 8C for 6B, 8H1 for 6E, else 13)', 'Table 7 key', 'Net credit (1 taken, 0 none / taken and reversed, -1 earlier-year reversal)', '', 'Nature']):
         if h:
             cell(ls, f'{CL(j + 1)}1', h, f_hdr, fill_hdr, align=center)
     for i, t in enumerate(TREATS):
