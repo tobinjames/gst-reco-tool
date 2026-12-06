@@ -109,7 +109,7 @@ export function withHelpers(rows: any[][], L: Layout = LEGACY, rev: Reviewer = n
       cat?.treatment ?? null,
       cat ? catWhy(cat) : null,
       f(
-        `IF(OR(${cx('AN')}="",${cx('AO')}=""),"",IFERROR(IF(${hit('B')}="*",LEFT(${cx('AN')},FIND(" ",${cx('AN')})-1),IF(${hit('B')}="-","",${hit('B')})),"?"))`,
+        `IF(OR(${cx('AN')}="",${cx('AO')}=""),"",IFERROR(IF(${hit('B')}="*",LEFT(${cx('AN')},FIND(" ",${cx('AN')})-1),IF(${hit('B')}="-","",IF(${hit('B')}="13*",IF(LEFT(${cx('AN')},3)="6B-","8C",IF(LEFT(${cx('AN')},3)="6E-","8H1","13")),${hit('B')}))),"?"))`,
       ),
       f(`IF(${cx('AO')}="","",IFERROR(${hit('C')}&"",""))`),
       f(`IF(${cx('U')}<>"",${cx('U')},${cx('AK')})`),

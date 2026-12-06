@@ -518,8 +518,23 @@ export async function buildWorkbook(
   for (const f of tb) {
     const t = f.threeB!;
     for (const p of t.problems) warns.push({ level: 'warn', file: f.name, msg: p });
+    // next FY April-October: Table 4 only, as NY4A1..NY4B2, for the checks on Tables 12 / 13 (ICAI TG on GSTR-9, Nov 2026,
+    // pp.92-94: 4A of those returns for Table 13, 4B for Table 12; returns filed up to 30 November)
+    if (fyOfPeriod(t.period) === ny && +t.period.slice(0, 2) >= 4 && +t.period.slice(0, 2) <= 10) {
+      if (seen3b.has(t.period)) continue;
+      seen3b.set(t.period, f.name);
+      const m = /^(\d{2})[/.-](\d{2})[/.-](\d{4})$/.exec(t.arnDate.trim());
+      if (m && `${m[3]}${m[2]}${m[1]}` > `${ny.slice(0, 4)}1130`)
+        warns.push({
+          level: 'warn',
+          file: f.name,
+          msg: `3B ${t.period} was filed on ${t.arnDate}, after 30 November ${ny.slice(0, 4)}: credit of ${fy} taken in it is time-barred (section 16(4)); it is still counted in the Table 12 / 13 checks`,
+        });
+      rows3b.push(...t.rows.filter(r => /^4[ABD]/.test(r.key)).map(r => row({ ...r, key: 'NY' + r.key })));
+      continue;
+    }
     if (fyOfPeriod(t.period) !== fy) {
-      warns.push({ level: 'info', file: f.name, msg: `3B ${t.period} is not in FY ${fy}; skipped` });
+      warns.push({ level: 'info', file: f.name, msg: `3B ${t.period} is not in FY ${fy} or April-October ${ny}; skipped` });
       continue;
     }
     if (seen3b.has(t.period)) {
@@ -539,6 +554,19 @@ export async function buildWorkbook(
       level: 'error',
       file: '',
       msg: `GSTR-3B ${fy} missing for: ${missing3b.map(m => m.slice(0, 2) + '/' + m.slice(2)).join(', ')} (QRMP filers: only quarter-end months are expected)`,
+    });
+  const nyLoaded3b = [...seen3b.keys()].filter(p => fyOfPeriod(p) === ny);
+  if (tb.length && nyLoaded3b.length < 7)
+    warns.push({
+      level: 'info',
+      file: '',
+      msg: nyLoaded3b.length
+        ? `GSTR-3B ${ny} (Apr–Oct, for the Table 12 / 13 checks) missing for: ${[4, 5, 6, 7, 8, 9, 10]
+            .map(m => String(m).padStart(2, '0') + ny.slice(0, 4))
+            .filter(m => !seen3b.has(m))
+            .map(m => m.slice(0, 2) + '/' + m.slice(2))
+            .join(', ')} (QRMP filers: only quarter-end months are expected)`
+        : `No GSTR-3B of ${ny} (April–October) loaded: the checks of Tables 12 and 13 against the next year's GSTR-3B stay empty`,
     });
   if (!keep(tb.length)) {
     await wb.writeRows('RAW_3B', 6, rows3b);
