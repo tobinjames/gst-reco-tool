@@ -29,6 +29,7 @@ import {
   reviewerCells,
   type Reviewer,
 } from './reconsheets';
+import { readReversals, reversalBooksRows } from './reversals';
 import { Category, CatChoices, Keywords, booksColumns } from './gstr9cat';
 import {
   DEFAULT_MATCH,
@@ -600,7 +601,7 @@ export async function buildWorkbook(
   const mo = extra.match ?? DEFAULT_MATCH;
   const recon: any = {};
   const bp = (await booksOf('Books_Purchase', extra.purchases)).filter(
-    r => r && [12, 13, 14, 15, 16].some(i => typeof r[i] === 'number' && r[i] !== 0),
+    r => r && r[4] !== 'REVERSAL' && [12, 13, 14, 15, 16].some(i => typeof r[i] === 'number' && r[i] !== 0),
   );
   const bs = (await booksOf('Books_Sales', extra.sales)).filter(
     r => r && [11, 12, 13, 14, 15].some(i => typeof r[i] === 'number' && r[i] !== 0),
@@ -634,8 +635,14 @@ export async function buildWorkbook(
           id = String(r[28] ?? '').split('~')[0];
         if (c && id.startsWith('B|')) catOf.set(id, c);
       }
-      if (catOf.size) {
-        const all = await booksOf('Books_Purchase', extra.purchases);
+      // reversals not tied to an invoice (Input Reco workpaper: Reversals and Rule42 sheets) become REVERSAL lines
+      const itcWp = files.find(f => f.kind === 'Workbook' && f.note === 'ITC reconciliation workbook' && f.bytes);
+      const rv = itcWp ? await readReversals(await Reader.open(itcWp.bytes!)) : { lines: [], warns: [] };
+      rv.warns.forEach(m => warns.push({ level: 'warn', file: 'Reversals', msg: m }));
+      const allBooks = await booksOf('Books_Purchase', extra.purchases);
+      const oldRev = allBooks.filter(r => r && r[4] === 'REVERSAL');
+      if (catOf.size || rv.lines.length || oldRev.length) {
+        const all = allBooks.filter(r => !(r && r[4] === 'REVERSAL'));
         let n = 0;
         const out = all.map(r => {
           if (!r) return r;
@@ -653,7 +660,8 @@ export async function buildWorkbook(
           n++;
           return o;
         });
-        if (n) await wb.fillTable('Books_Purchase', 6, out, 18);
+        const revRows = itcWp ? reversalBooksRows(rv.lines) : oldRev;
+        if (n || revRows.length || oldRev.length) await wb.fillTable('Books_Purchase', 6, [...out, ...revRows], 18);
       }
       notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
       await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows, LEGACY, reviewer.Recon_Purchases), true);
@@ -841,6 +849,8 @@ export async function readReconState(baseRd: Reader | null) {
 // ================================================================ monthly mode: ITC reconciliation workbook
 /** GSTR9_Bridge (B2 layout): row of the first of the twelve month rows */
 export const BRIDGE_MONTH_ROW = 52;
+/** Rule42 (B2 layout): row of the first of the twelve month rows of section A */
+export const RULE42_MONTH_ROW = 9;
 /** the twelve months of an FY as MM/YYYY, April first */
 export const bridgeMonths = (fy: string) =>
   [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(
@@ -923,6 +933,15 @@ export async function buildItc(
       cells[`C${BRIDGE_MONTH_ROW + i}`] = m;
     });
     await wb.setCells('GSTR9_Bridge', cells);
+  }
+  if (wb.has('Rule42')) {
+    const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const cells: Record<string, V> = {};
+    bridgeMonths(fy).forEach((m, i) => {
+      cells[`B${RULE42_MONTH_ROW + i}`] = `${MN[+m.slice(0, 2) - 1]} ${m.slice(3)}`;
+      cells[`C${RULE42_MONTH_ROW + i}`] = m;
+    });
+    await wb.setCells('Rule42', cells);
   }
   // books
   const bookRows = extra.purchases ?? (baseRd ? await readRows(baseRd, 'Books_Purchase', baseL.b, baseL.co) : []);

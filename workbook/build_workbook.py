@@ -835,7 +835,7 @@ for rr in range(6, 6 + NB):
     ws[f'Q{rr}'].number_format = '@'
 
 # Books_Purchase
-PUR_TYPES = ['B2B', 'RCM-REG', 'RCM-UNREG', 'IMPG', 'IMPG-SEZ', 'IMPS', 'SEZ-SERVICES', 'ISD']
+PUR_TYPES = ['B2B', 'RCM-REG', 'RCM-UNREG', 'IMPG', 'IMPG-SEZ', 'IMPS', 'SEZ-SERVICES', 'ISD', 'REVERSAL']  # REVERSAL: a reversal line not tied to an invoice (from the ITC workpaper's Reversals / Rule42 sheets); it feeds Table 7 / 12 only
 ITC_TYPES = ['Inputs', 'Capital Goods', 'Input Services']
 ITC_STATUS = ['Availed', 'Reclaimed-Rule37/37A', 'Reclaimed-Other', 'Not availed', 'Ineligible', 'Reversed-Rule37', 'Reversed-Rule37A', 'Reversed-Rule38', 'Reversed-Rule39',
               'Reversed-Rule42', 'Reversed-Rule43', 'Reversed-17(5)', 'Reversed-Other', 'Reversed-PY ITC (Table 12)']
@@ -972,6 +972,7 @@ for st, base in [('B2B', '6B'), ('SEZ-SERVICES', '6B'), ('RCM-UNREG', '6C'), ('R
         if base == '6E' and s == 'is':
             k = '?'
         pmap.append((f'{st}|{t}', k))
+pmap.append(('REVERSAL|Inputs', '-'))   # no Table 6 row: the reversal is Table 7 / 12 only
 for t in ITC_TYPES:
     pmap.append((f'IMPS|{t}', '6F'))
     pmap.append((f'ISD|{t}', '6G'))
