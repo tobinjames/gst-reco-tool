@@ -77,6 +77,7 @@ const cloneD = (d: Decisions): Decisions => ({
   manual: new Map([...d.manual].map(([k, v]) => [k, { b: new Set(v.b), r: new Set(v.r) }])),
   keepApart: new Set(d.keepApart),
   rcm: new Set(d.rcm),
+  cat: new Map([...(d.cat ?? [])].map(([k, v]) => [k, { ...v }])),
 });
 
 function itemsOf(side: Side, rows: any[][]): Item[] {

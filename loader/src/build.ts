@@ -12,7 +12,7 @@ import { parseCustomerList } from './revenue/customers';
 import { BookFile, PORTAL_LABEL, PortalLedger } from './flow/types';
 import { isPortal9, processPortal9 } from './portal9';
 import { RawRow, Warn, fyOfDate, fyOfPeriod, fyShift, r2 } from './util';
-import { Reader, Workbook, colLetter as colLetterOf } from './xlsx';
+import { Reader, V, Workbook, colLetter as colLetterOf } from './xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from './integrity';
 import {
   B2,
@@ -29,6 +29,7 @@ import {
   reviewerCells,
   type Reviewer,
 } from './reconsheets';
+import type { CatChoices, Keywords } from './gstr9cat';
 import { DEFAULT_MATCH, KeepApart, eligMarkOf, Manual, MatchOptions, describeMatch, reconPurchases, reconSales } from './recon';
 
 /** what the user decided in the Loader's Review step: manual matches (Match codes) and documents kept apart (code X) */
@@ -37,12 +38,16 @@ export interface Decisions {
   keepApart: KeepApart;
   /** purchases only: books invoices marked as reverse charge (Match code "RCM") */
   rcm?: Set<string>;
+  /** purchases only: the user's GSTR-9 category choices (nature / treatment) by books or 2B document id */
+  cat?: CatChoices;
 }
 export interface ReconExtra {
   match?: MatchOptions;
   /** Annual return: differences below this many rupees are OK on the Workpapers sheet */
   wpTol?: number;
   decisions?: { purchases?: Decisions; sales?: Decisions };
+  /** ITC reco: vendor-name keywords that default an item to blocked u/s 17(5) / ineligible */
+  keywords?: Keywords;
 }
 export { LOADER_VERSION } from './version';
 import { LOADER_VERSION } from './version';
@@ -581,7 +586,7 @@ export async function buildWorkbook(
   await fixReconLayout(wb, baseRd);
   const rawOf = async (sh: string) => written[sh] ?? (baseRd && baseRd.has(sh) ? await readRows(baseRd, sh, 6) : []);
   const booksOf = async (sh: string, given?: any[][]) => given ?? (baseRd && baseRd.has(sh) ? await readRows(baseRd, sh, 6) : []);
-  const { remarks, manual, keepApart, rcm, reviewer } = await reconStateFor(baseRd, files, 'annual');
+  const { remarks, manual, keepApart, rcm, reviewer, cat } = await reconStateFor(baseRd, files, 'annual');
   const mo = extra.match ?? DEFAULT_MATCH;
   const recon: any = {};
   const bp = (await booksOf('Books_Purchase', extra.purchases)).filter(
@@ -608,6 +613,8 @@ export async function buildWorkbook(
         mo,
         dp?.keepApart ?? keepApart.Recon_Purchases,
         dp?.rcm ?? rcm,
+        dp?.cat ?? cat,
+        extra.keywords,
       );
       notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
       await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows, LEGACY, reviewer.Recon_Purchases), true);
@@ -717,6 +724,7 @@ async function reconStateFor(baseRd: Reader | null, files: InFile[], mode: 'itc'
     st.keepApart.Recon_Purchases = o.keepApart.Recon_Purchases;
   }
   if (!st.rcm.size) st.rcm = o.rcm;
+  if (!st.cat.size) st.cat = o.cat;
   for (const sh of Object.keys(o.reviewer)) if (!st.reviewer[sh].size) st.reviewer[sh] = o.reviewer[sh];
   return st;
 }
@@ -727,6 +735,7 @@ export async function readReconState(baseRd: Reader | null) {
   const manual: Record<string, Manual> = { Recon_Purchases: new Map(), Recon_Sales: new Map() };
   const keepApart: Record<string, KeepApart> = { Recon_Purchases: new Set(), Recon_Sales: new Set() };
   const rcm = new Set<string>();
+  const cat: CatChoices = new Map();
   const reviewer: Record<string, Reviewer> = { Recon_Purchases: new Map(), Recon_Sales: new Map() };
   const L = await layoutOf(baseRd);
   if (baseRd)
@@ -738,6 +747,8 @@ export async function readReconState(baseRd: Reader | null) {
       const co = sh === 'Recon_Purchases' ? L.co : 0;
       const hdrCode = String((await baseRd.get(sh, colLetterOf(codeCol + co) + (sh === 'Recon_Purchases' ? L.ph : 15))).v ?? '');
       if (hdrCode !== 'Match code') continue; // workbook from an older template: no manual matching columns
+      const hasCat =
+        sh === 'Recon_Purchases' && String((await baseRd.get(sh, colLetterOf(40 + co) + L.ph)).v ?? '') === 'GSTR-9 nature';
       for (const r of await readRows(baseRd, sh, start, co)) {
         const id = String(r[idCol - 1] ?? ''),
           code = String(r[codeCol - 1] ?? '')
@@ -753,6 +764,15 @@ export async function readReconState(baseRd: Reader | null) {
         const rc = sh === 'Recon_Purchases' ? 37 : 23;
         if (String(r[rc] ?? '').trim() || String(r[rc + 1] ?? '').trim())
           reviewer[sh].set(id, [String(r[rc] ?? '').trim(), String(r[rc + 1] ?? '').trim()]);
+        if (sh === 'Recon_Purchases' && hasCat) {
+          // GSTR-9 category: a value that differs from what the Loader suggested (columns AP, AQ) is the user's choice
+          const first = id.split('~').find(Boolean) ?? '';
+          const t = (i: number) => String(r[i] ?? '').trim();
+          const ch: { nature?: string; treatment?: string } = {};
+          if (t(39) && t(39) !== t(41)) ch.nature = t(39);
+          if (t(40) && t(40) !== t(42)) ch.treatment = t(40);
+          if (first && (ch.nature || ch.treatment)) cat.set(first, ch);
+        }
         if (sh === 'Recon_Purchases') {
           const em = eligMarkOf(String(r[23] ?? '').trim());
           if (em) for (const part of id.split(/[~,]/)) if (part.startsWith('B|')) rcm.add(`${em}:${part}`);
@@ -776,10 +796,17 @@ export async function readReconState(baseRd: Reader | null) {
     for (const r of await readRows(baseRd, 'Recon_Suppliers', L.s, L.co))
       if (r[0] && r[rc]) remarks.set('S|' + r[0], String(r[rc]));
   }
-  return { remarks, manual, keepApart, rcm, reviewer };
+  return { remarks, manual, keepApart, rcm, reviewer, cat };
 }
 
 // ================================================================ monthly mode: ITC reconciliation workbook
+/** GSTR9_Bridge (B2 layout): row of the first of the twelve month rows */
+export const BRIDGE_MONTH_ROW = 52;
+/** the twelve months of an FY as MM/YYYY, April first */
+export const bridgeMonths = (fy: string) =>
+  [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(
+    m => `${String(m).padStart(2, '0')}/${m >= 4 ? fy.slice(0, 4) : +fy.slice(0, 4) + 1}`,
+  );
 export interface ItcResult {
   bytes: Uint8Array;
   warns: Warn[];
@@ -823,6 +850,41 @@ export async function buildItc(
     );
     if (baseL !== B2 && raw2b.length) await wb.writeRows('RAW_2B', 6, raw2b, true); // the base is only read: carry its 2B across
   }
+  // GSTR-3B (Table 4, for the GSTR-9 category check on GSTR9_Bridge) and the months of the year on that sheet
+  const tb = files.filter(f => f.kind === 'GSTR-3B' && f.threeB);
+  if (wb.has('RAW_3B') && tb.length) {
+    const seen = new Set<string>(),
+      rows3b: any[][] = [];
+    for (const f of tb) {
+      const t = f.threeB!;
+      for (const p of t.problems) warns.push({ level: 'warn', file: f.name, msg: p });
+      if (fyOfPeriod(t.period) !== fy || seen.has(t.period)) continue;
+      seen.add(t.period);
+      rows3b.push(...t.rows.map(row));
+    }
+    await wb.writeRows('RAW_3B', 6, rows3b, true);
+    const miss = bridgeMonths(fy).filter(m => !seen.has(m.slice(0, 2) + m.slice(3)));
+    if (miss.length)
+      warns.push({
+        level: 'info',
+        file: '',
+        msg: `GSTR-3B not loaded for ${miss.join(', ')}: the GSTR-3B check on GSTR9_Bridge is incomplete for those months`,
+      });
+  } else if (wb.has('RAW_3B') && !baseRd?.has('RAW_3B'))
+    warns.push({
+      level: 'info',
+      file: '',
+      msg: 'No GSTR-3B loaded: the GSTR-3B check on GSTR9_Bridge stays empty (drop the GSTR-3B PDFs of the year to fill it)',
+    });
+  if (wb.has('GSTR9_Bridge')) {
+    const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const cells: Record<string, V> = {};
+    bridgeMonths(fy).forEach((m, i) => {
+      cells[`B${BRIDGE_MONTH_ROW + i}`] = `${MN[+m.slice(0, 2) - 1]} ${m.slice(3)}`;
+      cells[`C${BRIDGE_MONTH_ROW + i}`] = m;
+    });
+    await wb.setCells('GSTR9_Bridge', cells);
+  }
   // books
   const bookRows = extra.purchases ?? (baseRd ? await readRows(baseRd, 'Books_Purchase', baseL.b, baseL.co) : []);
   if (extra.purchases || (baseL !== B2 && bookRows.length)) await wb.fillTable('Books_Purchase', L.b, bookRows, 18, L.co);
@@ -832,7 +894,7 @@ export async function buildItc(
   const position: Record<string, number[]> = {};
   let recon: any;
   if (raw2b.length && bp.length) {
-    const { remarks, manual, keepApart, rcm, reviewer } = await readReconState(baseRd);
+    const { remarks, manual, keepApart, rcm, reviewer, cat } = await readReconState(baseRd);
     const notes: string[] = [];
     const mo = extra.match ?? DEFAULT_MATCH,
       dp = extra.decisions?.purchases;
@@ -848,6 +910,8 @@ export async function buildItc(
       mo,
       dp?.keepApart ?? keepApart.Recon_Purchases,
       dp?.rcm ?? rcm,
+      dp?.cat ?? cat,
+      extra.keywords,
     );
     await wb.setCells('Recon_Purchases', { [L.note]: `Tax = CGST + SGST + IGST + cess. ${describeMatch(mo)}` });
     notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
@@ -964,7 +1028,7 @@ export async function reconPreview(
     rows.filter(r => r && cols.some(i => typeof r[i] === 'number' && r[i] !== 0));
   const bp = nonzero(extra.purchases ?? (await fromBase('Books_Purchase')), [12, 13, 14, 15, 16]);
   const bs = mode === 'annual' ? nonzero(extra.sales ?? (await fromBase('Books_Sales')), [11, 12, 13, 14, 15]) : [];
-  const { remarks, manual, keepApart, rcm } = await reconStateFor(baseRd, files, mode);
+  const { remarks, manual, keepApart, rcm, cat } = await reconStateFor(baseRd, files, mode);
   const mo = extra.match ?? DEFAULT_MATCH;
   const notes: string[] = [];
   const out: {
@@ -975,7 +1039,7 @@ export async function reconPreview(
   } = {
     notes,
     saved: {
-      purchases: { manual: manual.Recon_Purchases, keepApart: keepApart.Recon_Purchases, rcm },
+      purchases: { manual: manual.Recon_Purchases, keepApart: keepApart.Recon_Purchases, rcm, cat },
       sales: { manual: manual.Recon_Sales, keepApart: keepApart.Recon_Sales },
     },
   };
@@ -992,6 +1056,8 @@ export async function reconPreview(
       mo,
       d?.keepApart ?? keepApart.Recon_Purchases,
       d?.rcm ?? rcm,
+      d?.cat ?? cat,
+      extra.keywords,
     );
   }
   if (bs.length && raw1.length) {
