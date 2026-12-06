@@ -1,6 +1,7 @@
 import { nameKey } from './suppliers';
 // Invoice-level reconciliation: purchase register vs GSTR-2B, sales register vs GSTR-1
 import { fyOfDate, r2 } from './util';
+import { Category, CatChoices, CatFacts, DEFAULT_KW, Keywords, categoryOf, treatByLabel } from './gstr9cat';
 import { isSuperseded } from './gstr2b';
 
 export const normNo = (s: any) =>
@@ -296,7 +297,29 @@ const RCM_UNREG_WHY =
 const ELIG_NOTE = 'ITC marked by you as not claimable (ineligible or blocked u/s 17(5)): left out of the claimable ITC';
 const RCM_NOTE =
   'Marked as RCM: tax is paid in cash under reverse charge (3B 3.1(d)); ITC is claimed in 3B 4A(3) after payment, not from 2B';
+/** a Recon_Purchases row carrying its GSTR-9 category (written by withHelpers after the helper columns) */
+const withCat = (row: any[], c: Category) => Object.assign(row, { cat: c });
 const noteCls = (r: any[]) => (nz(r[12]) + nz(r[13]) + nz(r[14]) + nz(r[15]) + nz(r[16]) < 0 ? 'N' : '');
+/** facts for the default GSTR-9 category of a document (books side, or 2B side when only 2B has it) */
+const factsOf = (b: Doc | undefined, r: Doc | undefined, marks: Set<string>): CatFacts => {
+  const d = (b ?? r)!;
+  const em = b ? (marks.has('BLOCKED:' + b.id) ? 'BLOCKED' : marks.has('INELIG:' + b.id) ? 'INELIG' : '') : '';
+  return {
+    gstin: d.gstin,
+    name: d.name,
+    type: b?.extra.type ?? '',
+    itcType: b?.extra.itcType ?? '',
+    status: em ? '' : (b?.extra.status ?? ''),
+    claimFy: b?.extra.claimFy ?? '',
+    date: b?.date ?? '',
+    hsn: b?.extra.hsn ?? '',
+    section: r?.extra.section ?? '',
+    avl: r?.extra.avl ?? '',
+    rcmMarked: !!b?.extra.rcmMarked,
+    elig: em,
+    hasBooks: !!b,
+  };
+};
 export function reconPurchases(
   bookRows: any[][],
   b2bRows: any[][],
@@ -309,6 +332,9 @@ export function reconPurchases(
   keepApart: KeepApart = new Set(),
   /** books invoices the user marked as reverse charge (RCM): ids `B|GSTIN|no`, saved as Match code "RCM" */
   rcm: Set<string> = new Set(),
+  /** the user's GSTR-9 category choices (by document id) and the vendor-name keywords for the defaults */
+  cat: CatChoices = new Map(),
+  kw: Keywords = DEFAULT_KW,
 ) {
   const TOL = o.tol;
   // Books_Purchase columns: A date, B no, C supplier, D GSTIN, E type, F ITC type, G status, H claimed FY, ... M taxable, N C, O S, P I, Q cess
@@ -337,12 +363,21 @@ export function reconPurchases(
       no: String(f[1] ?? ''),
       date: toDate(f[0]),
       amt: sumAmt(rows.map(r => [nz(r[12]), nz(r[13]), nz(r[14]), nz(r[15]), nz(r[16])])),
-      extra: { type: String(f[4] ?? ''), status: String(f[6] ?? ''), claimFy: String(f[7] ?? '') },
+      extra: {
+        type: String(f[4] ?? ''),
+        status: String(f[6] ?? ''),
+        claimFy: String(f[7] ?? ''),
+        itcType: String(f[5] ?? ''),
+        hsn: String(f[8] ?? ''),
+      },
     };
     const zeroTax = Math.abs(tax(d.amt)) < 0.01;
     if (zeroTax) d.extra.why = 'No GST charged - nothing to match in 2B';
+    // credit that may not be claimed (ineligible / blocked u/s 17(5)): by the GSTR-9 category (a choice, or a vendor-name keyword)
+    // or by one of the older marks; either way it is left out of the claimable ITC
+    const ex = treatByLabel(categoryOf(d.id, cat, factsOf(d, undefined, rcm), cy, ny, kw).treatment)?.excl;
     for (const k of ['INELIG', 'BLOCKED'] as const)
-      if (rcm.has(`${k}:${d.id}`)) {
+      if (ex === k) {
         d.extra.status = ELIG_MARKS[k];
         d.extra.eligMarked = '1';
       }
@@ -577,60 +612,71 @@ export function reconPurchases(
     const B = b?.amt ?? [null, null, null, null, null],
       R = r?.amt ?? [null, null, null, null, null];
     const id = `${b?.id ?? ''}~${r?.id ?? ''}`;
+    const catg = categoryOf(((b ?? r) as Doc).id, cat, factsOf(b, r, rcm), cy, ny, kw);
     const basisTxt = b?.extra.gstinFrom ? `${basis}${basis ? '; ' : ''}GSTIN from 2B (${b.extra.gstinFrom})` : basis;
-    out.push([
-      status,
-      basisTxt,
-      (b ?? r)!.gstin,
-      b?.name || r?.name || '',
-      b?.no ?? '',
-      r?.no ?? '',
-      b?.date ?? '',
-      r?.date ?? '',
-      ...B,
-      ...R,
-      r2((b?.amt[0] ?? 0) - (r?.amt[0] ?? 0)),
-      r2((b ? tax(b.amt) : 0) - (r ? tax(r.amt) : 0)),
-      r?.extra.period ? r.extra.period.slice(0, 2) + '/' + r.extra.period.slice(2) : '',
-      r?.extra.section ?? '',
-      r?.extra.avl ?? '',
-      b?.extra.status ?? '',
-      b?.extra.claimFy ?? '',
-      effect,
-      code ?? (keepApart.has((b ?? r)!.id) ? 'X' : b?.extra.rcmMarked ? 'RCM' : ''),
-      remarkOf(remarks, id),
-      id,
-    ]);
+    out.push(
+      withCat(
+        [
+          status,
+          basisTxt,
+          (b ?? r)!.gstin,
+          b?.name || r?.name || '',
+          b?.no ?? '',
+          r?.no ?? '',
+          b?.date ?? '',
+          r?.date ?? '',
+          ...B,
+          ...R,
+          r2((b?.amt[0] ?? 0) - (r?.amt[0] ?? 0)),
+          r2((b ? tax(b.amt) : 0) - (r ? tax(r.amt) : 0)),
+          r?.extra.period ? r.extra.period.slice(0, 2) + '/' + r.extra.period.slice(2) : '',
+          r?.extra.section ?? '',
+          r?.extra.avl ?? '',
+          b?.extra.status ?? '',
+          b?.extra.claimFy ?? '',
+          effect,
+          code ?? (keepApart.has((b ?? r)!.id) ? 'X' : b?.extra.rcmMarked ? 'RCM' : ''),
+          remarkOf(remarks, id),
+          id,
+        ],
+        catg,
+      ),
+    );
   }
   for (const d of notCompared) {
     const id = `${d.id}~`;
-    out.push([
-      'Not compared (RCM / ISD / imports)',
-      d.extra.rcmMarked ? 'RCM (marked)' : d.extra.why ? 'No GST' : d.extra.type,
-      d.gstin,
-      d.name,
-      d.no,
-      '',
-      d.date,
-      '',
-      ...d.amt,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      null,
-      '',
-      '',
-      '',
-      d.extra.status,
-      d.extra.claimFy,
-      d.extra.why ?? 'Not in 2B scope (RCM from unregistered, import of services, ISD)',
-      d.extra.rcmMarked ? 'RCM' : '',
-      remarkOf(remarks, id),
-      id,
-    ]);
+    out.push(
+      withCat(
+        [
+          'Not compared (RCM / ISD / imports)',
+          d.extra.rcmMarked ? 'RCM (marked)' : d.extra.why ? 'No GST' : d.extra.type,
+          d.gstin,
+          d.name,
+          d.no,
+          '',
+          d.date,
+          '',
+          ...d.amt,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          '',
+          '',
+          '',
+          d.extra.status,
+          d.extra.claimFy,
+          d.extra.why ?? 'Not in 2B scope (RCM from unregistered, import of services, ISD)',
+          d.extra.rcmMarked ? 'RCM' : '',
+          remarkOf(remarks, id),
+          id,
+        ],
+        categoryOf(d.id, cat, factsOf(d, undefined, rcm), cy, ny, kw),
+      ),
+    );
   }
   const order = [
     'In books, not in 2B',
