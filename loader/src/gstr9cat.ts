@@ -29,7 +29,7 @@ export interface Treatment {
   status: string;
   /** Table 7 / 12 key when the credit was reversed */
   t7?: string;
-  /** Table 6/8/13 key that replaces the nature's (none = the nature's key) */
+  /** Table 6/8/13 key that replaces the nature's (none = the nature's key; '13*' = next-FY claim, see nextFyKey) */
   key?: string;
   /** is the credit taken in the FY's GSTR-3B 4A (counts in net credit) */
   taken: boolean;
@@ -243,11 +243,18 @@ export function categoryOf(id: string, choices: CatChoices, f: CatFacts, fy: str
   };
 }
 
-/** GSTR-9 key (Table 6 / 8E / 8F / 13) and Table 7 key of a category, as in the annual workbook */
+/** key of a first-time claim in the next FY's GSTR-3B (April-October) of credit of this FY, by nature (ICAI TG on GSTR-9,
+ *  Nov 2026, pp.12, 84-87): B2B / SEZ services -> 8C, imports of goods -> 8H1 (both also in Table 13), others (RCM, ISD,
+ *  import of services) -> Table 13 only. Same rule as the annual workbook's Books_Purchase key column. */
+export const nextFyKey = (natureCode: string) =>
+  /^6B-/.test(natureCode) ? '8C' : /^6E-/.test(natureCode) ? '8H1' : '13';
+
+/** GSTR-9 key (Table 6 / 8C / 8E / 8F / 8H1 / 13) and Table 7 key of a category, as in the annual workbook */
 export function keysOf(c: Pick<Category, 'nature' | 'treatment'>) {
   const n = natureOf(c.nature),
     t = treatByLabel(c.treatment);
-  return { key: t?.key !== undefined ? t.key : (n?.code ?? '?'), t7: t?.t7 ?? '' };
+  const key = t?.key === '13*' ? nextFyKey(n?.code ?? '') : t?.key !== undefined ? t.key : (n?.code ?? '?');
+  return { key, t7: t?.t7 ?? '' };
 }
 
 /** the Books_Purchase Supply Type / ITC Type / ITC Status (and claimed FY) a category is written as, for the annual workbook */

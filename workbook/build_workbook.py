@@ -78,6 +78,9 @@ def title(ws, text, sub=None):
     ws.sheet_view.showGridLines = False
 
 
+# ITC Status of credit availed and reversed (other than rule 37/37A) in this FY and reclaimed in the next FY: Table 6 + 7H + 13
+REV_NX = 'Reversed-Other, reclaimed next FY'
+
 # ---------------------------------------------------------------- raw / books sheet specs
 # sheet: (key column, [Taxable, CGST, SGST, IGST, Cess] columns)
 SRC = {
@@ -88,6 +91,7 @@ SRC = {
     'BS': ('Books_Sales', 'Q', ['S', 'T', 'U', 'V', 'W']),      # signed helper columns
     'BP': ('Books_Purchase', 'S', ['M', 'N', 'O', 'P', 'Q']),
     'BP7': ('Books_Purchase', 'T', ['M', 'N', 'O', 'P', 'Q']),  # table-7 reversal key
+    'BPS': ('Books_Purchase', 'G', ['M', 'N', 'O', 'P', 'Q']),  # by ITC Status (reversed this FY, reclaimed next FY -> Table 13)
 }
 
 
@@ -215,13 +219,14 @@ T8 = [H('8', 'Other ITC related information'),
         path='table8.itc_2b', note='Auto-populated & non-editable on portal; returns = 2B rows tagged 8A (indicative)'),
       S('B', 'ITC as per sum total of 6(B) above', '8B', [(1, '6B-ip'), (1, '6B-cg'), (1, '6B-is')], 'X'),
       D('C', 'ITC on inward supplies (other than imports and RCM, but incl. services from SEZs) of this FY availed in the next FY', '8C', 'X',
-        ret=[('2B', '8A+8C')], books=[('BP', '13')], basis='Books', path='table8.itc_inwd_supp', note='Next-FY 2B with this-FY documents (indicative) / books'),
+        ret=[('2B', '8A+8C')], books=[('BP', '8C')], basis='Books', path='table8.itc_inwd_supp',
+        note='First-time claims only (B2B / SEZ services) in next-FY 3B Apr-Oct; reclaims go to 13 only (ICAI TG Nov 2026 p.84-85)'),
       S('D', 'Difference [A - (B + C)]', '8D', [(1, '8A'), (-1, '8B'), (-1, '8C')], 'X'),
       D('E', 'ITC available but not availed', '8E', 'X', ret=None, books=[('BP', '8E')], basis='Books', path='table8.itc_nt_availd'),
       D('F', 'ITC available but ineligible', '8F', 'X', ret=None, books=[('BP', '8F')], basis='Books', path='table8.itc_nt_eleg'),
       D('G', 'IGST paid on import of goods (including supplies from SEZ)', '8G', 'X', ret=[('2B', '8G'), ('2B', '8G+8H1')], books=[('BP', '8G')], path='table8.iog_taxpaid', note='2B IMPG/IMPGSEZ of this FY'),
       S('H', 'IGST credit availed on import of goods (as per 6(E) above)', '8H', [(1, '6E-ip'), (1, '6E-cg')], 'X'),
-      D('H1', 'IGST credit availed on import of goods in the next financial year', '8H1', 'X', ret=[('2B', '8G+8H1')], books=[('BP', '8H1')], basis='Books', path='table8.iog_nxt_yr'),
+      D('H1', 'IGST credit availed on import of goods in the next financial year', '8H1', 'X', ret=[('2B', '8G+8H1')], books=[('BP', '8H1')], basis='Books', path='table8.iog_nxt_yr', note='Imports of this FY claimed in next-FY 3B Apr-Oct (also in 13)'),
       S('I', 'Difference (G - H - H1)', '8I', [(1, '8G'), (-1, '8H'), (-1, '8H1')], 'X'),
       S('J', 'ITC available but not availed on import of goods (Equal to I)', '8J', [(1, '8I')], 'X'),
       S('K', 'Total ITC to be lapsed in current financial year (E + F + J)', '8K', [(1, '8E'), (1, '8F'), (1, '8J')], 'X')]
@@ -230,7 +235,9 @@ T10 = [H('10-13', 'Particulars of the transactions for the FY declared in return
        D('10', 'Supplies / tax declared through Invoices / Debit Notes / Amendments (+) (net of credit notes)', '10', ret=[('G1', '10')], books=[('BS', '10')], path='table10.dbn_amd', note='Next-FY GSTR-1 documents dated this FY'),
        D('11', 'Supplies / tax reduced through Credit Notes / Amendments (-)', '11', ret=[('G1', '11')], books=[('BS', '11')], path='table10.cdn_amd', note='Next-FY GSTR-1 CN / amendments of this FY'),
        D('12', 'Reversal of ITC availed during previous financial year', '12', 'X', ret=None, books=[('BP7', '12')], basis='Books', path='table10.itc_rvsl'),
-       D('13', 'ITC of the financial year availed in the next financial year', '13', 'X', ret=[('2B', '8A+8C'), ('2B', '8G+8H1')], books=[('BP', '13')], basis='Books', path='table10.itc_availd'),
+       D('13', 'ITC of the financial year availed in the next financial year', '13', 'X', ret=[('2B', '8A+8C'), ('2B', '8G+8H1')],
+       books=[('BP', '8C'), ('BP', '8H1'), ('BP', '13'), ('BPS', REV_NX)], basis='Books', path='table10.itc_availd',
+       note='8C + 8H1 + other first claims (RCM, ISD, import of services) + reclaims of reversed credit; not rule 37/37A reclaims'),
        S('', 'Total turnover (5N + 10 - 11)', 'TT', [(1, '5N'), (1, '10'), (-1, '11')], 'T')]
 
 # ---------------------------------------------------------------- GSTR-9 table sheet writer
@@ -838,7 +845,7 @@ for rr in range(6, 6 + NB):
 PUR_TYPES = ['B2B', 'RCM-REG', 'RCM-UNREG', 'IMPG', 'IMPG-SEZ', 'IMPS', 'SEZ-SERVICES', 'ISD', 'REVERSAL']  # REVERSAL: a reversal line not tied to an invoice (from the ITC workpaper's Reversals / Rule42 sheets); it feeds Table 7 / 12 only
 ITC_TYPES = ['Inputs', 'Capital Goods', 'Input Services']
 ITC_STATUS = ['Availed', 'Reclaimed-Rule37/37A', 'Reclaimed-Other', 'Not availed', 'Ineligible', 'Reversed-Rule37', 'Reversed-Rule37A', 'Reversed-Rule38', 'Reversed-Rule39',
-              'Reversed-Rule42', 'Reversed-Rule43', 'Reversed-17(5)', 'Reversed-Other', 'Reversed-PY ITC (Table 12)']
+              'Reversed-Rule42', 'Reversed-Rule43', 'Reversed-17(5)', 'Reversed-Other', REV_NX, 'Reversed-PY ITC (Table 12)']
 pur_f = {
     'S': ('=IF(M{r}&N{r}&O{r}&P{r}&Q{r}="","",IF(H{r}=FY_NY,"13",IF(G{r}="Not availed","8E",IF(G{r}="Ineligible","8F",IF(G{r}="Reclaimed","6H",'
           'IF(LEFT(G{r},8)="Reversed",IF(G{r}="Reversed-PY ITC (Table 12)","",'
@@ -846,13 +853,18 @@ pur_f = {
           'IF(AND(A{r}<>"",A{r}<FY_START),"6A1",IFERROR(INDEX(Map!$H:$H,MATCH(E{r}&"|"&F{r},Map!$G:$G,0)),"?"))))))))'),
     'T': '=IF(LEFT(G{r},8)<>"Reversed","",IFERROR(INDEX(Map!$K:$K,MATCH(G{r},Map!$J:$J,0)),"?"))',
 }
-ws = data_sheet('Books_Purchase', 'Paste the purchase / ITC register (cols A-R). Reversed lines feed Table 6 (as availed) AND Table 7 (key col T). Claimed in next FY -> Table 13 / 8C.',
+ws = data_sheet('Books_Purchase', 'Paste the purchase / ITC register (cols A-R). Reversed lines feed Table 6 (as availed) AND Table 7 (key col T). Claimed FY = next FY -> 8C (B2B) / 8H1 (imports) and 13; reclaims next FY -> 13 only (rule 37/37A: none).',
                 ['Doc date', 'Doc number', 'Supplier', 'Supplier GSTIN', 'Supply Type', 'ITC Type', 'ITC Status', 'ITC claimed in FY', 'HSN', 'UQC',
                  'Quantity', 'Rate', 'Taxable Value', 'Central Tax', 'State/UT Tax', 'Integrated Tax', 'Cess', 'Remarks', 'GSTR-9 Key (Table 6/8/13)', 'Table 7/12 Key'],
                 [11, 14, 24, 17, 12, 13, 22, 10, 10, 7, 10, 6, 14, 12, 12, 12, 10, 22, 12, 10],
                 input_cols='ABCDEFGHIJKLMNOPQR', formulas=pur_f, nform=NB)
 # fix: Reversed lines should feed table 6 too (as availed). Use availed mapping for them:
-pur_f['S'] = ('=IF(M{r}&N{r}&O{r}&P{r}&Q{r}="","",IF(H{r}=FY_NY,"13",IF(G{r}="Not availed","8E",IF(G{r}="Ineligible","8F",IF(G{r}="Reclaimed-Rule37/37A","6H",IF(AND(G{r}="Reclaimed-Other",A{r}<>"",A{r}<FY_START),"6A1",IF(G{r}="Reclaimed-Other","6H",'
+# next-FY lines (claimed FY = next FY): ICAI TG Nov 2026 pp.12, 14-15, 84-87, 94. First-time claims of B2B / SEZ services -> 8C,
+# imports -> 8H1, other first claims (RCM, ISD, import of services) -> 13 only; both 8C and 8H1 also count in 13.
+# Reclaims next FY: rule 37/37A -> neither 8C nor 13 (no key); other reclaims -> 13 only.
+NX = ('IF(G{r}="Reclaimed-Rule37/37A","",IF(G{r}="Reclaimed-Other","13",IF(OR(E{r}="IMPG",E{r}="IMPG-SEZ"),"8H1",'
+      'IF(OR(E{r}="",E{r}="B2B",E{r}="SEZ-SERVICES"),"8C","13"))))')
+pur_f['S'] = ('=IF(M{r}&N{r}&O{r}&P{r}&Q{r}="","",IF(H{r}=FY_NY,' + NX + ',IF(G{r}="Not availed","8E",IF(G{r}="Ineligible","8F",IF(G{r}="Reclaimed-Rule37/37A","6H",IF(AND(G{r}="Reclaimed-Other",A{r}<>"",A{r}<FY_START),"6A1",IF(G{r}="Reclaimed-Other","6H",'
               'IF(G{r}="Reversed-PY ITC (Table 12)","",IF(AND(A{r}<>"",A{r}<FY_START),"6A1",IFERROR(INDEX(Map!$H:$H,MATCH(E{r}&"|"&F{r},Map!$G:$G,0)),"?"))))))))))')
 pur_f['T'] = '=IF(LEFT(G{r},8)<>"Reversed","",IFERROR(INDEX(Map!$K:$K,MATCH(G{r},Map!$J:$J,0)),"?"))'
 for rr in range(6, 6 + NB):
@@ -980,7 +992,7 @@ for i, (a, b) in enumerate(pmap):
     cell(ws, f'G{2 + i}', a); cell(ws, f'H{2 + i}', b)
 t7 = [('Availed', ''), ('Reclaimed-Rule37/37A', ''), ('Reclaimed-Other', ''), ('Not availed', ''), ('Ineligible', ''), ('Reversed-Rule37', '7A'), ('Reversed-Rule37A', '7A1'),
       ('Reversed-Rule38', '7A2'), ('Reversed-Rule39', '7B'), ('Reversed-Rule42', '7C'), ('Reversed-Rule43', '7D'), ('Reversed-17(5)', '7E'),
-      ('Reversed-Other', '7H'), ('Reversed-PY ITC (Table 12)', '12')]
+      ('Reversed-Other', '7H'), (REV_NX, '7H'), ('Reversed-PY ITC (Table 12)', '12')]
 for i, (a, b) in enumerate(t7):
     cell(ws, f'J{2 + i}', a); cell(ws, f'K{2 + i}', b)
 for i, a in enumerate(PUR_TYPES):
@@ -1186,6 +1198,7 @@ rows = [
     ('NOTES', ''),
     ('Key column (AK)', 'Each GSTR-9 row has a fixed key used by the Loader. Do not edit keys or insert rows inside the table sheets.'),
     ('Indicative rows', '6A1, 8A, 8C and 13 from returns are indicative (based on 2B document dates). Books should drive the final figure.'),
+    ('Next-FY claims (Books_Purchase)', 'Claimed FY = next FY: B2B / SEZ services -> 8C and 13; imports -> 8H1 and 13; RCM, ISD, import of services -> 13 only. Reclaimed-Other -> 13 only; Reclaimed-Rule37/37A -> neither. Status "' + REV_NX + '" = availed and reversed this FY (Table 6 + 7H) and reclaimed next FY (13). ICAI TG Nov 2026 pp.14-15, 84-87, 94.'),
     ('Table 7I', 'Sum of A to H including 7E, as per the form and the ICAI Technical Guide. GSTN offline tool v2.2 computes it excluding 7E; 7I is not uploaded.'),
     ('ICAI guidance applied', '7F = 4N - 4G + 10 - 11; 9Q = Table 9 payable + Table 14; 12E and 14S = 7J; 8B = 6B only; 9C 12C should equal GSTR-9 Table 13; reclaims under rule 37/37A go to 6H, other reclaims of previous-FY ITC go to 6A1.'),
     ('Table 9', 'Only "Tax payable" is uploaded; paid columns are auto-populated by the portal.'),
