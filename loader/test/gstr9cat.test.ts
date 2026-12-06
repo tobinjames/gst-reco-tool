@@ -240,3 +240,23 @@ console.log('annual ok');
   assert.ok(rev, 'the reversal line is in the annual Books_Purchase');
 }
 console.log('reversals ok');
+
+// ---- reversals typed in the Loader are written to the Reversals sheet (replacing lines already there) and read back
+{
+  const { readReversals } = await import('../src/reversals');
+  const lines = [
+    { period: '10/2026', rule: 'Reversed - rule 43', narration: 'asset A', amt: [100, 100, 0, 0] },
+    { period: '11/2026', rule: 'Reversed - rule 38', narration: '', amt: [0, 0, 50, 0] },
+  ];
+  const r = await buildItc(tpl, [], '2026-27', { reversals: lines });
+  const rv = await readReversals(await Reader.open(r.bytes));
+  assert.equal(rv.lines.length, 2);
+  assert.deepEqual(rv.lines[0].amt, [100, 100, 0, 0]);
+  assert.equal(rv.lines[1].rule, 'Reversed - rule 38');
+  const [wbIn] = await classify('ITC_Recon_y.xlsx', r.bytes, noPdf);
+  const r3 = await buildItc(tpl, [wbIn], '2026-27', { reversals: [lines[1]] });
+  assert.equal((await readReversals(await Reader.open(r3.bytes))).lines.length, 1, 'replaced, not appended');
+  const r4 = await buildItc(tpl, [wbIn], '2026-27', {});
+  assert.equal((await readReversals(await Reader.open(r4.bytes))).lines.length, 2, 'untouched when the card is not used');
+}
+console.log('reversals card ok');

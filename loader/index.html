@@ -360,6 +360,19 @@
         min-width: 190px;
         font-size: 12px;
       }
+      .revtbl input,
+      .revtbl select {
+        width: 100%;
+        min-width: 70px;
+        padding: 4px 6px;
+        font-size: 12px;
+      }
+      .revtbl input.r {
+        text-align: right;
+      }
+      .revtbl tr.warnrow td {
+        background: var(--tint);
+      }
       .catbar {
         display: flex;
         flex-wrap: wrap;
@@ -3154,6 +3167,16 @@
           party or period with totals, and match or unmatch documents by hand. Your choices go into the workbook.
         </p>
         <div id="rv"></div>
+      </section>
+      <section class="card" id="revcard" data-tabs="itc" style="display: none">
+        <h2><span class="num">4b</span> Reversals of ITC</h2>
+        <p class="muted">
+          Reversals that are not tied to one invoice (rule 38, rule 43, a true-up under section 17(5) and the like). One line per
+          month and rule. They go to the Reversals sheet, to GSTR-3B 4B on the GSTR9_Bridge sheet and to Table 7 of the annual
+          return. The rule 42 calculator is on its own sheet in the workbook. A reversal of a whole invoice is set on the invoice
+          (treatment), not here.
+        </p>
+        <div id="revbox"></div>
       </section>
       <section class="card" id="c-build" data-tabs="itc annual">
         <h2><span class="num">5</span> Build workbook</h2>

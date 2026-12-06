@@ -90,16 +90,29 @@ def build(wb, S):
     title(r4, 'Rule42', 'Rule 42 CGST Rules: credit on inputs and input services used for taxable and exempt / non-business supplies. A: exempt and total turnover of each month. B: the monthly reversal by head (T, T3 and the month come from the invoices; T1, T2, T4 are yours). C: the final calculation for the year, the difference to the monthly reversals, and when to settle it.')
     for c, w in zip('ABCDEFGHIJKLMNO', [26, 11, 13, 14, 14, 14, 14, 14, 14, 14, 11, 14, 14, 16, 40]):
         r4.column_dimensions[c].width = w
-    cell(r4, 'A5', 'A. Turnover of the month', f_bold, fill_sub)
-    for j, h in enumerate(['Month', 'Period', 'E: exempt supplies', 'F: total turnover', 'E / F']):
+    # where the figures come from (drop-downs): turnover from GSTR-3B Table 3.1 or typed; T from the invoices or GSTR-3B 4A
+    cell(r4, 'A4', 'Turnover (E, F) from', f_bold, fill_sub)
+    cell(r4, 'B4', 'GSTR-3B', f_input, fill_input)
+    cell(r4, 'D4', 'T from', f_bold, fill_sub)
+    cell(r4, 'E4', 'Invoices', f_input, fill_input)
+    cell(r4, 'F4', 'A month without a GSTR-3B loaded uses your own figures (turnover) or the invoices (T).', f_sub, border=False)
+    cell(r4, 'A5', 'A. Turnover of the month. E = GSTR-3B 3.1(c) nil / exempt + 3.1(e) non-GST; F = 3.1(a) + (b) + (c) + (e)', f_bold, fill_sub)
+    for j, h in enumerate(['Month', 'Period', 'E: exempt supplies (used)', 'F: total turnover (used)', 'E / F', 'E: yours', 'F: yours', 'E: from GSTR-3B', 'F: from GSTR-3B']):
         cell(r4, f'{CL(j + 1)}6', h, f_hdr, fill_hdr, align=center)
+    r4.row_dimensions[6].height = 40
+    r3b = lambda key, r: (f'SUMIFS(RAW_3B!$B$6:$B$2000,RAW_3B!$A$6:$A$2000,"{key}",RAW_3B!$H$6:$H$2000,SUBSTITUTE(B{r},"/",""))')
     for i in range(12):
         r = 7 + i
         cell(r4, f'A{r}', None)
         cell(r4, f'B{r}', None)
-        cell(r4, f'C{r}', None, f_input, fill_input, NUM)
-        cell(r4, f'D{r}', None, f_input, fill_input, NUM)
+        has3b = f'COUNTIF(RAW_3B!$H$6:$H$2000,SUBSTITUTE(B{r},"/",""))>0'
+        cell(r4, f'C{r}', f'=IF(AND($B$4="GSTR-3B",{has3b}),H{r},F{r})', f_norm, None, NUM)
+        cell(r4, f'D{r}', f'=IF(AND($B$4="GSTR-3B",{has3b}),I{r},G{r})', f_norm, None, NUM)
         cell(r4, f'E{r}', f'=IF(D{r}>0,C{r}/D{r},0)', f_norm, None, '0.00%')
+        cell(r4, f'F{r}', None, f_input, fill_input, NUM)
+        cell(r4, f'G{r}', None, f_input, fill_input, NUM)
+        cell(r4, f'H{r}', f'=IF(B{r}="",0,{r3b("3.1c", r)}+{r3b("3.1e", r)})', f_norm, None, NUM)
+        cell(r4, f'I{r}', f'=IF(B{r}="",0,{r3b("3.1a", r)}+{r3b("3.1b", r)}+{r3b("3.1c", r)}+{r3b("3.1e", r)})', f_norm, None, NUM)
     cell(r4, 'A19', 'Total', f_bold, fill_sub)
     cell(r4, 'B19', None, f_bold, fill_sub)
     cell(r4, 'C19', '=SUM(C7:C18)', f_bold, fill_sub, NUM)
@@ -114,6 +127,7 @@ def build(wb, S):
     r4.row_dimensions[22].height = 54
     heads4 = ['CGST', 'SGST', 'IGST', 'Cess']
     bk4 = ['J', 'K', 'L', 'M']
+    rawc4 = ['C', 'D', 'E', 'F']
     for m in range(12):
         for j, hd in enumerate(heads4):
             r = 23 + m * 4 + j
@@ -123,7 +137,10 @@ def build(wb, S):
             cell(r4, f'C{r}', hd, f_norm)
             col = rg(bk4[j])
             keys = ['6?-ip', '6?-is', '6F', '6G']
-            cell(r4, f'D{r}', f'=IF(B{r}="",0,' + '+'.join(f'SUMIFS({col},{rg("AU")},B{r},{rg("AS")},"{k}")' for k in keys) + ')', f_norm, None, NUM)
+            inv = '+'.join(f'SUMIFS({col},{rg("AU")},B{r},{rg("AS")},"{k}")' for k in keys)
+            has3b = f'COUNTIF(RAW_3B!$H$6:$H$2000,SUBSTITUTE(B{r},"/",""))>0'
+            tb = f'SUMIFS(RAW_3B!${rawc4[j]}$6:${rawc4[j]}$2000,RAW_3B!$A$6:$A$2000,"4A*",RAW_3B!$H$6:$H$2000,SUBSTITUTE(B{r},"/",""))'
+            cell(r4, f'D{r}', f'=IF(B{r}="",0,IF(AND($E$4="GSTR-3B",{has3b}),{tb},{inv}))', f_norm, None, NUM)
             for c in 'EFH':
                 cell(r4, f'{c}{r}', None, f_input, fill_input, NUM)
             cell(r4, f'G{r}', f'=IF(B{r}="",0,SUMIFS({col},{rg("AU")},B{r},{rg("AO")},"Blocked u/s 17(5) - availed, to be reversed"))', f_norm, None, NUM)
@@ -156,6 +173,7 @@ def build(wb, S):
         cell(r4, f'M{r}', f'=SUMIFS($N$23:$N$70,{rows})', f_norm, None, NUM)
         cell(r4, f'N{r}', f'=L{r}-M{r}', f_bold, fill_sub, NUM)
         cell(r4, f'O{r}', f'=IF(ABS(N{r})<0.5,"Nothing to settle",IF(N{r}>0,"Reverse by the September return (3B 4B(1) or DRC-03) with interest","Claim back by the September return"))', f_norm)
+    cell(r4, f'A{R3 + 7}', 'T from GSTR-3B is the whole of 4A, which includes capital goods (3B does not split them): use "Invoices" to leave capital goods out. T1, T2, T3 and T4 are not in GSTR-3B.', f_sub, border=False)
     cell(r4, f'A{R3 + 6}', 'The true-up is settled in the next year, so it is not part of the GSTR-3B check of this year. Rule 43 (capital goods) is not calculated here: enter it as a line on the Reversals sheet.', f_sub, border=False)
     r4.freeze_panes = 'A7'
 
@@ -325,6 +343,11 @@ def finish(wb):
         top = rng.split(':')[0]
         ws.conditional_formatting.add(rng, FormulaRule(formula=[f'{top}="Check"'], fill=red))
         ws.conditional_formatting.add(rng, FormulaRule(formula=[f'{top}="OK"'], fill=green))
+    r4 = wb['Rule42']
+    for ref, lst in (('C6', '"GSTR-3B,Mine"'), ('F6', '"Invoices,GSTR-3B"')):
+        d = DataValidation(type='list', formula1=lst, allow_blank=False)
+        r4.add_data_validation(d)
+        d.add(ref)
     rv = wb['Reversals']
     dv = DataValidation(type='list', formula1='=Rule42!$C$9:$C$20', allow_blank=True)
     rv.add_data_validation(dv)
