@@ -84,8 +84,14 @@ assert.deepEqual(keysOf({ nature: natureByCode('6E-ip')!.label, treatment: TREAT
 assert.deepEqual(keysOf({ nature: natureByCode('6D-is')!.label, treatment: TREAT.NEXTFY }), { key: '13', t7: '' });
 assert.deepEqual(keysOf({ nature: natureByCode('6G')!.label, treatment: TREAT.NEXTFY }), { key: '13', t7: '' });
 // availed and reversed this FY, reclaimed next FY: Table 6 + 7H (and 13 in the annual workbook, by ITC Status)
-assert.deepEqual(keysOf({ nature: NATURES[0].label, treatment: 'Reversed - other, reclaimed in next FY' }), { key: '6B-ip', t7: '7H' });
-assert.equal(booksColumns({ nature: NATURES[0].label, treatment: 'Reversed - other, reclaimed in next FY' }, '2026-27').status, 'Reversed-Other, reclaimed next FY');
+assert.deepEqual(keysOf({ nature: NATURES[0].label, treatment: 'Reversed - other, reclaimed in next FY' }), {
+  key: '6B-ip',
+  t7: '7H',
+});
+assert.equal(
+  booksColumns({ nature: NATURES[0].label, treatment: 'Reversed - other, reclaimed in next FY' }, '2026-27').status,
+  'Reversed-Other, reclaimed next FY',
+);
 assert.deepEqual(keysOf({ nature: NATURES[0].label, treatment: 'Reversal of previous-year ITC (Table 12)' }), {
   key: '',
   t7: '12',

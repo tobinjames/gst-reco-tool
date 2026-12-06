@@ -103,6 +103,13 @@ export const DEFAULT_KEYWORDS = {
     'insurance',
     'life ins',
     'health care insurance',
+    // section 17(5)(c) / (d): works contract and goods / services for construction of immovable property; "plant and machinery"
+    // amended retrospectively from 1.7.2017 (Finance Act 2025, in force 1.10.2025; ICAI TG on GSTR-9, Nov 2026, p.7)
+    'construction',
+    'builder',
+    'civil works',
+    'civil contractor',
+    'interiors',
   ],
   ineligible: ['gift', 'donation', 'charitable'],
 };
@@ -246,8 +253,7 @@ export function categoryOf(id: string, choices: CatChoices, f: CatFacts, fy: str
 /** key of a first-time claim in the next FY's GSTR-3B (April-October) of credit of this FY, by nature (ICAI TG on GSTR-9,
  *  Nov 2026, pp.12, 84-87): B2B / SEZ services -> 8C, imports of goods -> 8H1 (both also in Table 13), others (RCM, ISD,
  *  import of services) -> Table 13 only. Same rule as the annual workbook's Books_Purchase key column. */
-export const nextFyKey = (natureCode: string) =>
-  /^6B-/.test(natureCode) ? '8C' : /^6E-/.test(natureCode) ? '8H1' : '13';
+export const nextFyKey = (natureCode: string) => (/^6B-/.test(natureCode) ? '8C' : /^6E-/.test(natureCode) ? '8H1' : '13');
 
 /** GSTR-9 key (Table 6 / 8C / 8E / 8F / 8H1 / 13) and Table 7 key of a category, as in the annual workbook */
 export function keysOf(c: Pick<Category, 'nature' | 'treatment'>) {

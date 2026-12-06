@@ -25,8 +25,15 @@ const tb = (period: string, arnDate: string, rows: [string, number][]): InFile =
 };
 const tpl = new Uint8Array(readFileSync(new URL('../template/GST_Annual_Return_Workbook.xlsx', import.meta.url)));
 const files = [
-  tb('042025', '20/05/2025', [['4A5', 1000], ['3.1a', 5000]]),
-  tb('052026', '20/06/2026', [['4A5', 300], ['4B2', 40], ['3.1a', 9000]]),
+  tb('042025', '20/05/2025', [
+    ['4A5', 1000],
+    ['3.1a', 5000],
+  ]),
+  tb('052026', '20/06/2026', [
+    ['4A5', 300],
+    ['4B2', 40],
+    ['3.1a', 9000],
+  ]),
   tb('112026', '20/12/2026', [['4A5', 77]]), // November of next FY: outside the window
   tb('102026', '05/12/2026', [['4A5', 20]]), // October, filed after 30 November: kept, warned
 ];
