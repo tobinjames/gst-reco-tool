@@ -178,3 +178,31 @@ assert.doesNotMatch(String(await at('Recon_Purchases', 'Y' + hotel)), /^Blocked/
 const pv = await reconPreview([wbIn], '2026-27', 'itc', {});
 assert.ok(pv.saved.purchases.cat?.size === 2);
 console.log('gstr9cat ok');
+
+// ---- the Annual return takes the category into Books_Purchase (Supply Type / ITC Type / ITC Status)
+{
+  const { buildWorkbook } = await import('../src/build');
+  const atpl = new Uint8Array(readFileSync(new URL('../template/GST_Annual_Return_Workbook.xlsx', import.meta.url)));
+  const g1 = await classify(
+    'g1.json',
+    new Uint8Array(readFileSync(new URL('./cases/annual-synthetic/gstr1_102026_synthetic.json', import.meta.url))),
+    noPdf,
+  );
+  const cat = new Map([['B|27AAFCK5678M1Z2|KP889', { nature: NATURES[4].label, treatment: 'Reversed - rule 42' }]]);
+  const r = await buildWorkbook(atpl, [...files2b, ...g1], '2026-27', {
+    gstin: '27AAACD0000A1Z9',
+    purchases: books,
+    decisions: { purchases: { manual: new Map(), keepApart: new Set(), rcm: new Set(), cat } },
+  });
+  const ard = await Reader.open(r.bytes);
+  let found = false;
+  for (let i = 6; i < 12; i++) {
+    if (String((await ard.get('Books_Purchase', 'B' + i)).v) === 'KP-889') {
+      found = true;
+      assert.equal((await ard.get('Books_Purchase', 'E' + i)).v, 'RCM-UNREG');
+      assert.equal((await ard.get('Books_Purchase', 'G' + i)).v, 'Reversed-Rule42');
+    }
+  }
+  assert.ok(found, 'annual Books_Purchase carries the category of the document');
+}
+console.log('annual ok');
