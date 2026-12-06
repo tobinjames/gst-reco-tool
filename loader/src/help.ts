@@ -1,6 +1,7 @@
 // Help & guide: the in-app manual (how to use the tool, how each tab matches and explains, how to export each report,
 // how to save and reuse a workpaper). The page is plain HTML built here; the export steps come from the same lists the
 // tabs show (flow/guide.ts, revenue/guide.ts), so they cannot drift apart. Menu paths are as of November 2026.
+import { gstr9HelpHtml } from './gstr9help';
 import { FLOW_GUIDE, GuideItem } from './flow/guide';
 import { REV_GUIDE } from './revenue/guide';
 import { REASONS } from './revenue/engine';
@@ -45,6 +46,7 @@ export const HELP_SECTIONS: [string, string][] = [
   ['h-flow', 'GST ledger flow'],
   ['h-rev', 'Revenue reco'],
   ['h-annual', 'Annual return (GSTR-9 / 9C)'],
+  ['h-gstr9', 'GSTR-9 explained (FY 2025-26)'],
   ['h-settings', 'Matching settings explained'],
   ['h-wp', 'Saving and reusing a workpaper'],
   ['h-files', 'Getting the files'],
@@ -229,6 +231,7 @@ export function helpHtml(): string {
     </ol>
     <p>Building direct from GSTR-1, 2B, 3B and the registers also works, but is <b>not recommended</b>: it skips the cross-checks the other tabs give.</p>
     <p><b>FY 2025-26:</b> GSTR-9 is due by 31 December 2026 and is not required where aggregate turnover is up to Rs 2 crore (Notification 15/2025-CT). Tables that were optional for FY 2024-25 (5D-5F, 5H-5K, 6B-6D, 15A-15G, 16A-16C and the inward HSN in 18) stay optional (Notification 05/2026-CT). The tool follows the ICAI Technical Guide on GSTR-9, November 2026 edition.</p>
+    <p>New to the annual return? <a href="#help/h-gstr9" data-help="h-gstr9">GSTR-9 explained</a> walks through every table in plain words.</p>
     <h3>Where the figures come from</h3>
     <ul>
       <li>Outward supplies (Tables 4 and 5) come from GSTR-1, with amendments. Tables 10 and 11 (amendments for the year) come from the next year's GSTR-1, April to October.</li>
@@ -248,6 +251,7 @@ export function helpHtml(): string {
       <li>On the GST portal: GSTR-9 tile → Prepare Offline → Upload tab → choose the JSON → Upload. Wait for <b>Processed</b>. If it shows "Processed with Error", download the error report.</li>
     </ol>
   </section>
+  ${gstr9HelpHtml()}
 
   <section id="h-settings">
     <h2>Matching settings explained</h2>
