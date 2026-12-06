@@ -235,3 +235,4 @@ Audit vs the guide (project files reviews/GSTR9_vs_ICAI_Nov2026_guide.md) and fi
 - Next-FY GSTR-3B April-October: annual keeps only Table 4 as RAW_3B keys `NY4A1`..`NY4D2` (warned when filed after 30 Nov); Checks compares Table 13 with NY 4A and Table 12 with NY 4B (ceilings, not figures).
 - Basic C15 = preceding-FY aggregate turnover; Checks counts Table 17 HSN codes shorter than 6 (above Rs 5 Cr) / 4 digits.
 - 8A note on IMS credit notes, 6J note on earlier-year reversals, 17(5)(d) vendor keywords (construction, builder, civil works, interiors), help text on due date / optional tables (Notification 05/2026-CT).
+- Help: new section "GSTR-9 explained (FY 2025-26)" (`loader/src/gstr9help.ts`, deep link `#help/h-gstr9`), plain-language table-by-table guide from the Nov 2026 ICAI guide; update it when a new edition comes out.
