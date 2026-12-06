@@ -236,3 +236,6 @@ Audit vs the guide (project files reviews/GSTR9_vs_ICAI_Nov2026_guide.md) and fi
 - Basic C15 = preceding-FY aggregate turnover; Checks counts Table 17 HSN codes shorter than 6 (above Rs 5 Cr) / 4 digits.
 - 8A note on IMS credit notes, 6J note on earlier-year reversals, 17(5)(d) vendor keywords (construction, builder, civil works, interiors), help text on due date / optional tables (Notification 05/2026-CT).
 - Help: new section "GSTR-9 explained (FY 2025-26)" (`loader/src/gstr9help.ts`, deep link `#help/h-gstr9`), plain-language table-by-table guide from the Nov 2026 ICAI guide; update it when a new edition comes out.
+
+## ICAI Technical Guide on GSTR-9C, November 2026 edition (Dec 2026)
+Audit in project files reviews/GSTR9C_vs_ICAI_Nov2026_guide.md. GSTR-9C sheet: 7B-7D1 from Books_Sales by Supply Type (net of CN, this-FY dates or blank; GSTR-9 5A-5F when Books_Sales is empty) with Checks against GSTR-9; 7F subtracts 4G1; notes on 12B, 12F, 9K1, Part V (cash only); Table 17 late-fee estimate (keys 17DUE/17D9/17D9C/17AT/17F9/17F9C); Checks for 6A1 in 12F and Table 14 col 3 vs 12A. Tobin (6 Dec 2026): a GSTR-9C JSON is not needed; the instruction text no longer promises one.
