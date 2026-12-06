@@ -733,7 +733,7 @@ def tf(key, i):
 
 checks = []
 for i, head in [(1, 'Central'), (2, 'State/UT'), (3, 'Integrated'), (4, 'Cess')]:
-    checks.append((f'6J difference (I - A2) - {head} tax', f'={tf("6J", i)}', 'zero', 'Explain / correct split of ITC in Table 6'))
+    checks.append((f'6J difference (I - A2) - {head} tax', f'={tf("6J", i)}', 'zero', 'Explain / correct split of ITC in Table 6. A reversal in this FY of earlier-FY credit claimed this FY (6A1) is not reported in Table 7 and leaves a difference here (ICAI TG Nov 2026 pp.63-65, GSTN FAQ 2 of 4.12.2025); the alternative view reports it in Table 7.'))
 for i, head in [(1, 'Central'), (2, 'State/UT'), (3, 'Integrated'), (4, 'Cess')]:
     checks.append((f'8D difference [A-(B+C)] - {head} tax', f'={tf("8D", i)}', 'info', 'Positive = ITC in 2B not availed; negative = availed beyond 2B. Explain in working.'))
 for i, (head, k) in enumerate([('Integrated', '9A'), ('Central', '9B'), ('State/UT', '9C'), ('Cess', '9D')]):
@@ -754,6 +754,18 @@ checks.append(('9C 7G - un-reconciled taxable turnover', f"='GSTR-9C'!C{R9C['7G'
 checks.append(('9C 9R - un-reconciled tax (total of heads)', f"=SUM('GSTR-9C'!D{R9C['9R']}:G{R9C['9R']})", 'info', 'Explain in 9C Table 10'))
 checks.append(('9C 12F - un-reconciled ITC', f"='GSTR-9C'!C{R9C['12F']}", 'info', 'Explain in 9C Table 13'))
 checks.append(('9C 12C vs GSTR-9 Table 13 (total tax)', f"='GSTR-9C'!C{R9C['12C']}-(" + '+'.join(g9('13', i) for i in range(1, 5)) + ')', 'info', 'ICAI TG: 12C should equal GSTR-9 Table 13'))
+# Tables 12 / 13 against the next FY's GSTR-3B of April-October (ICAI TG Nov 2026 pp.92-94: 4B for Table 12, 4A for Table 13).
+# The next-FY 3B also carries that year's own credit, so it is a ceiling, not the figure.
+NY3B = lambda k: '+'.join(f"SUMIFS('RAW_3B'!${c}:${c},'RAW_3B'!$A:$A,\"{k}\")" for c in 'CDEF')
+HAS_NY3B = "COUNTIF('RAW_3B'!$A:$A,\"NY*\")>0"
+checks.append(('Next-FY GSTR-3B Apr-Oct, 4A ITC availed (total tax) [ceiling for Table 13]', f"={NY3B('NY4A?')}", 'info',
+               'Drop the next FY GSTR-3B PDFs for April to October to fill this'))
+checks.append(('Table 13 more than next-FY GSTR-3B 4A (Apr-Oct)', f"=IF({HAS_NY3B},MAX(0,ROUND((" + '+'.join(g9('13', i) for i in range(1, 5)) + f")-({NY3B('NY4A?')}),2)),0)",
+               'zero', 'Table 13 cannot exceed the credit taken in the next FY GSTR-3B of April to October (filed by 30 Nov)'))
+checks.append(('Next-FY GSTR-3B Apr-Oct, 4B ITC reversed (total tax) [ceiling for Table 12]', f"={NY3B('NY4B?')}", 'info',
+               'Drop the next FY GSTR-3B PDFs for April to October to fill this'))
+checks.append(('Table 12 more than next-FY GSTR-3B 4B (Apr-Oct)', f"=IF({HAS_NY3B},MAX(0,ROUND((" + '+'.join(g9('12', i) for i in range(1, 5)) + f")-({NY3B('NY4B?')}),2)),0)",
+               'zero', 'Table 12 cannot exceed the credit reversed in the next FY GSTR-3B of April to October (filed by 30 Nov)'))
 checks.append(('Purchases in books, not in 2B - tax (Recon_Purchases)', "=Recon_Purchases!F11", 'info', 'Follow up with suppliers; ITC not in 2B cannot be availed (section 16(2)(aa))'))
 checks.append(('Purchases in 2B, not in books - tax (Recon_Purchases)', "=-Recon_Purchases!F12", 'info', 'Book the invoice, or report in 8E / 8F if not availed'))
 checks.append(('Sales in books, not in GSTR-1 - taxable (Recon_Sales)', "=Recon_Sales!C10", 'info', 'Report through Table 10 / DRC-03 if tax unpaid'))
@@ -808,7 +820,7 @@ data_sheet('RAW_GSTR1', 'Filled by the loader from GSTR-1 / IFF / GSTR-1A JSONs 
 data_sheet('RAW_GSTR1_HSN', 'Filled by the loader from GSTR-1 Table 12 (HSN) - summed into 17 HSN Outward.',
            ['HSN', 'Description', 'UQC', 'Quantity', 'Taxable Value', 'Rate', 'Integrated Tax', 'Central Tax', 'State/UT Tax', 'Cess', 'Return period', 'B2B/B2C'],
            [12, 30, 8, 12, 15, 6, 14, 14, 14, 12, 11, 8])
-data_sheet('RAW_3B', 'Filled by the loader from GSTR-3B PDFs. Key = 3B table (3.1a, 3.1b, 3.1c, 3.1d, 3.1e, 3.1.1i, 3.1.1ii, 4A1-4A5, 4B1, 4B2, 4D1, 4D2, 5a, 5b).',
+data_sheet('RAW_3B', 'Filled by the loader from GSTR-3B PDFs. Key = 3B table (3.1a, 3.1b, 3.1c, 3.1d, 3.1e, 3.1.1i, 3.1.1ii, 4A1-4A5, 4B1, 4B2, 4D1, 4D2, 5a, 5b). NY4A1..NY4B2 = Table 4 of next-FY 3B April-October (checks on Tables 12 / 13 only).',
            ['Key (3B table)'] + AH + ['Return FY', 'Return period', 'ARN date', '3B label', 'Source file'], [12, 15, 14, 14, 14, 12, 10, 11, 11, 40, 24])
 data_sheet('RAW_3B_PAY', 'Filled by the loader from GSTR-3B Table 6.1 (payment of tax). Keys 9A-PAY..9D-PAY (tax payable), 9E-PAY interest, 9F-PAY late fee.',
            ['Key', 'Amount', 'Return period', 'Source file'], [12, 15, 12, 24])
