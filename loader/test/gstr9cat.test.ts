@@ -206,3 +206,37 @@ console.log('gstr9cat ok');
   assert.ok(found, 'annual Books_Purchase carries the category of the document');
 }
 console.log('annual ok');
+
+// ---- reversal lines and rule 42 of the ITC workpaper reach the annual Books_Purchase as REVERSAL lines (Table 7 / 12 only)
+{
+  const { buildWorkbook } = await import('../src/build');
+  const { readReversals } = await import('../src/reversals');
+  const wb = await Workbook.open(r1.bytes);
+  await wb.setCells('Reversals', { B8: '10/2026', C8: 'Reversed - rule 43', D8: 'asset A', E8: 100, F8: 100 });
+  await wb.setCells('Reversals', { B9: '13/2026', C9: 'Reversed - rule 43', E9: 5 }); // bad month: warned, not carried
+  const itcBytes = await wb.save();
+  const rv = await readReversals(await Reader.open(itcBytes));
+  assert.equal(rv.lines.length, 1);
+  assert.deepEqual(rv.lines[0].amt, [100, 100, 0, 0]);
+  assert.equal(rv.warns.length, 1);
+  const [itcIn] = await classify('ITC_Recon_x.xlsx', itcBytes, noPdf);
+  const atpl = new Uint8Array(readFileSync(new URL('../template/GST_Annual_Return_Workbook.xlsx', import.meta.url)));
+  const g1 = await classify(
+    'g1.json',
+    new Uint8Array(readFileSync(new URL('./cases/annual-synthetic/gstr1_102026_synthetic.json', import.meta.url))),
+    noPdf,
+  );
+  const r = await buildWorkbook(atpl, [...files2b, ...g1, itcIn], '2026-27', { gstin: '27AAACD0000A1Z9', purchases: books });
+  const ard = await Reader.open(r.bytes);
+  let rev = 0;
+  for (let i = 6; i < 20; i++) {
+    if (String((await ard.get('Books_Purchase', 'E' + i)).v) === 'REVERSAL') {
+      rev = i;
+      assert.equal((await ard.get('Books_Purchase', 'G' + i)).v, 'Reversed-Rule43');
+      assert.equal((await ard.get('Books_Purchase', 'N' + i)).v, 100);
+      assert.equal((await ard.get('Books_Purchase', 'O' + i)).v, 100);
+    }
+  }
+  assert.ok(rev, 'the reversal line is in the annual Books_Purchase');
+}
+console.log('reversals ok');

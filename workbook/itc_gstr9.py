@@ -39,7 +39,17 @@ def build(wb, S):
         cell(ls, f'D{r}', t['net'])
     for i, n in enumerate(NATURES):
         cell(ls, f'F{2 + i}', n)
-    for c, w in zip('ABCDEF', [44, 30, 12, 40, 3, 60]):
+    cell(ls, 'G1', 'GSTR-3B line of a reversal (4B1 rules 38, 42, 43, 17(5); 4B2 others)', f_hdr, fill_hdr, align=center)
+    cell(ls, 'H1', 'Reversal rules (drop-down of the Reversals sheet)', f_hdr, fill_hdr, align=center)
+    rev_rows = [i for i, t in enumerate(TREATS) if t.get('rev')]
+    assert rev_rows == list(range(rev_rows[0], rev_rows[-1] + 1)), 'reversal treatments are listed together'
+    for i, t in enumerate(TREATS):
+        if t.get('rev'):
+            cell(ls, f'G{2 + i}', '4B' + t['rev'])
+    for k, i in enumerate(rev_rows):
+        cell(ls, f'H{2 + k}', TREATS[i]['label'])
+    REV_LIST = f'=Lists!$H$2:$H${1 + len(rev_rows)}'
+    for c, w in zip('ABCDEFGH', [44, 30, 12, 40, 3, 60, 30, 44]):
         ls.column_dimensions[c].width = w
     ls.sheet_state = 'hidden'
 
@@ -57,6 +67,97 @@ def build(wb, S):
     r3.row_dimensions[5].height = 30
     r3.freeze_panes = 'A6'
     r3.auto_filter.ref = 'A5:K5'
+
+    # ------------------------------------------------------------ Reversals (lines not tied to an invoice)
+    rv = wb.create_sheet('Reversals')
+    title(rv, 'Reversals', 'Reversals of credit that are not tied to one invoice (proportional reversal under rule 42 / 43, rule 37 interest-free instalments, section 17(5) clean-up ...). One line per month and rule. They feed GSTR9_Bridge (GSTR-3B 4B) and the annual return (Table 7 / 12). Whole-invoice reversals are set on the invoice (treatment), not here. Rule 42 worked out on the Rule42 sheet is added automatically: do not type it here as well.')
+    for j, (h, w) in enumerate(zip(['Month', 'Rule', 'Narration', 'CGST', 'SGST', 'IGST', 'Cess', 'Total', 'Table 7 / 12 key', 'GSTR-3B line'],
+                                   [11, 40, 40, 14, 14, 14, 12, 14, 12, 12])):
+        cell(rv, f'{CL(j + 1)}5', h, f_hdr, fill_hdr, align=center)
+        rv.column_dimensions[CL(j + 1)].width = w
+    NREV = 100
+    for r in range(6, 6 + NREV):
+        for j in range(7):
+            cell(rv, f'{CL(j + 1)}{r}', None, f_input, fill_input, NUM if j >= 3 else None)
+        cell(rv, f'H{r}', f'=SUM(D{r}:G{r})', f_norm, None, NUM)
+        cell(rv, f'I{r}', f'=IF(B{r}="","",IFERROR(INDEX(Lists!$C$2:$C$40,MATCH(B{r},Lists!$A$2:$A$40,0))&"",""))', f_norm)
+        cell(rv, f'J{r}', f'=IF(B{r}="","",IFERROR(INDEX(Lists!$G$2:$G$40,MATCH(B{r},Lists!$A$2:$A$40,0))&"",""))', f_norm)
+    rv.freeze_panes = 'A6'
+    rv.auto_filter.ref = f'A5:J{5 + NREV}'
+
+    # ------------------------------------------------------------ Rule42 (provisional monthly reversal and the annual true-up)
+    r4 = wb.create_sheet('Rule42')
+    title(r4, 'Rule42', 'Rule 42 CGST Rules: credit on inputs and input services used for taxable and exempt / non-business supplies. A: exempt and total turnover of each month. B: the monthly reversal by head (T, T3 and the month come from the invoices; T1, T2, T4 are yours). C: the final calculation for the year, the difference to the monthly reversals, and when to settle it.')
+    for c, w in zip('ABCDEFGHIJKLMNO', [26, 11, 13, 14, 14, 14, 14, 14, 14, 14, 11, 14, 14, 16, 40]):
+        r4.column_dimensions[c].width = w
+    cell(r4, 'A5', 'A. Turnover of the month', f_bold, fill_sub)
+    for j, h in enumerate(['Month', 'Period', 'E: exempt supplies', 'F: total turnover', 'E / F']):
+        cell(r4, f'{CL(j + 1)}6', h, f_hdr, fill_hdr, align=center)
+    for i in range(12):
+        r = 7 + i
+        cell(r4, f'A{r}', None)
+        cell(r4, f'B{r}', None)
+        cell(r4, f'C{r}', None, f_input, fill_input, NUM)
+        cell(r4, f'D{r}', None, f_input, fill_input, NUM)
+        cell(r4, f'E{r}', f'=IF(D{r}>0,C{r}/D{r},0)', f_norm, None, '0.00%')
+    cell(r4, 'A19', 'Total', f_bold, fill_sub)
+    cell(r4, 'B19', None, f_bold, fill_sub)
+    cell(r4, 'C19', '=SUM(C7:C18)', f_bold, fill_sub, NUM)
+    cell(r4, 'D19', '=SUM(D7:D18)', f_bold, fill_sub, NUM)
+    cell(r4, 'E19', '=IF(D19>0,C19/D19,0)', f_bold, fill_sub, '0.00%')
+    cell(r4, 'A21', 'B. Monthly reversal (rule 42(1)), by head', f_bold, fill_sub)
+    H4 = ['Month', 'Period', 'Head', 'T: input tax on inputs and input services', 'T1: used only for non-business', 'T2: used only for exempt supplies',
+          'T3: blocked u/s 17(5)', 'T4: used only for taxable / zero-rated supplies', 'C1 = T - (T1+T2+T3)', 'C2 = C1 - T4', 'E / F',
+          'D1 = E/F x C2', 'D2 = 5% of C2', 'Reversal D1 + D2', 'Remarks']
+    for j, h in enumerate(H4):
+        cell(r4, f'{CL(j + 1)}22', h, f_hdr, fill_hdr, align=center)
+    r4.row_dimensions[22].height = 54
+    heads4 = ['CGST', 'SGST', 'IGST', 'Cess']
+    bk4 = ['J', 'K', 'L', 'M']
+    for m in range(12):
+        for j, hd in enumerate(heads4):
+            r = 23 + m * 4 + j
+            t1r = 7 + m
+            cell(r4, f'A{r}', f'=A{t1r}', f_norm)
+            cell(r4, f'B{r}', f'=B{t1r}', f_norm)
+            cell(r4, f'C{r}', hd, f_norm)
+            col = rg(bk4[j])
+            keys = ['6?-ip', '6?-is', '6F', '6G']
+            cell(r4, f'D{r}', f'=IF(B{r}="",0,' + '+'.join(f'SUMIFS({col},{rg("AU")},B{r},{rg("AS")},"{k}")' for k in keys) + ')', f_norm, None, NUM)
+            for c in 'EFH':
+                cell(r4, f'{c}{r}', None, f_input, fill_input, NUM)
+            cell(r4, f'G{r}', f'=IF(B{r}="",0,SUMIFS({col},{rg("AU")},B{r},{rg("AO")},"Blocked u/s 17(5) - availed, to be reversed"))', f_norm, None, NUM)
+            cell(r4, f'I{r}', f'=D{r}-(E{r}+F{r}+G{r})', f_norm, None, NUM)
+            cell(r4, f'J{r}', f'=I{r}-H{r}', f_norm, None, NUM)
+            cell(r4, f'K{r}', f'=E{t1r}', f_norm, None, '0.00%')
+            cell(r4, f'L{r}', f'=IF(J{r}>0,K{r}*J{r},0)', f_norm, None, NUM)
+            cell(r4, f'M{r}', f'=IF(J{r}>0,0.05*J{r},0)', f_norm, None, NUM)
+            cell(r4, f'N{r}', f'=L{r}+M{r}', f_bold, None, NUM)
+            cell(r4, f'O{r}', None, f_input, fill_input)
+    R3 = 23 + 48 + 2   # section C
+    cell(r4, f'A{R3}', 'C. Final calculation for the year (rule 42(2)): reverse any excess, with interest u/s 50(1) from 1 April, in the September return after the year end; claim back any shortfall by then', f_bold, fill_sub)
+    H5 = ['Head', 'T (year)', 'T1 (year)', 'T2 (year)', 'T3 (year)', 'T4 (year)', 'C1', 'C2', 'E / F (year)', 'D1', 'D2', 'Final D1 + D2',
+          'Reversed monthly', 'To reverse (+) / claim (-)', 'Where it goes']
+    for j, h in enumerate(H5):
+        cell(r4, f'{CL(j + 1)}{R3 + 1}', h, f_hdr, fill_hdr, align=center)
+    r4.row_dimensions[R3 + 1].height = 40
+    for j, hd in enumerate(heads4):
+        r = R3 + 2 + j
+        rows = f'$C$23:$C$70,"{hd}"'
+        cell(r4, f'A{r}', hd, f_bold)
+        for c, src in zip('BCDEF', 'DEFGH'):
+            cell(r4, f'{c}{r}', f'=SUMIFS(${src}$23:${src}$70,{rows})', f_norm, None, NUM)
+        cell(r4, f'G{r}', f'=B{r}-(C{r}+D{r}+E{r})', f_norm, None, NUM)
+        cell(r4, f'H{r}', f'=G{r}-F{r}', f_norm, None, NUM)
+        cell(r4, f'I{r}', '=$E$19', f_norm, None, '0.00%')
+        cell(r4, f'J{r}', f'=IF(H{r}>0,I{r}*H{r},0)', f_norm, None, NUM)
+        cell(r4, f'K{r}', f'=IF(H{r}>0,0.05*H{r},0)', f_norm, None, NUM)
+        cell(r4, f'L{r}', f'=J{r}+K{r}', f_bold, None, NUM)
+        cell(r4, f'M{r}', f'=SUMIFS($N$23:$N$70,{rows})', f_norm, None, NUM)
+        cell(r4, f'N{r}', f'=L{r}-M{r}', f_bold, fill_sub, NUM)
+        cell(r4, f'O{r}', f'=IF(ABS(N{r})<0.5,"Nothing to settle",IF(N{r}>0,"Reverse by the September return (3B 4B(1) or DRC-03) with interest","Claim back by the September return"))', f_norm)
+    cell(r4, f'A{R3 + 6}', 'The true-up is settled in the next year, so it is not part of the GSTR-3B check of this year. Rule 43 (capital goods) is not calculated here: enter it as a line on the Reversals sheet.', f_sub, border=False)
+    r4.freeze_panes = 'A7'
 
     # ------------------------------------------------------------ GSTR9_Bridge
     ws = wb.create_sheet('GSTR9_Bridge')
@@ -106,9 +207,11 @@ def build(wb, S):
         r = 14 + i
         cell(ws, f'A{r}', lab)
         for j in range(4):
-            cell(ws, f'{CL(2 + j)}{r}', '=' + '+'.join(f'SUMIFS({rg(bk[j])},{rg("AT")},"{k}")' for k in keys), fmt=NUM)
+            lines = f'SUMIFS(Reversals!${"DEFG"[j]}$6:${"DEFG"[j]}$105,Reversals!$J$6:$J$105,"4B{i + 1}")'
+            r42 = f'+SUMIFS(Rule42!$N$23:$N$70,Rule42!$C$23:$C$70,"{heads[j]}")' if i == 0 else ''
+            cell(ws, f'{CL(2 + j)}{r}', '=' + '+'.join(f'SUMIFS({rg(bk[j])},{rg("AT")},"{k}")' for k in keys) + '+' + lines + r42, fmt=NUM)
         tot(r)
-        cell(ws, f'G{r}', ', '.join(keys), f_sub)
+        cell(ws, f'G{r}', ', '.join(keys) + ' + Reversals sheet' + (' + Rule42 sheet' if i == 0 else ''), f_sub)
     cell(ws, 'A16', '4B  Total reversed as classified', f_bold, fill_sub)
     for j in range(5):
         cell(ws, f'{CL(2 + j)}16', f'=SUM({CL(2 + j)}14:{CL(2 + j)}15)', f_bold, fill_sub, NUM)
@@ -190,7 +293,9 @@ def build(wb, S):
         cell(ws, f'A{r}', None)
         cell(ws, f'B{r}', None, f_norm)
         for j in range(4):
-            cell(ws, f'{CL(3 + j)}{r}', f'=IF($B{r}="",0,SUMIFS({rg(nets[j])},{rg("AU")},$B{r}))', fmt=NUM)
+            cell(ws, f'{CL(3 + j)}{r}',
+                 f'=IF($B{r}="",0,SUMIFS({rg(nets[j])},{rg("AU")},$B{r})-SUMIFS(Reversals!${"DEFG"[j]}$6:${"DEFG"[j]}$105,Reversals!$A$6:$A$105,$B{r})'
+                 f'-SUMIFS(Rule42!$N$23:$N$70,Rule42!$B$23:$B$70,$B{r},Rule42!$C$23:$C$70,"{heads[j]}"))', fmt=NUM)
             cell(ws, f'{CL(8 + j)}{r}',
                  f'=IF($B{r}="",0,SUMIFS(RAW_3B!${rawc[j]}$6:${rawc[j]}$2000,RAW_3B!$H$6:$H$2000,SUBSTITUTE($B{r},"/",""),RAW_3B!$A$6:$A$2000,"4A*")'
                  f'-SUMIFS(RAW_3B!${rawc[j]}$6:${rawc[j]}$2000,RAW_3B!$H$6:$H$2000,SUBSTITUTE($B{r},"/",""),RAW_3B!$A$6:$A$2000,"4B*"))', fmt=NUM)
@@ -220,6 +325,13 @@ def finish(wb):
         top = rng.split(':')[0]
         ws.conditional_formatting.add(rng, FormulaRule(formula=[f'{top}="Check"'], fill=red))
         ws.conditional_formatting.add(rng, FormulaRule(formula=[f'{top}="OK"'], fill=green))
+    rv = wb['Reversals']
+    dv = DataValidation(type='list', formula1='=Rule42!$C$9:$C$20', allow_blank=True)
+    rv.add_data_validation(dv)
+    dv.add('B8:B107')
+    dv2 = DataValidation(type='list', formula1=f'=Lists!$H$2:$H${1 + sum(1 for t in TREATS if t.get("rev"))}', allow_blank=True)
+    rv.add_data_validation(dv2)
+    dv2.add('C8:C107')
     rp = wb['Recon_Purchases']
     for col, src in (('AO', f'=Lists!$F$2:$F${1 + len(NATURES)}'), ('AP', f'=Lists!$A$2:$A${1 + len(TREATS)}')):
         dv = DataValidation(type='list', formula1=src, allow_blank=True)
