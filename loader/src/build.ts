@@ -29,8 +29,18 @@ import {
   reviewerCells,
   type Reviewer,
 } from './reconsheets';
-import type { CatChoices, Keywords } from './gstr9cat';
-import { DEFAULT_MATCH, KeepApart, eligMarkOf, Manual, MatchOptions, describeMatch, reconPurchases, reconSales } from './recon';
+import { Category, CatChoices, Keywords, booksColumns } from './gstr9cat';
+import {
+  DEFAULT_MATCH,
+  KeepApart,
+  eligMarkOf,
+  Manual,
+  MatchOptions,
+  describeMatch,
+  normNo,
+  reconPurchases,
+  reconSales,
+} from './recon';
 
 /** what the user decided in the Loader's Review step: manual matches (Match codes) and documents kept apart (code X) */
 export interface Decisions {
@@ -616,6 +626,35 @@ export async function buildWorkbook(
         dp?.cat ?? cat,
         extra.keywords,
       );
+      // GSTR-9 category (Input Reco): the nature and treatment of each document become the Supply Type / ITC Type / ITC Status
+      // of its Books_Purchase lines, which the annual workbook turns into the Table 6 / 7 / 8 keys
+      const catOf = new Map<string, Category>();
+      for (const r of pr.rows as any[]) {
+        const c = r.cat as Category | undefined,
+          id = String(r[28] ?? '').split('~')[0];
+        if (c && id.startsWith('B|')) catOf.set(id, c);
+      }
+      if (catOf.size) {
+        const all = await booksOf('Books_Purchase', extra.purchases);
+        let n = 0;
+        const out = all.map(r => {
+          if (!r) return r;
+          const neg = [12, 13, 14, 15, 16].reduce((a, i) => a + (+r[i] || 0), 0) < 0;
+          const c = catOf.get(
+            `B|${String(r[3] ?? '')
+              .trim()
+              .toUpperCase()}|${normNo(r[1])}${neg ? '|CN' : ''}`,
+          );
+          if (!c) return r;
+          const k = booksColumns(c, ny),
+            o = [...r];
+          [o[4], o[5], o[6]] = [k.supply, k.itcType, k.status];
+          if (k.claimFy) o[7] = k.claimFy;
+          n++;
+          return o;
+        });
+        if (n) await wb.fillTable('Books_Purchase', 6, out, 18);
+      }
       notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
       await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows, LEGACY, reviewer.Recon_Purchases), true);
       await wb.setCells('Recon_Purchases', helperHeaderCells(LEGACY));
