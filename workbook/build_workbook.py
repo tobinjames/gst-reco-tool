@@ -216,7 +216,7 @@ T7 = [H('7', 'Details of ITC Reversed and Ineligible ITC for the financial year'
 
 T8 = [H('8', 'Other ITC related information'),
       D('A', 'ITC as per GSTR-2B [Table 3(I) thereof]', '8A', 'X', ret=[('2B', '8A'), ('2B', '8A+8C')], books=None, locked=True,
-        path='table8.itc_2b', note='Auto-populated & non-editable on portal; returns = 2B rows tagged 8A (indicative)'),
+        path='table8.itc_2b', note='Auto-populated & non-editable on portal; returns = 2B rows tagged 8A (indicative). From FY 2025-26 a credit note shows only the ITC reduced in 3B after IMS (nil if you chose "no reduction") and an amendment only its difference: compare with the "Actual ITC amount considered for 8A" column of the portal Table 8A download (ICAI TG Nov 2026 p.83)'),
       S('B', 'ITC as per sum total of 6(B) above', '8B', [(1, '6B-ip'), (1, '6B-cg'), (1, '6B-is')], 'X'),
       D('C', 'ITC on inward supplies (other than imports and RCM, but incl. services from SEZs) of this FY availed in the next FY', '8C', 'X',
         ret=[('2B', '8A+8C')], books=[('BP', '8C')], basis='Books', path='table8.itc_inwd_supp',
@@ -383,7 +383,8 @@ rows = [('Legal name', None, 'Client legal name as per GST registration'),
         ('FY end date', '=DATE(VALUE(LEFT(C7,4))+1,3,31)', 'Auto'),
         ('Prepared by', None, ''),
         ('Reviewed by', None, ''),
-        ('Date of preparation', None, 'DD-MM-YYYY')]
+        ('Date of preparation', None, 'DD-MM-YYYY'),
+        ('Aggregate turnover of the preceding FY (Rs)', None, 'Sets the HSN digits checked in Table 17: above Rs 5 crore 6 digits, otherwise 4 (Notification 78/2020-CT)')]
 for i, (lab, val, hint) in enumerate(rows):
     r = 4 + i
     cell(ws, f'B{r}', lab, f_bold, fill_sub)
@@ -392,6 +393,7 @@ for i, (lab, val, hint) in enumerate(rows):
     cell(ws, f'D{r}', hint, f_sub, border=False)
 ws['C10'].number_format = ws['C11'].number_format = 'DD-MMM-YYYY'
 ws['C14'].number_format = 'DD-MMM-YYYY'
+ws['C15'].number_format = NUM
 ws['C4'] = None
 ws['C4'].value = None
 ws.column_dimensions['B'].width = 28
@@ -745,6 +747,10 @@ checks.append(('CGST <> SGST in To be Filed rows (count of rows)',
                "=SUMPRODUCT(--(ROUND('4-5 Outward'!{0}7:{0}60,2)<>ROUND('4-5 Outward'!{1}7:{1}60,2)))+SUMPRODUCT(--(ROUND('6-8 ITC'!{0}7:{0}80,2)<>ROUND('6-8 ITC'!{1}7:{1}80,2)))".format(bcol('To be Filed', 1), bcol('To be Filed', 2)),
                'zero', 'Portal warns when Central and State tax differ'))
 checks.append(('Invalid HSN codes in Table 17', "='17 HSN Outward'!N5", 'zero', 'From FY 2025-26 the offline tool blocks JSON generation for invalid HSN'))
+HSN_REQ = "IF(N(Basic!$C$15)>50000000,6,4)"
+checks.append(('Table 17 HSN codes with fewer digits than required (count)',
+               f"=IF(Basic!$C$15=\"\",0,SUMPRODUCT(('17 HSN Outward'!$A$7:$A${6 + NROWS_HSN}<>\"\")*(LEN('17 HSN Outward'!$A$7:$A${6 + NROWS_HSN})<{HSN_REQ})))",
+               'zero', 'Enter the preceding-year turnover on Basic (C15). Above Rs 5 crore 6-digit HSN, otherwise 4 digits (B2B mandatory) - ICAI TG Nov 2026 p.13'))
 checks.append(('Invalid UQC in Table 17', "='17 HSN Outward'!O5", 'zero', 'Use UQC codes from Masters sheet'))
 checks.append(('Table 17 taxable value vs (4N - 4G - 4G1 - 4F + 5M) [indicative]',
                f"='17 HSN Outward'!E5-({tf('4N', 0)}-{tf('4G', 0)}-{tf('4G1', 0)}-{tf('4F', 0)}+{tf('5M', 0)})", 'info', 'Large gaps usually mean missing HSN rows'))
