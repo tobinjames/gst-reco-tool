@@ -59,6 +59,8 @@ export interface ReconExtra {
   decisions?: { purchases?: Decisions; sales?: Decisions };
   /** ITC reco: vendor-name keywords that default an item to blocked u/s 17(5) / ineligible */
   keywords?: Keywords;
+  /** ITC reco: reversals not tied to an invoice, typed in the Loader; written to the Reversals sheet (undefined = leave the sheet as it is) */
+  reversals?: { period: string; rule: string; narration: string; amt: number[] }[];
 }
 export { LOADER_VERSION } from './version';
 import { LOADER_VERSION } from './version';
@@ -942,6 +944,21 @@ export async function buildItc(
       cells[`C${RULE42_MONTH_ROW + i}`] = m;
     });
     await wb.setCells('Rule42', cells);
+  }
+  if (wb.has('Reversals') && extra.reversals) {
+    // Reversals sheet (B2 layout): rows 8..107, B month, C rule, D narration, E..H CGST, SGST, IGST, cess
+    const cells: Record<string, V> = {};
+    for (let i = 0; i < 100; i++) {
+      const l = extra.reversals[i],
+        r = 8 + i;
+      cells[`B${r}`] = l?.period ?? null;
+      cells[`C${r}`] = l?.rule ?? null;
+      cells[`D${r}`] = l?.narration || null;
+      ['E', 'F', 'G', 'H'].forEach((c, k) => (cells[`${c}${r}`] = l && l.amt[k] ? l.amt[k] : null));
+    }
+    if (extra.reversals.length > 100)
+      warns.push({ level: 'warn', file: 'Reversals', msg: 'More than 100 reversal lines: only the first 100 were written' });
+    await wb.setCells('Reversals', cells);
   }
   // books
   const bookRows = extra.purchases ?? (baseRd ? await readRows(baseRd, 'Books_Purchase', baseL.b, baseL.co) : []);
