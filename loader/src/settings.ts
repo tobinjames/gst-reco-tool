@@ -2,6 +2,7 @@
 // Every tab reads its options from here (Input Reco and Annual return: invoice matching and supplier names; GST ledger flow:
 // how differences are explained and how ITC invoices are paired with 2B; Revenue reco: invoice matching and customer GSTINs).
 // Kept in the browser per tab; the chosen options are also written into each workbook so the reader knows how it was matched.
+import { DEFAULT_KW, Keywords } from './gstr9cat';
 import { DEFAULT_MATCH, MATCH_PRESETS, MatchOptions } from './recon';
 import { esc, store } from './util';
 
@@ -41,6 +42,8 @@ export interface FlowSettings {
   monthGap: number;
 }
 export interface Settings {
+  /** Input Reco: vendor-name keywords that default an item's GSTR-9 treatment to blocked u/s 17(5) / ineligible */
+  kw: Keywords;
   /** invoice matching (Input Reco, Annual return, Revenue reco), or ITC invoices vs 2B (GST ledger flow) */
   match: MatchOptions;
   /** Input Reco / Annual return: suggest a 2B supplier for a books name at least this similar (%) */
@@ -60,13 +63,25 @@ export const DEFAULT_FLOW: FlowSettings = {
 };
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 export function defaults(_tab?: TabId): Settings {
-  return { match: clone(DEFAULT_MATCH), supNameMin: 55, wpTol: 1, cust: clone(DEFAULT_CUST), flow: clone(DEFAULT_FLOW) };
+  return {
+    kw: clone(DEFAULT_KW),
+    match: clone(DEFAULT_MATCH),
+    supNameMin: 55,
+    wpTol: 1,
+    cust: clone(DEFAULT_CUST),
+    flow: clone(DEFAULT_FLOW),
+  };
 }
 /** stored settings over the defaults (missing keys from older versions take the default) */
 export function merge(tab: TabId, saved: any): Settings {
   const d = defaults(tab);
   if (!saved || typeof saved !== 'object') return d;
   return {
+    kw: {
+      on: typeof saved.kw?.on === 'boolean' ? saved.kw.on : d.kw.on,
+      blocked: Array.isArray(saved.kw?.blocked) ? saved.kw.blocked.map(String) : d.kw.blocked,
+      ineligible: Array.isArray(saved.kw?.ineligible) ? saved.kw.ineligible.map(String) : d.kw.ineligible,
+    },
     match: { ...d.match, ...(saved.match || {}), rules: { ...d.match.rules, ...(saved.match?.rules || {}) } },
     supNameMin: typeof saved.supNameMin === 'number' ? saved.supNameMin : d.supNameMin,
     wpTol: typeof saved.wpTol === 'number' && saved.wpTol >= 0 ? saved.wpTol : d.wpTol,
@@ -80,7 +95,7 @@ interface Field {
   path: string;
   label: string;
   hint: string;
-  kind: 'bool' | 'num' | 'select';
+  kind: 'bool' | 'num' | 'select' | 'list';
   min?: number;
   step?: number;
   unit?: string;
@@ -178,6 +193,37 @@ const DEFS: Record<TabId, Section[]> = {
       fields: matchFields('supplier', true),
     },
     supNames,
+    {
+      id: 'g9',
+      title: 'GSTR-9 category: blocked and ineligible credit from vendor names',
+      intro:
+        'Every invoice gets a GSTR-9 nature and treatment, separate from the 2B match. Credit taken on a vendor whose name contains one of these words is tagged as blocked u/s 17(5) (or ineligible) and left out of the claimable ITC. Each tag shows the word that caused it and can be changed per invoice or in bulk.',
+      fields: [
+        {
+          path: 'kw.on',
+          label: 'Tag from vendor names',
+          hint: 'Off: nothing is tagged from names; set the treatment yourself',
+          kind: 'bool',
+        },
+        {
+          path: 'kw.blocked',
+          label: 'Blocked u/s 17(5): words in the vendor name (comma separated)',
+          hint: 'Whole words, any case: hotel, restaurant, motors ...',
+          kind: 'list',
+          when: s => s.kw.on,
+        },
+        {
+          path: 'kw.ineligible',
+          label: 'Ineligible: words in the vendor name',
+          hint: 'For example gift, donation',
+          kind: 'list',
+          when: s => s.kw.on,
+        },
+      ],
+      fixed: [
+        'Credit on a tagged invoice that the books carry as availed shows in GSTR9_Bridge as "to be reversed"; it stays in the net credit so the GSTR-3B check agrees.',
+      ],
+    },
   ],
   annual: [
     {
@@ -392,6 +438,12 @@ export function describe(tab: TabId, s: Settings): string[] {
   } else {
     out.push(`Invoices: ${describeInvoices(s.match)}`);
     out.push(`Supplier names: exact applied, similar suggested from ${s.supNameMin}%`);
+    if (tab === 'itc')
+      out.push(
+        s.kw.on
+          ? `GSTR-9 category: vendor-name words tag blocked u/s 17(5) (${s.kw.blocked.length} words) and ineligible (${s.kw.ineligible.length} words)`
+          : 'GSTR-9 category: no tagging from vendor names',
+      );
     if (tab === 'annual') out.push(`Prior workpapers: differences below ₹${s.wpTol} count as OK`);
   }
   return out;
@@ -451,6 +503,8 @@ export class SettingsCard {
         return `<label class="tg" title="${esc(f.hint)}"><input type="checkbox" data-set="${f.path}" ${v ? 'checked' : ''}/> ${esc(f.label)}</label>`;
       if (f.kind === 'select')
         return `<label title="${esc(f.hint)}">${esc(f.label)}<select data-set="${f.path}">${f.options!.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+      if (f.kind === 'list')
+        return `<label class="grow" title="${esc(f.hint)}">${esc(f.label)}<input data-set="${f.path}" data-list="1" value="${esc((v as string[]).join(', '))}"/></label>`;
       return `<label title="${esc(f.hint)}">${esc(f.label)}<input type="number" min="${f.min ?? 0}" step="${f.step ?? 1}" data-set="${f.path}" value="${v}" style="min-width:0;width:110px"/></label>`;
     };
     const lines = describe(tab, s);
@@ -492,8 +546,16 @@ export class SettingsCard {
         (el.onchange = () => {
           if (this.rendering) return;
           const p = el.dataset.set;
-          const v =
-            el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : Math.max(+el.min || 0, +el.value || 0);
+          const v = el.dataset.list
+            ? String(el.value)
+                .split(',')
+                .map((w: string) => w.trim())
+                .filter(Boolean)
+            : el.type === 'checkbox'
+              ? el.checked
+              : el.tagName === 'SELECT'
+                ? el.value
+                : Math.max(+el.min || 0, +el.value || 0);
           setP(s, p, v);
           this.save(tab);
         }),

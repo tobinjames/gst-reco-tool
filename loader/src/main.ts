@@ -1415,6 +1415,7 @@ const review = new Review(
     };
   },
   () => settings.get(mode()).match,
+  () => settings.get(mode()).kw,
 );
 
 // ---------- monthly mode build
