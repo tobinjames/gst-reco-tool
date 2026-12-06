@@ -562,6 +562,7 @@ def g9(key, i):
 
 r = 5
 R9C = {}
+NINE_C_BOOKS = {}
 
 
 def sec(code, text, heads=None):
@@ -622,13 +623,30 @@ for i in range(1, 4):
 # table 7
 sec('7', 'Reconciliation of Taxable Turnover', ['S.No', 'Description', 'Amount', '', '', '', '', '', '', 'Remarks'])
 line('A', 'Annual turnover after adjustments (from 5P above)', [('C', f'=C{R9C["5P"]}', 'calc')], '7A')
-line('B', 'Value of Exempted, Nil Rated, Non-GST supplies, No-Supply turnover', [('C', f'={g9("5D", 0)}+{g9("5E", 0)}+{g9("5F", 0)}', 'link')], '7B')
-line('C', 'Zero rated supplies without payment of tax', [('C', f'={g9("5A", 0)}+{g9("5B", 0)}', 'link')], '7C')
-line('D', 'Supplies on which tax is to be paid by the recipient on reverse charge basis', [('C', '=' + g9('5C', 0), 'link')], '7D')
-line('D1', 'Supplies on which tax is to be paid by e-commerce operators as per section 9(5)', [('C', '=' + g9('5C1', 0), 'link')], '7D1')
+
+
+# 7B-7D1 come from the books, like 7A (ICAI TG on GSTR-9C, Nov 2026, pp.86-97: "credit side of the profit and loss account";
+# GSTR-9 5A-5F is the cross-check, on the Checks sheet). Books_Sales by Supply Type, invoices and debit notes less credit
+# notes, documents of this FY only (later dates go to GSTR-9 Tables 10 / 11). No books loaded: the GSTR-9 figure, as before.
+def bs_net(types):
+    def part(t, doc, sign):
+        crit = f"'Books_Sales'!$F:$F,\"{t}\",'Books_Sales'!$G:$G,\"{doc}\""
+        return (f"{sign}SUMIFS('Books_Sales'!$L:$L,{crit},'Books_Sales'!$A:$A,\"<=\"&FY_END)"
+                f"{sign}SUMIFS('Books_Sales'!$L:$L,{crit},'Books_Sales'!$A:$A,\"\")")
+    return ''.join(part(t, '<>CN', '+') + part(t, 'CN', '-') for t in types)
+
+
+HAS_BS = "COUNT('Books_Sales'!$L$6:$L$3005)>0"
+for c, d, types, keys in [('B', 'Value of Exempted, Nil Rated, Non-GST supplies, No-Supply turnover', ['EXEMPT', 'NIL', 'NON-GST'], ['5D', '5E', '5F']),
+                          ('C', 'Zero rated supplies without payment of tax', ['EXP-WOP', 'SEZ-WOP'], ['5A', '5B']),
+                          ('D', 'Supplies on which tax is to be paid by the recipient on reverse charge basis', ['RCM-SUPPLY'], ['5C']),
+                          ('D1', 'Supplies on which tax is to be paid by e-commerce operators as per section 9(5)', ['ECO-9(5)'], ['5C1'])]:
+    g9f = '+'.join(g9(k, 0) for k in keys)
+    line(c, d + ' [books; GSTR-9 ' + ' + '.join(keys) + ' when no books]', [('C', f'=IF({HAS_BS},{bs_net(types)[1:]},{g9f})', 'calc')], '7' + c)
+    NINE_C_BOOKS[c] = (g9f, keys)
 line('E', 'Taxable turnover as per adjustments above (A-B-C-D-D1)', [('C', '=C{0}-C{1}-C{2}-C{3}-C{4}'.format(*[R9C[k] for k in ['7A', '7B', '7C', '7D', '7D1']]), 'calc')], '7E', True)
-line('F', 'Taxable turnover as per liability declared in Annual Return (GSTR-9) [4N - 4G + 10 - 11, per ICAI TG]',
-     [('C', f'={g9("4N", 0)}-{g9("4G", 0)}+{g9("10", 0)}-{g9("11", 0)}', 'link')], '7F')
+line('F', 'Taxable turnover as per liability declared in Annual Return (GSTR-9) [(4N - 4G - 4G1) + (10 - 11), ICAI TG on 9C p.103]',
+     [('C', f'={g9("4N", 0)}-{g9("4G", 0)}-{g9("4G1", 0)}+{g9("10", 0)}-{g9("11", 0)}', 'link')], '7F')
 line('G', 'Unreconciled taxable turnover (F - E)', [('C', f'=C{R9C["7F"]}-C{R9C["7E"]}', 'calc')], '7G', True)
 sec('8', 'Reasons for Un-Reconciled difference in taxable turnover', ['S.No', 'Reason', 'Amount', '', '', '', '', '', '', 'Remarks'])
 for i in range(1, 4):
@@ -653,6 +671,7 @@ for c, lab, rt, rc in rate_rows:
         vals.append((col, '=' + f, 'calc'))
     line(c, lab, vals, '9' + c, path='table9')
 line('K1', 'Others %', [(col, None, 'input') for col in 'CDEFG'], '9K1')
+ws[f'J{r - 1}'] = 'Rates with no row of their own, e.g. 7.5% / 1.5% on residential real estate (ICAI TG p.286)'
 line('K2', 'Supplies on which e-commerce operator is required to pay tax as per section 9(5)', [(col, None, 'input') for col in 'CDEFG'], '9K2')
 for c, d in [('L', 'Interest'), ('M', 'Late Fee'), ('N', 'Penalty'), ('O', 'Others')]:
     line(c, d, [(col, None, 'input') for col in 'DEFG'], '9' + c)
@@ -681,11 +700,13 @@ for c, lab in [('A', '5%'), ('A1', '6%'), ('B', '12%'), ('C', '18%'), ('D', '28%
 sec('12', 'Reconciliation of Net Input Tax Credit (ITC)', ['S.No', 'Description', 'Amount', '', '', '', '', '', 'JSON', 'Remarks'])
 line('A', 'ITC availed as per audited Annual Financial Statement for the State / UT (for multi-GSTIN units)', [('C', None, 'input')], '12A', path='table12')
 line('B', 'ITC booked in earlier Financial Years claimed in current Financial Year', [('C', None, 'input')], '12B')
+ws[f'J{r - 1}'] = "Should equal 12C of last year's GSTR-9C (ICAI TG p.133)"
 line('C', 'ITC booked in current Financial Year to be claimed in subsequent Financial Years', [('C', None, 'input')], '12C')
 line('D', 'ITC availed as per audited financial statements or books of account (A+B-C)', [('C', f'=C{R9C["12A"]}+C{R9C["12B"]}-C{R9C["12C"]}', 'calc')], '12D', True)
 sh7, r7 = ROWMAP['7J']
 line('E', 'ITC claimed in Annual Return (GSTR-9) [7J]', [('C', '=' + '+'.join(f"'{sh7}'!{bcol('To be Filed', i)}{r7}" for i in range(1, 5)), 'link')], '12E')
 line('F', 'Un-reconciled ITC (E - D)', [('C', f'=C{R9C["12E"]}-C{R9C["12D"]}', 'calc')], '12F', True)
+ws[f'J{r - 1}'] = 'Includes earlier-year ITC claimed this year (GSTR-9 6A1), which 7J leaves out: explain in Table 13 (ICAI TG p.136). See Checks.'
 sec('13', 'Reasons for un-reconciled difference in ITC', ['S.No', 'Reason', 'Amount', '', '', '', '', '', '', 'Remarks'])
 for i in range(1, 4):
     line(f'Reason {i}', None, [('C', None, 'input')], f'13R{i}')
@@ -710,13 +731,34 @@ for i in range(1, 4):
 sec('16', 'Tax payable on un-reconciled difference in ITC (due to reasons specified in 13 and 15 above)', ['S.No', 'Description', 'Amount payable', '', '', '', '', '', 'JSON', 'Remarks'])
 for c, d in [('A', 'Central Tax'), ('B', 'State/UT Tax'), ('C', 'Integrated Tax'), ('D', 'Cess'), ('E', 'Interest'), ('F', 'Penalty')]:
     line(c, d, [('C', None, 'input')], '16' + c, path='table16')
-sec('Pt V', 'Additional liability due to non-reconciliation (paid through cash / ITC)',
+sec('Pt V', 'Additional liability due to non-reconciliation (pay by DRC-03, "Reconciliation Statement", from the cash ledger only - ICAI TG p.144)',
     ['S.No', 'Description', 'Value', 'Central Tax', 'State/UT Tax', 'Integrated Tax', 'Cess', '', 'JSON', 'Remarks'])
 for c, d in [('A', '5%'), ('A1', '6%'), ('B', '12%'), ('C', '18%'), ('D', '28%'), ('D1', '40%'), ('E', '3%'), ('F', '0.25%'), ('G', '0.10%'),
              ('G1', 'Others %'), ('G2', 'Supplies on which ECO is required to pay tax u/s 9(5)'), ('H', 'Input Tax Credit'), ('I', 'Interest'),
              ('J', 'Late Fee'), ('K', 'Penalty'), ('L', 'Any other amount paid for supplies not included in Annual Return (GSTR-9)'),
              ('M', 'Erroneous refund to be paid back'), ('N', 'Outstanding demands to be settled'), ('O', 'Other (Pl. specify)')]:
     line(c, d, [(col, None, 'input') for col in 'CDEFG'], 'PV' + c, path='add_liab')
+# Table 17 (new, Circular 246/03/2025; ICAI TG on GSTR-9C pp.7-8, FAQ 23 p.281): late fee u/s 47(2) for the complete annual return.
+# The portal computes it; this is an estimate to see it coming. GSTR-9 part: due date to GSTR-9 filing; 9C part: later of the
+# GSTR-9 filing date and the due date, to the 9C filing date. Per head (CGST and SGST each): turnover up to Rs 5 crore Rs 25 a day,
+# Rs 5-20 crore Rs 50, above Rs 20 crore Rs 100; capped at 0.02% (up to Rs 20 crore) or 0.25% of the turnover in the State, each.
+sec('17', 'Late fee payable and paid (estimate; the portal computes it) - ICAI TG on GSTR-9C pp.7-8',
+    ['S.No', 'Description', 'Amount / date', '', '', '', '', '', '', 'Remarks'])
+line('A', 'Due date of the annual return', [('C', '=DATE(VALUE(LEFT(FY_CY,4))+1,12,31)', 'calc')], '17DUE')
+line('B', 'Date GSTR-9 filed (or planned)', [('C', None, 'input')], '17D9')
+line('C', 'Date GSTR-9C filed (or planned)', [('C', None, 'input')], '17D9C')
+line('D', 'Aggregate turnover for the slab (default: 5Q; PAN level if different)', [('C', None, 'input')], '17AT')
+L17 = {k: R9C[k] for k in ['17DUE', '17D9', '17D9C', '17AT']}
+for k in ('17DUE', '17D9', '17D9C'):
+    ws[f'C{L17[k]}'].number_format = 'DD-MMM-YYYY'
+AT = f'IF(C{L17["17AT"]}="",C{R9C["5Q"]},C{L17["17AT"]})'
+RATE = f'IF({AT}<=50000000,25,IF({AT}<=200000000,50,100))'
+CAP = f'{AT}*IF({AT}<=200000000,0.0002,0.0025)'
+D9 = f'IF(C{L17["17D9"]}="",0,MAX(0,C{L17["17D9"]}-C{L17["17DUE"]}))'
+D9C = f'IF(C{L17["17D9C"]}="",0,MAX(0,C{L17["17D9C"]}-MAX(C{L17["17D9"]},C{L17["17DUE"]})))'
+line('E', 'Late fee for GSTR-9 (CGST, and the same again for SGST)', [('C', f'=MIN({RATE}*{D9},{CAP})', 'calc')], '17F9')
+line('F', 'Late fee for GSTR-9C (CGST, and the same again for SGST)', [('C', f'=MIN({RATE}*({D9}+{D9C}),{CAP})-C{R9C["17F9"]}', 'calc')], '17F9C')
+ws[f'J{r - 1}'] = 'Total of both parts capped as one annual return'
 ws.freeze_panes = 'C5'
 END9C = r
 
@@ -759,6 +801,14 @@ checks.append(('9C 5R - un-reconciled gross turnover', f"='GSTR-9C'!C{R9C['5R']}
 checks.append(('9C 7G - un-reconciled taxable turnover', f"='GSTR-9C'!C{R9C['7G']}", 'info', 'Explain in 9C Table 8'))
 checks.append(('9C 9R - un-reconciled tax (total of heads)', f"=SUM('GSTR-9C'!D{R9C['9R']}:G{R9C['9R']})", 'info', 'Explain in 9C Table 10'))
 checks.append(('9C 12F - un-reconciled ITC', f"='GSTR-9C'!C{R9C['12F']}", 'info', 'Explain in 9C Table 13'))
+for c, (g9f, keys) in NINE_C_BOOKS.items():
+    checks.append((f'9C 7{c} (books) vs GSTR-9 ' + ' + '.join(keys), f"='GSTR-9C'!C{R9C['7' + c]}-({g9f})", 'info',
+                   'A difference here is a turnover difference between books and returns: explain it in 9C Table 8'))
+checks.append(('9C 12F: of which earlier-year ITC claimed this year (GSTR-9 6A1, total tax)', '=' + '+'.join(g9('6A1', i) for i in range(1, 5)), 'info',
+               'Table 7J (12E) leaves out 6A1; if the books (12B) include it, it shows in 12F. Explain it in 9C Table 13 (ICAI TG on 9C p.136)'))
+checks.append(('9C Table 14 total ITC (column 3) vs 12A',
+               f"=IF(SUM('GSTR-9C'!D{R9C['14A']}:D{R9C['14Q']})=0,0,SUM('GSTR-9C'!D{R9C['14A']}:D{R9C['14Q']})-'GSTR-9C'!C{R9C['12A']})", 'zero',
+               'Total ITC of Table 14 should equal 12A (ICAI TG on 9C p.140). Table 14 is optional; the check is off while it is empty'))
 checks.append(('9C 12C vs GSTR-9 Table 13 (total tax)', f"='GSTR-9C'!C{R9C['12C']}-(" + '+'.join(g9('13', i) for i in range(1, 5)) + ')', 'info', 'ICAI TG: 12C should equal GSTR-9 Table 13'))
 # Tables 12 / 13 against the next FY's GSTR-3B of April-October (ICAI TG Nov 2026 pp.92-94: 4B for Table 12, 4A for Table 13).
 # The next-FY 3B also carries that year's own credit, so it is a ceiling, not the figure.
@@ -1197,7 +1247,7 @@ rows = [
     ('6. GSTR-9C', 'Enter audited financial statement figures (yellow). GSTR-9 figures link automatically (green).'),
     ('7. Checks', 'Clear every "Check" and explain every "Review" before generating the JSON.'),
     ('7a. Reconcile', 'After pasting the registers, save the workbook and drop it into the Loader with the returns: Recon_Purchases / Recon_Suppliers (books vs 2B) and Recon_Sales / Recon_Sales_Monthly (books vs GSTR-1) are filled. Your remarks there are kept on refresh. To match invoices manually, type the same code (e.g. M1) in the Match code column of the rows that belong together, save, and drop the workbook into the Loader again.'),
-    ('8. Generate JSON', 'Drop the saved workbook into the Loader -> GSTR-9 and GSTR-9C upload JSONs. Or paste "To be Filed" values into the GSTN offline tools.'),
+    ('8. Generate JSON', 'Drop the saved workbook into the Loader -> GSTR-9 upload JSON. GSTR-9C: type the GSTR-9C sheet into the GSTN 9C offline tool (no 9C JSON is generated).'),
     ('', ''),
     ('COLUMN BLOCKS', ''),
     ('Pre-filled (Portal)', 'From the auto-drafted GSTR-9 JSON downloaded from the portal (Prepare Offline > Generate JSON file to download).'),
@@ -1221,6 +1271,7 @@ rows = [
     ('ICAI guidance applied', '7F = 4N - 4G + 10 - 11; 9Q = Table 9 payable + Table 14; 12E and 14S = 7J; 8B = 6B only; 9C 12C should equal GSTR-9 Table 13; reclaims under rule 37/37A go to 6H, other reclaims of previous-FY ITC go to 6A1.'),
     ('Table 9', 'Only "Tax payable" is uploaded; paid columns are auto-populated by the portal.'),
     ('GSTR-9C FY 2025-26', 'Self-certified. Part B (auditor certificate) and DSC signing inside the offline tool do not apply; sign on the portal while filing.'),
+    ('GSTR-9C optional tables', 'For FY 2025-26, 5B to 5N and Table 14 may be left blank (Notification 05/2026-CT); adjustments not shown separately go to 5O. Table 7B-7D1 are taken from Books_Sales (GSTR-9 figures when no books). ICAI TG on GSTR-9C, Nov 2026.'),
 ]
 for i, (a, b) in enumerate(rows):
     r = 5 + i
