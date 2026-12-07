@@ -2,7 +2,7 @@
 import assert from 'assert/strict';
 import { BookLine } from '../src/flow/types';
 import { parseBooks } from '../src/flow/books';
-import { parseLedgerMaster, purchasesFromGl } from '../src/glpurchases';
+import { effectiveAccMap, parseLedgerMaster, purchasesFromGl } from '../src/glpurchases';
 import { reconPurchases } from '../src/recon';
 
 const H = ['voucher_id', 'vch_type', 'date', 'vouchernumber', 'partyname', 'gl_account', 'amount', 'narration'];
@@ -111,4 +111,13 @@ const twob = [
 const r = reconPurchases(g2.rows, twob, '2025-26', '2026-27', new Map(), new Map(), []);
 assert.equal(r.stats.matched, 2);
 assert.equal(r.stats.twoBOnly, 0);
+// the account mapping decides what carries ITC (the same choices as the GST ledger flow tab)
+const am = effectiveAccMap([bf]);
+assert.equal(am['IGST Recievable'].type, 'input'); // the typo is guessed as input tax
+assert.equal(am['IGST Payable'].type, 'output');
+assert.ok(!am['Professional Fees']);
+const noIgst = purchasesFromGl([bf], '2025-26', [], { ...am, 'IGST Recievable': { type: 'output', head: 'IGST' } });
+assert.equal(noIgst.rows.filter(r => r[2] === 'Beta Traders').length, 0);
+const other = purchasesFromGl([bf], '2025-26', [], { 'Office Expenses': { type: 'input', head: 'IGST' } });
+assert.equal(other.rows.length, 1); // any ledger the user marks as input tax counts
 console.log('gl purchases ok');
