@@ -198,7 +198,7 @@ const fileTypeOf = (f: InFile): FileType | undefined =>
 const fileTypeCell = (f: InFile) => {
   const cur = typeChoosable(f) ? fileTypeOf(f) : undefined;
   if (!cur) return '';
-  return ` <select class="small" data-ftype="${files.indexOf(f)}" title="Confirm what this file is">${(Object.keys(FILE_TYPE_LABEL) as FileType[]).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${FILE_TYPE_LABEL[k]}</option>`).join('')}</select>`;
+  return ` <label class="muted" style="font-size:12px">File type: <select class="small" data-ftype="${files.indexOf(f)}" title="Confirm what this file is">${(Object.keys(FILE_TYPE_LABEL) as FileType[]).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${FILE_TYPE_LABEL[k]}</option>`).join('')}</select></label>`;
 };
 /** how a table file was recognised, and a nudge when the open tab does not use it */
 const detectNote = (f: InFile) => {

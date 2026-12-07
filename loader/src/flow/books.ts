@@ -96,9 +96,29 @@ export function layoutOf(rows: any[][]): Layout | null {
           ref: at('reference number'),
         },
       };
-    const d = at('date', 'voucher date', 'txn date', 'transaction date'),
-      dr = H.findIndex(h => /^(debit|dr)( amount)?$/.test(h)),
-      cr = H.findIndex(h => /^(credit|cr)( amount)?$/.test(h));
+    const d = at('date', 'voucher date', 'txn date', 'transaction date', 'posting date'),
+      dr = H.findIndex(h => /^(debit|dr)( amount)?( inr| rs| ₹)?$/.test(h)),
+      cr = H.findIndex(h => /^(credit|cr)( amount)?( inr| rs| ₹)?$/.test(h));
+    // ERPNext / Frappe style General Ledger (Posting Date, Account, Debit (INR), Credit (INR), Voucher Type, Voucher No...): every line names its own account
+    const acc = at('account', 'account name', 'gl account');
+    if (d >= 0 && dr >= 0 && cr >= 0 && acc >= 0 && at('voucher type', 'vch type', 'transaction type') >= 0)
+      return {
+        fmt: 'zoho-gl',
+        header: i,
+        col: {
+          account: acc,
+          debit: dr,
+          credit: cr,
+          vchType: at('voucher type', 'vch type', 'transaction type'),
+          vkey: at('voucher no', 'vch no', 'voucher number'),
+          date: d,
+          vchNo: at('voucher no', 'vch no', 'voucher number'),
+          party: at('party', 'against account'),
+          narration: at('remarks', 'narration', 'notes'),
+          group: at('account type'),
+          ref: at('supplier invoice no', 'bill no', 'reference number'),
+        },
+      };
     const part = at('particulars', 'account', 'transaction details', 'details', 'description', 'ledger');
     if (d >= 0 && dr >= 0 && cr >= 0 && part >= 0 && !H.some(h => /taxable|invoice value|hsn/.test(h)))
       return {
