@@ -186,6 +186,20 @@ assert.equal(mo('2026-03').diff, 5000, 'd. Mar 2B: 5,000 claimed in Apr-26');
 assert.equal(mo('2026-01').diff, -10800, 'a. Jan: claimed beyond 2B');
 assert.deepEqual(nzH(i3.claim[2].amt), { IGST: 5000, CGST: -3950, SGST: -3950 }, '2B − 3B for the year');
 
+// every ITC-availed books line says where it stands against 2B (the same vouchers as the invoice list)
+const st = (k: string) => Object.values(i3.entryStatus).filter(x => x.kind === k).length;
+const availed = r.books.filter(e => e.where === 'in' && e.bucket === 'itc_availed');
+assert.ok(st('matched') > 0 && st('booksOnly') > 0, 'some lines matched with 2B, the planted Jan invoice is not in 2B');
+assert.equal(availed.filter(e => i3.entryStatus[e.id]).length, availed.length, 'no ITC-availed line is left without a status');
+assert.ok(
+  availed.some(e => e.line.party === i3.invoices[0].supplier && i3.entryStatus[e.id].kind === 'booksOnly'),
+  'the Jan Kerala invoice: not in 2B',
+);
+console.log(
+  'flow: lines carry their 2B status',
+  Object.fromEntries(['matched', 'differs', 'booksOnly', 'noInvoice', 'other'].map(k => [k, st(k)])),
+);
+
 const fmt = (x: number) => x.toFixed(2).padStart(12);
 if (process.env.SHOW) {
   for (const [name, st] of [
