@@ -329,6 +329,7 @@ export function helpHtml(): string {
       <tr><td>GSTR-1 JSON / ZIP</td><td>GSTR-1 / IFF tile → Download → Generate JSON file to download (the link appears after a few minutes; refresh). Drop the ZIP as it is. Previous, current and next FY for the annual return.</td><td>Revenue, Annual</td></tr>
       <tr><td>GSTR-3B PDF</td><td>GSTR-3B tile of a filed period → Download. One per month (per quarter for QRMP filers).</td><td>Revenue, Flow (optional), Annual</td></tr>
       <tr><td>GSTR-9 auto-drafted JSON</td><td>Returns Dashboard → Annual Return → year → GSTR-9 tile → Prepare Offline → Download tab → Generate JSON file to download.</td><td>Annual</td></tr>
+      <tr><td>GSTR-9 Table 8A download (optional)</td><td>GSTR-9 for the year → Table 8A → download the document details as JSON. From the July 2026 format each document carries the ITC the portal counts. Drop it with the other files: the Check_8A sheet lists, document by document, where the portal and this tool count 8A differently (IMS, 2B month, section 16(4)).</td><td>Annual</td></tr>
     </table>
     <h3>For Input Reco and the Annual return: purchases</h3>
     <p>Purchase register, journals and payment vouchers with GST, debit notes (Tally), and bills, expenses and manual journals (Zoho): the click-by-click steps are in <b>Add files → Where do I get these files?</b>, under the Tally Prime and Zoho Books tabs. Any other software or Excel works if the file has date, invoice number, supplier GSTIN, taxable value and tax columns.</p>
