@@ -6,11 +6,13 @@ import { G1File, isGstr1, processGstr1 } from './gstr1';
 import { is2b, process2b } from './gstr2b';
 import { ThreeB } from './gstr3b';
 import { readTable } from './register';
+import { LedgerInfo, parseLedgerMaster } from './glpurchases';
 import { parsePortal, portalKindOf } from './flow/portal';
 import { looksLikeBooks, parseBooks } from './flow/books';
 import { parseCustomerList } from './revenue/customers';
 import { BookFile, PORTAL_LABEL, PortalLedger } from './flow/types';
 import { isPortal9, processPortal9 } from './portal9';
+import { CHECK_8A, compare8A, isPortal8A, processPortal8A } from './check8a';
 import { RawRow, Warn, fyOfDate, fyOfPeriod, fyShift, r2 } from './util';
 import { Reader, V, Workbook, colLetter as colLetterOf } from './xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from './integrity';
@@ -71,6 +73,7 @@ export type Kind =
   | 'GSTR-2B'
   | 'GSTR-3B'
   | 'GSTR-9 (portal)'
+  | 'GSTR-9 8A (portal)'
   | 'Workbook'
   | 'Register'
   | 'Portal ledger'
@@ -95,6 +98,8 @@ export interface InFile {
   books?: BookFile;
   /** customer list (name + GSTIN), for the revenue reco */
   customers?: { name: string; gstin: string }[];
+  /** ledger master (ledger, group, GSTIN): says which ledgers are suppliers and gives their GSTIN, for purchases built from a GL dump */
+  master?: LedgerInfo[];
   /** the file as dropped (kept so a workbook can carry its source files; not for workbooks) */
   raw?: Uint8Array;
   /** a workbook written by the tool: the settings, choices and source files saved in it */
@@ -121,6 +126,15 @@ export const FILE_TYPE_LABEL: Record<FileType, string> = {
   customers: 'Customer list',
   portal: 'Portal ledger (cash / credit / liability)',
 };
+const listNote = (cl: { name: string; gstin: string }[] | null, ms: LedgerInfo[] | null) =>
+  [
+    cl ? `${cl.length} parties with GSTIN (names customers in the revenue reco)` : '',
+    ms
+      ? `ledger master: ${ms.length} ledgers, ${ms.filter(x => x.gstin).length} with GSTIN (supplier groups and GSTIN for purchases built from a GL dump)`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 const bytesOf = (f: InFile) => f.raw || f.bytes;
 /** can the user choose the type of this file? (Excel / CSV tables the tool read, not returns or workbooks) */
 export const typeChoosable = (f: InFile) =>
@@ -136,6 +150,7 @@ export async function convertFile(f: InFile, to: FileType): Promise<string | nul
     delete f.portal;
     delete f.books;
     delete f.customers;
+    delete f.master;
     f.fy = undefined;
     f.gstin = undefined;
   };
@@ -169,13 +184,15 @@ export async function convertFile(f: InFile, to: FileType): Promise<string | nul
     }
     if (to === 'customers') {
       for (const sh of sheets) {
-        const cl = parseCustomerList(sh.rows);
-        if (cl) {
+        const cl = parseCustomerList(sh.rows),
+          ms = parseLedgerMaster(sh.rows);
+        if (cl || ms) {
           reset();
           f.kind = 'Customer list';
           f.bytes = bytes;
-          f.customers = cl;
-          f.note = `${cl.length} customers with GSTIN (chosen by you)`;
+          f.customers = cl ?? [];
+          f.master = ms ?? undefined;
+          f.note = listNote(cl, ms) + ' (chosen by you)';
           return null;
         }
       }
@@ -306,17 +323,10 @@ async function classifyInner(
         }
       }
       for (const sh of sheets) {
-        const cl = parseCustomerList(sh.rows);
-        if (cl)
-          return [
-            {
-              name,
-              kind: 'Customer list',
-              bytes,
-              customers: cl,
-              note: `${cl.length} customers with GSTIN (used to name customers in the revenue reco)`,
-            },
-          ];
+        const cl = parseCustomerList(sh.rows),
+          ms = parseLedgerMaster(sh.rows);
+        if (cl || ms)
+          return [{ name, kind: 'Customer list', bytes, customers: cl ?? [], master: ms ?? undefined, note: listNote(cl, ms) }];
       }
       for (const sh of sheets)
         if (looksLikeBooks(sh.rows)) {
@@ -370,13 +380,17 @@ async function classifyInner(
       const p = processPortal9(j);
       return [{ name, kind: 'GSTR-9 (portal)', json: j, gstin: p.gstin, fy: p.fy }];
     }
+    if (isPortal8A(j)) {
+      const p = processPortal8A(j);
+      return [{ name, kind: 'GSTR-9 8A (portal)', json: j, gstin: p.gstin, fy: p.fy }];
+    }
     if (isGstr1(j))
       return [{ name, kind: 'GSTR-1', json: j, gstin: j.gstin, period: String(j.fp), fy: fyOfPeriod(String(j.fp)) }];
     return [
       {
         name,
         kind: 'Unknown',
-        note: 'This JSON is not GSTR-1, GSTR-2B or GSTR-9. Check that you downloaded the right return from the GST portal',
+        note: 'This JSON is not GSTR-1, GSTR-2B, GSTR-9 or the GSTR-9 Table 8A download. Check that you downloaded the right return from the GST portal',
       },
     ];
   }
@@ -641,6 +655,29 @@ export async function buildWorkbook(
   );
   const raw2b = await rawOf('RAW_2B'),
     raw1 = await rawOf('RAW_GSTR1');
+  // Table 8A download from the portal: document-by-document check against what this tool counts in 8A
+  const f8a = files.filter(f => f.kind === 'GSTR-9 8A (portal)');
+  if (f8a.length && wb.has(CHECK_8A)) {
+    if (f8a.length > 1) warns.push({ level: 'warn', file: '', msg: 'More than one Table 8A download; using the first' });
+    const p8 = processPortal8A(f8a[0].json);
+    if (p8.fy && p8.fy !== fy)
+      warns.push({ level: 'error', file: f8a[0].name, msg: `Table 8A download is for FY ${p8.fy}, workbook FY is ${fy}` });
+    if (!raw2b.length)
+      warns.push({
+        level: 'warn',
+        file: f8a[0].name,
+        msg: 'No GSTR-2B loaded, so nothing to compare the Table 8A download with',
+      });
+    const c = compare8A(p8.docs, raw2b);
+    await wb.writeRows(CHECK_8A, 6, c.rows);
+    const bad = c.counts['Differs'] + c.counts['Only in portal 8A'] + c.counts['Only in tool 8A'];
+    if (bad)
+      warns.push({
+        level: 'warn',
+        file: f8a[0].name,
+        msg: `Table 8A: ${bad} document(s) differ between the portal and this tool (portal ${c.portalTot.toLocaleString('en-IN')}, tool ${c.toolTot.toLocaleString('en-IN')}). See sheet ${CHECK_8A}`,
+      });
+  }
   if (wb.has('Recon_Purchases')) {
     if (bp.length && raw2b.length) {
       const notes: string[] = [];

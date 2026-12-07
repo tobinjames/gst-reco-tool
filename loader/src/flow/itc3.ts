@@ -29,12 +29,19 @@ export interface Itc3Invoice {
   period: string;
   note: string;
 }
+export interface EntryStatus {
+  kind: 'matched' | 'differs' | 'booksOnly' | 'noInvoice' | 'other';
+  /** short words for the screen and the workbook */
+  text: string;
+}
 export interface Itc3 {
   books: BridgeLine[];
   claim: BridgeLine[];
   months: { m: Ym; booked: number; b2b: number; claimed: number; diff: number; run: number }[];
   invoices: Itc3Invoice[];
   nonInvoice: { date: string; voucher: string; account: string; party: string; tax: number; id: string }[];
+  /** per ITC-availed books line (BEntry id): how it stands against GSTR-2B */
+  entryStatus: Record<string, EntryStatus>;
   register?: { register: number; books: number };
   notes: string[];
 }
@@ -71,6 +78,9 @@ export function itcThreeWay(
       (allLines.get(k) || allLines.set(k, []).get(k)!).push(l);
     }
   const gstAcc = new Set(Object.keys(inp.accMap));
+  const usedRef = new Set<string>(),
+    refEntries = new Map<string, string[]>(),
+    entryStatus: Itc3['entryStatus'] = {};
   const bookRows: any[][] = [],
     nonInvoice: Itc3['nonInvoice'] = [];
   const booked = z4(),
@@ -95,12 +105,27 @@ export function itcThreeWay(
         tax: t4(tax),
         id: es[0].id,
       });
+      for (const e of es) entryStatus[e.id] = { kind: 'noInvoice', text: 'No purchase invoice: not matched with 2B' };
       continue;
     }
     add(invTax, tax);
     const gross = party ? (sign > 0 ? party.cr : party.dr) : 0;
     const taxable = r2(Math.max(0, gross - Math.abs(t4(tax))) * sign);
-    const ref = lines.find(l => l.ref)?.ref || l0.vchNo;
+    // the number the invoice is known by: the supplier's invoice no. where the books carry it, else the voucher no.
+    // (made unique, so that two vouchers numbered alike are not taken for one invoice)
+    const nk = (x: string) =>
+      x
+        .replace(/[^a-z0-9]/gi, '')
+        .toLowerCase()
+        .replace(/^0+/, '');
+    let ref = lines.find(l => l.ref)?.ref || l0.vchNo;
+    if (usedRef.has(nk(ref))) ref = `${l0.vchType} ${ref}`;
+    for (let n = 2; usedRef.has(nk(ref)); n++) ref = `${ref}#${n}`;
+    usedRef.add(nk(ref));
+    refEntries.set(
+      ref,
+      es.map(e => e.id),
+    );
     bookRows.push([
       l0.date,
       ref,
@@ -148,6 +173,23 @@ export function itcThreeWay(
   const invoices: Itc3Invoice[] = [];
   for (const row of rec.rows) {
     const st = String(row[0]);
+    const eids = refEntries.get(String(row[4]));
+    if (eids) {
+      const when = String(row[20] || '');
+      const tBook = Math.abs(t4({ CGST: +row[9] || 0, SGST: +row[10] || 0, IGST: +row[11] || 0, CESS: +row[12] || 0 }));
+      const tTwoB = Math.abs(t4({ CGST: +row[14] || 0, SGST: +row[15] || 0, IGST: +row[16] || 0, CESS: +row[17] || 0 }));
+      const x: EntryStatus = st.startsWith('Matched')
+        ? Math.abs(tBook - tTwoB) > match.tol
+          ? {
+              kind: 'differs',
+              text: `Matched with 2B, tax differs (books ${r2(tBook)}, 2B ${r2(tTwoB)})${when ? ' · ' + when : ''}`,
+            }
+          : { kind: 'matched', text: `Matched with 2B${row[5] ? ' · 2B no. ' + row[5] : ''}${when ? ' · ' + when : ''}` }
+        : st === 'In books, not in 2B'
+          ? { kind: 'booksOnly', text: 'Not in 2B: do not claim yet' }
+          : { kind: 'other', text: st };
+      for (const id of eids) entryStatus[id] = x;
+    }
     const B: H4 = { CGST: +row[9] || 0, SGST: +row[10] || 0, IGST: +row[11] || 0, CESS: +row[12] || 0 };
     const R: H4 = { CGST: +row[14] || 0, SGST: +row[15] || 0, IGST: +row[16] || 0, CESS: +row[17] || 0 };
     if (st.startsWith('Matched')) {
@@ -291,7 +333,7 @@ export function itcThreeWay(
           )
       : n,
   );
-  return { books, claim, months, invoices, nonInvoice, register: regCheck, notes: out };
+  return { books, claim, months, invoices, nonInvoice, entryStatus, register: regCheck, notes: out };
 }
 const neg = (a: H4): H4 => ({ IGST: -a.IGST, CGST: -a.CGST, SGST: -a.SGST, CESS: -a.CESS });
 export { ymLabel };
