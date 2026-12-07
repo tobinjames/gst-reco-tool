@@ -78,6 +78,7 @@ interface Filters {
   party: Set<string>;
   type: Set<string>;
   reason: Set<string>;
+  cat: Set<string>;
   status: Set<string>;
   section: Set<string>;
   side: Set<string>;
@@ -91,11 +92,32 @@ interface Filters {
   min: string;
   max: string;
 }
+const REASON_SHORT: Partial<Record<ReasonCode, string>> = {
+  MATCHED: 'Matched',
+  NOT_REPORTED: 'Not reported',
+  NEXT_FY: 'Next year',
+  PREV_FY: 'Previous year',
+  NOT_IN_BOOKS: 'Not in books',
+  VALUE: 'Value differs',
+  EXP_TAX: 'Export IGST',
+  B2C: 'B2C by month',
+  NIL: 'Nil / Table 8',
+  ECO: 'E-commerce 9(5)',
+  CANCELLED: 'Cancelled',
+  DUPLICATE: 'Duplicate',
+  OTHER_NO: 'Other inv. no.',
+  AMEND: 'Amend',
+  BOOK_ERR: 'Booking error',
+  OTHER: 'Other',
+  ROUND: 'Rounding',
+  EXCLUDED: 'Not a supply',
+};
 const NOF = (): Filters => ({
   q: '',
   party: new Set(),
   type: new Set(),
   reason: new Set(),
+  cat: new Set(),
   status: new Set(),
   section: new Set(),
   side: new Set(),
@@ -378,7 +400,6 @@ export class RevenueTab {
     this.renderCustomers();
     this.renderDash();
     this.renderStatements();
-    this.renderCats();
     this.renderCatSummary();
     this.renderB2c();
     this.renderItems();
@@ -1066,245 +1087,6 @@ export class RevenueTab {
       `<h3 style="margin:18px 0 6px;font-size:15px">Month by month</h3><div class="tablewrap"><table class="rv"><thead>${mh}</thead><tbody>${mb}${mf}</tbody></table></div>`;
   }
 
-  // ---------- books invoices: the category the tool worked out, set by hand for one or many
-  private renderCats() {
-    const box = $('rvCats');
-    const r = this.res;
-    if (!r || !r.docs.length) {
-      box.innerHTML =
-        '<p class="muted">Add the sales register or the revenue ledgers to check how each invoice is categorised.</p>';
-      return;
-    }
-    const F = this.catF;
-    const months = [...new Set(r.docs.map(d => d.ym))].filter(Boolean).sort();
-    const cats = [...new Set(r.docs.map(d => d.cat))];
-    const parties = [...new Set(r.docs.map(d => d.party || '(no name)'))].sort();
-    const dts = [...new Set(r.docs.map(d => d.dt))].sort();
-    const M = (k: 'month' | 'cat' | 'party' | 'dt' | 'gst', label: string, opts: { v: string; t: string }[]) =>
-      msHtml('c:' + k, label, opts, F[k], this.msUi.open.has('c:' + k));
-    box.innerHTML = `<div class="rv-filters"><div class="row" style="gap:12px;flex-wrap:wrap;align-items:end">
-      ${M(
-        'month',
-        'Month',
-        months.map(m => ({ v: m, t: ymLabel(m) })),
-      )}
-      ${M(
-        'cat',
-        'Category',
-        cats.map(c => ({ v: c, t: catLabel(c) })),
-      )}
-      ${M(
-        'party',
-        'Customer',
-        parties.map(p => ({ v: p, t: p })),
-      )}
-      ${M(
-        'dt',
-        'Document',
-        dts.map(t => ({ v: t, t: t === 'CN' ? 'Credit note' : t === 'DN' ? 'Debit note' : t === 'INV' ? 'Invoice' : t })),
-      )}
-      ${M('gst', 'GSTIN', [
-        { v: 'has', t: 'Has a GSTIN' },
-        { v: 'none', t: 'No GSTIN' },
-      ])}
-      <label style="flex:1 1 200px">Search<input id="rvCq" type="search" value="${esc(F.q)}" placeholder="Customer, GSTIN, invoice no." style="min-width:0;width:100%"/></label></div>
-      <div class="row amt" style="margin-top:8px"><span class="ms-lab">Taxable value</span>
-        <label>at least ₹<input id="rvCmin" value="${esc(F.min)}" inputmode="decimal" placeholder="0" style="min-width:0;width:110px"/></label>
-        <label>at most ₹<input id="rvCmax" value="${esc(F.max)}" inputmode="decimal" placeholder="no limit" style="min-width:0;width:110px"/></label>
-        <button class="link" id="rvCClear">Clear filters</button></div></div>
-      <div id="rvCChips" class="row" style="gap:6px;margin:10px 0"></div>
-      <div id="rvCTbl"></div><div id="rvCBar"></div><div id="rvCHist"></div>`;
-    this.wireMs(
-      box,
-      k => (F as any)[k.slice(2)],
-      () => ((F.limit = 200), this.renderCats()),
-    );
-    ($('rvCmin') as any).oninput = (e: any) => ((F.min = e.target.value), (F.limit = 200), this.drawCats());
-    ($('rvCmax') as any).oninput = (e: any) => ((F.max = e.target.value), (F.limit = 200), this.drawCats());
-    ($('rvCClear') as any).onclick = () => {
-      Object.assign(F, {
-        month: new Set(),
-        cat: new Set(),
-        party: new Set(),
-        dt: new Set(),
-        gst: new Set(),
-        q: '',
-        status: 'all',
-        min: '',
-        max: '',
-        limit: 200,
-      });
-      this.renderCats();
-    };
-    ($('rvCq') as any).oninput = (e: any) => ((F.q = e.target.value), (F.limit = 200), this.drawCats());
-    this.drawCats();
-  }
-
-  private drawCats() {
-    keepScroll(() => this.drawCatsNow());
-  }
-  private drawCatsNow() {
-    const r = this.res;
-    if (!r) return;
-    const F = this.catF,
-      cu = (this.st.user.cat ??= {});
-    const all = r.docs;
-    const byKey = new Map(all.map(d => [d.key, d]));
-    for (const k of [...this.catSel]) if (!byKey.has(k)) this.catSel.delete(k);
-    // worth a look: B2B with no GSTIN, or B2C with a GSTIN
-    const look = (d: BookDoc) => !d.changed && ((d.cat === 'B2B' && !d.gstin) || (d.cat === 'B2C' && !!d.gstin));
-    const n = {
-      all: all.length,
-      look: all.filter(look).length,
-      chg: all.filter(d => d.changed).length,
-      auto: all.filter(d => !d.changed).length,
-    };
-    const chips: [string, string][] = [
-      ['all', 'All'],
-      ['look', 'Worth a look'],
-      ['chg', 'Changed by you'],
-      ['auto', 'Worked out by the Loader'],
-    ];
-    $('rvCChips').innerHTML =
-      chips
-        .map(
-          ([k, t]) =>
-            `<button class="small ${F.status === k ? '' : 'ghost'}" data-st="${k}">${t} (${n[k as keyof typeof n]})</button>`,
-        )
-        .join('') +
-      `<span class="muted" style="font-size:12px;align-self:center">Worth a look: B2B without a GSTIN, or B2C with one.</span>`;
-    $('rvCChips')
-      .querySelectorAll('button')
-      .forEach((b: any) => (b.onclick = () => ((F.status = b.dataset.st), (F.limit = 200), this.drawCats())));
-    const q = F.q.trim().toLowerCase();
-    const mn = num(F.min),
-      mx = num(F.max);
-    const list = all.filter(d => {
-      if (F.month.size && !F.month.has(d.ym)) return false;
-      if (F.cat.size && !F.cat.has(d.cat)) return false;
-      if (F.party.size && !F.party.has(d.party || '(no name)')) return false;
-      if (F.dt.size && !F.dt.has(d.dt)) return false;
-      if (F.gst.size && !F.gst.has(d.gstin ? 'has' : 'none')) return false;
-      if (mn !== null && d.taxable < mn - 0.005) return false;
-      if (mx !== null && d.taxable > mx + 0.005) return false;
-      if (F.status === 'look' && !look(d)) return false;
-      if (F.status === 'chg' && !d.changed) return false;
-      if (F.status === 'auto' && d.changed) return false;
-      if (q && !`${d.party} ${d.gstin} ${d.no}`.toLowerCase().includes(q)) return false;
-      return true;
-    });
-    const shown = list.slice(0, F.limit);
-    const allSel = shown.length > 0 && shown.every(d => this.catSel.has(d.key));
-    const sg = (d: BookDoc) => (d.dt === 'CN' ? -1 : 1);
-    const rowH = (d: BookDoc) =>
-      `<tr class="${this.catSel.has(d.key) ? 'sel' : ''}"><td><input type="checkbox" data-csel="${esc(d.key)}" ${this.catSel.has(d.key) ? 'checked' : ''} aria-label="Select this invoice"/></td>
-        <td class="nw">${esc(d.date)}</td><td>${esc(d.no)}${d.dt !== 'INV' ? `<div class="muted" style="font-size:12px">${esc(d.dt === 'CN' ? 'Credit note' : d.dt === 'DN' ? 'Debit note' : d.dt)}</div>` : ''}</td>
-        <td>${esc(d.party) || '<span class="muted">(no name)</span>'}<div class="muted" style="font-size:12px">${esc(d.gstin) || 'no GSTIN'}</div></td>
-        <td class="r">${fmt(sg(d) * d.taxable)}</td><td class="r">${fmt(sg(d) * d.tax)}</td>
-        <td><span class="muted">${esc(catLabel(d.auto))}</span><div class="muted" style="font-size:11.5px">${esc(d.changed ? 'worked out before your change' : d.why)}</div></td>
-        <td>${d.changed ? `<span class="tag ok-tag">${esc(catLabel(d.cat))}</span><div class="muted" style="font-size:11.5px">changed by you${d.remark ? `: ${esc(d.remark)}` : ''}</div>` : `<span class="tag">${esc(catLabel(d.cat))}</span>`}</td></tr>`;
-    $('rvCTbl').innerHTML =
-      `<div class="tablewrap" style="max-height:560px;overflow:auto"><table class="fl"><tr><th><input type="checkbox" id="rvCAll" ${allSel ? 'checked' : ''} aria-label="Select all shown invoices"/></th><th>Date</th><th>Invoice no.</th><th>Customer</th><th class="r">Taxable</th><th class="r">Tax</th><th>Worked out</th><th>Category now</th></tr>${shown.map(rowH).join('') || '<tr><td colspan="8" class="muted">No invoices match these filters.</td></tr>'}</table></div>
-      <p class="muted" style="margin:6px 0">${list.length} invoice${list.length === 1 ? '' : 's'} · taxable ${fmt(r2(list.reduce((a, d) => a + sg(d) * d.taxable, 0)))}${list.length > shown.length ? ` · <button class="link" id="rvCMore">show ${Math.min(200, list.length - shown.length)} more</button>` : ''}</p>`;
-    const more = document.getElementById('rvCMore');
-    if (more)
-      more.onclick = () => {
-        F.limit += 200;
-        this.drawCats();
-      };
-    ($('rvCAll') as any).onchange = (ev: any) => {
-      shown.forEach(d => (ev.target.checked ? this.catSel.add(d.key) : this.catSel.delete(d.key)));
-      this.drawCats();
-    };
-    $('rvCTbl')
-      .querySelectorAll('input[data-csel]')
-      .forEach(
-        (c: any) =>
-          (c.onchange = () => {
-            c.checked ? this.catSel.add(c.dataset.csel) : this.catSel.delete(c.dataset.csel);
-            this.drawCats();
-          }),
-      );
-    // action bar
-    const sel = [...this.catSel].map(k => byKey.get(k)!);
-    if (!sel.length) $('rvCBar').innerHTML = '';
-    else {
-      const canReset = sel.some(d => d.changed);
-      $('rvCBar').innerHTML =
-        `<div class="rv-sel"><span><b>${sel.length}</b> selected · taxable ${fmt(r2(sel.reduce((a, d) => a + sg(d) * d.taxable, 0)))}</span>
-        <span class="acts"><select id="rvCCat" aria-label="Category">${CATS.map(c => `<option value="${c.code}">${esc(c.label)}</option>`).join('')}</select>
-        <input id="rvCRem" placeholder="Remark (required)" style="min-width:0;width:240px"/>
-        <button class="small" id="rvCApply">Set category</button>
-        ${canReset ? '<button class="small ghost" id="rvCReset">Back to worked-out</button>' : ''}<button class="link" id="rvCClear">Clear</button></span>
-        <span id="rvCMsg" style="flex-basis:100%"></span></div>`;
-      ($('rvCClear') as any).onclick = () => (this.catSel.clear(), this.drawCats());
-      const apply = (reset: boolean) => {
-        const rem = (($('rvCRem') as any).value as string).trim();
-        const cat = ($('rvCCat') as any).value as string;
-        if (!reset && !rem) {
-          $('rvCMsg').innerHTML =
-            '<span class="warn-error" style="color:#ffd2cd">A remark is needed: say why these invoices belong in this category.</span>';
-          ($('rvCRem') as any).focus();
-          return;
-        }
-        const targets = reset ? sel.filter(d => d.changed) : sel;
-        const before: { key: string; old?: { t: string; note?: string } }[] = [];
-        for (const d of targets) {
-          before.push({ key: d.key, old: cu[d.key] ? { ...cu[d.key] } : undefined });
-          if (reset || cat === d.auto) delete cu[d.key];
-          else cu[d.key] = { t: cat, note: rem };
-          this.log(
-            reset ? 'Category change undone' : 'Invoice category',
-            `${d.no} ${d.party}`.trim(),
-            catLabel(d.cat),
-            reset ? catLabel(d.auto) : catLabel(cat),
-            reset ? 'Back to worked-out' : rem,
-          );
-        }
-        this.catHist.push({
-          label: reset
-            ? `${targets.length} invoice(s) back to worked-out`
-            : `${targets.length} invoice(s) → ${catLabel(cat)} (${rem})`,
-          before,
-        });
-        this.catSel.clear();
-        this.rerun();
-      };
-      ($('rvCApply') as any).onclick = () => apply(false);
-      const rs = document.getElementById('rvCReset');
-      if (rs) rs.onclick = () => apply(true);
-    }
-    // history
-    const H = this.catHist;
-    $('rvCHist').innerHTML = H.length
-      ? `<details class="rv-hist" open><summary>Your changes here (${H.length}) - saved in the workpaper</summary><ol>${H.map((h, i) => `<li>${esc(h.label)} <button class="link" data-cu="${i}">undo${i < H.length - 1 ? ' (and later)' : ''}</button></li>`).join('')}</ol></details>`
-      : '';
-    $('rvCHist')
-      .querySelectorAll('button[data-cu]')
-      .forEach(
-        (b: any) =>
-          (b.onclick = () => {
-            while (this.catHist.length > +b.dataset.cu) {
-              const h = this.catHist.pop()!;
-              for (const x of h.before) {
-                if (x.old) cu[x.key] = x.old;
-                else delete cu[x.key];
-                const d = byKey.get(x.key);
-                if (d)
-                  this.log(
-                    'Category change undone',
-                    `${d.no} ${d.party}`.trim(),
-                    catLabel(d.cat),
-                    x.old ? catLabel(x.old.t) : catLabel(d.auto),
-                    'Undone in the Loader',
-                  );
-              }
-            }
-            this.rerun();
-          }),
-      );
-  }
-
   private wireMs(box: HTMLElement, get: (key: string) => Set<string>, changed: () => void) {
     wireMs(box, this.msUi, get, changed);
   }
@@ -1405,6 +1187,25 @@ export class RevenueTab {
     this.render();
   }
 
+  /** set (or, with '', undo) the category of the books documents behind the items */
+  private setCategory(list: Item[], cat: string, note: string) {
+    const cu = (this.st.user.cat ??= {});
+    for (const it of list) {
+      for (const key of it.docKeys) {
+        const old = it.cat;
+        if (!cat || cat === it.autoCat) delete cu[key];
+        else cu[key] = { t: cat, note };
+        if (cat !== old || !cat)
+          this.log(
+            cat ? 'Invoice category' : 'Category change undone',
+            `${it.bNo} ${it.party}`.trim(),
+            catLabel(old),
+            catLabel(cat || it.autoCat),
+            note || 'Back to worked-out',
+          );
+      }
+    }
+  }
   private renderItems() {
     keepScroll(() => this.renderItemsNow());
   }
@@ -1419,6 +1220,7 @@ export class RevenueTab {
     const l = this.filtered();
     const ms = monthsOf(r.fy);
     const parties = [...new Set(r.items.map(i => i.party || '(no name)'))].sort();
+    const cats = [...new Set(r.items.map(i => i.cat || i.gSection || '(none)'))].sort();
     const types = [...new Set(r.items.map(i => i.type).filter(Boolean))].sort();
     const reasons = REASONS.filter(x => r.items.some(i => i.reason === x.code));
     const statuses = [...new Set(r.items.map(i => i.status).filter(Boolean))].sort();
@@ -1440,11 +1242,12 @@ export class RevenueTab {
       { v: 'g1', t: 'GSTR-1 only' },
     ];
     const defs: {
-      k: 'party' | 'type' | 'status' | 'section' | 'side' | 'month';
+      k: 'party' | 'cat' | 'type' | 'status' | 'section' | 'side' | 'month';
       label: string;
       opts: { v: string; t: string }[];
     }[] = [
       { k: 'party', label: 'Customer', opts: O(parties) },
+      { k: 'cat', label: 'Category', opts: cats.map(v => ({ v, t: catLabel(v) === v ? v : `${v} · ${catLabel(v)}` })) },
       { k: 'type', label: 'Type', opts: O(types) },
       { k: 'status', label: 'Status', opts: O(statuses) },
       { k: 'section', label: 'GSTR-1 section', opts: O(sections) },
@@ -1496,11 +1299,17 @@ export class RevenueTab {
       paired = selItems.filter(i => i.bIds.length && i.rIds.length);
     const canMatch = bOnly.length > 0 && gOnly.length > 0,
       canUnmatch = paired.length > 0;
+    const catOpts = (cur: string, blank: string) =>
+      `<option value="">${blank}</option>${CATS.map(c => opt(c.code, c.label, cur)).join('')}`;
     const bulk = selItems.length
-      ? `<div class="rv-sel"><span><b>${selItems.length}</b> selected · taxable diff ${fmt(r2(selItems.reduce((a, i) => a + i.g[0] - i.b[0], 0)))}</span>
-        <span class="acts">${reasonSel('', 'id="rvBulkR"', 'Set reason…')}<input id="rvBulkN" placeholder="remark (optional)" style="min-width:0;width:180px;padding:6px 10px;font-size:13px"/><button class="small" id="rvBulkApply">Apply</button>
-        ${monthSel('', 'id="rvBulkM"').replace('<option value="">not in B2CS</option>', '<option value="-">B2CS month…</option><option value="">not in B2CS</option>')}<button class="small ghost" id="rvBulkMApply">Set month</button>
-        <button class="small ghost" id="rvBulkClear">Back to tool's reason</button>${canMatch ? '<button class="small" id="rvMatch">Match selected books ↔ GSTR-1</button>' : ''}${canUnmatch ? '<button class="small ghost" id="rvUnmatch">Unmatch</button>' : ''}<button class="link" id="rvSelClear">Clear</button></span></div>`
+      ? `<div class="rv-sel"><span><b>${selItems.length}</b> selected · taxable diff ${fmt(r2(selItems.reduce((a, i) => a + (i.reason === 'B2C' ? 0 : i.g[0] - i.b[0]), 0)))}</span>
+        <span class="acts rv-edit"><select id="rvBulkC" title="Category">${catOpts('', 'Category…')}</select>
+        ${reasonSel('', 'id="rvBulkR"', 'Reason…')}
+        <select id="rvBulkM" title="Filing month (B2C and nil / exempt entries)"><option value="-">Filing month…</option><option value="">Not filed (not in B2CS / Table 8)</option>${ms.map(m => opt(m, ymLabel(m), '')).join('')}</select>
+        <input id="rvBulkN" placeholder="Remark (needed with a category)" style="min-width:0;width:200px;padding:6px 10px;font-size:13px"/>
+        <button class="small" id="rvBulkApply">Apply</button>
+        <button class="small ghost" id="rvBulkClear" title="Back to the category, reason and month the tool worked out">Back to tool's</button>${canMatch ? '<button class="small" id="rvMatch">Match books ↔ GSTR-1</button>' : ''}${canUnmatch ? '<button class="small ghost" id="rvUnmatch">Unmatch</button>' : ''}<button class="link" id="rvSelClear">Clear</button></span>
+        <span id="rvBulkMsg" style="flex-basis:100%"></span></div>`
       : '';
     const rows = l
       .slice(0, this.limit)
@@ -1509,24 +1318,32 @@ export class RevenueTab {
         const m2 = i.reason === 'B2C';
         const dT = m2 ? 0 : r2(i.g[0] - i.b[0]),
           dX = m2 ? 0 : r2(i.g[1] - i.b[1]);
+        const cat = i.cat || (i.gSection ? i.gSection : '');
+        const catTag = cat
+          ? `<span class="tag ${i.cat && i.cat !== i.autoCat ? 'tag-user' : ''}" title="${esc(i.cat ? catLabel(i.cat) + (i.cat !== i.autoCat ? ' (set by you; the tool read ' + catLabel(i.autoCat) + ')' : '') : 'GSTR-1 section')}">${esc(cat)}</span>`
+          : '';
+        const rs = REASON_SHORT[i.reason] ?? REASON[i.reason].label;
+        const reasonTag = `<span class="tag ${i.userReason ? 'tag-user' : i.reason === 'MATCHED' ? 'tag-ok' : 'tag-warn'}" title="${esc(REASON[i.reason].label + (i.note ? ' · ' + i.note : ''))}">${esc(rs)}</span>`;
+        const fm = i.kind === 'b2c' || i.kind === 'nil' ? i.cm : i.gYm;
+        const inv = i.bNo || i.gNo;
+        const other =
+          i.bNo && i.gNo && i.gNo !== i.bNo ? ` <span class="muted small" title="GSTR-1 number">→ ${esc(i.gNo)}</span>` : '';
         return `<tr class="${this.sel.has(i.id) ? 'sel' : ''}"><td class="cb"><input type="checkbox" data-sel="${esc(i.id)}" ${this.sel.has(i.id) ? 'checked' : ''}/></td>
-        <td>${reasonSel(i.userReason, `data-ir="${esc(i.id)}"`, `— ${esc(REASON[i.derived].label)} —`)}${i.userReason ? '' : i.reason !== i.derived ? `<div class="muted small">${esc(REASON[i.reason].label)}</div>` : ''}${i.note ? `<div class="muted small">${esc(i.note)}</div>` : ''}</td>
-        <td>${esc(i.status)}<div class="muted small">${esc(i.type)}${i.dt && i.dt !== 'INV' ? ' · ' + esc(i.dt) : ''}${i.basis ? ' · ' + esc(i.basis) : ''}</div></td>
-        <td>${esc(i.party || '—')}<div class="muted small">${esc(i.gstin)}${this.custMap.get(nameKey(i.party))?.gstin ? ` · GSTIN by ${esc(CUST_HOW[this.custMap.get(nameKey(i.party))!.how].toLowerCase())}` : ''}</div></td>
-        <td>${esc(i.bNo)}<div class="muted small">${esc(i.bDate)}</div></td>
-        <td>${esc(i.gNo)}<div class="muted small">${esc(i.gSection)} ${ymLabel(i.gYm)}${i.hasG && !i.g[0] && i.gAny[0] ? ' · other year' : ''}</div></td>
+        <td class="nw">${esc(i.bDate || '')}</td>
+        <td class="nw">${esc(inv)}${other}</td>
+        <td title="${esc(i.gstin)}">${esc(i.party || '—')}${i.remark ? ` <span class="muted" title="${esc(i.remark)}">💬</span>` : ''}</td>
+        <td>${catTag}</td><td>${reasonTag}</td>
         <td class="r">${i.hasB ? fmt(i.b[0]) : ''}</td><td class="r">${i.hasG ? fmt(i.gAny[0]) : ''}</td>${m2 ? '<td class="r muted" colspan="2" title="B2C (small) is matched on the month\'s total, see B2C by month">month total</td>' : `<td class="r ${Math.abs(dT) > r.tol ? 'neg' : ''}">${fmt(dT)}</td><td class="r ${Math.abs(dX) > r.tol ? 'neg' : ''}">${fmt(dX)}</td>`}
-        <td>${i.hasB && i.reason !== 'EXCLUDED' ? monthSel(i.b2cMonth, `data-im="${esc(i.bIds.join(','))}"`) : i.kind === 'b2c' ? ymLabel(i.b2cMonth) : ''}</td>
-        <td><input class="remark" data-in="${esc(i.id)}" value="${esc(i.remark)}" placeholder="remark" style="min-width:0;width:150px;padding:5px 8px;font-size:13px"/></td></tr>`;
+        <td class="nw">${fm ? ymLabel(fm) : i.kind === 'b2c' || i.kind === 'nil' ? '<span class="muted small">not filed</span>' : ''}</td></tr>`;
       })
       .join('');
     box.innerHTML =
       filters +
       foot +
       bulk +
-      `<div class="tablewrap rv-tw"><table class="rv"><thead><tr><th class="cb"><input type="checkbox" id="rvAllShown" title="Select all shown"/></th><th>Reason</th><th>Status</th><th>Customer</th><th>Books no.</th><th>GSTR-1 no.</th><th class="r">Books taxable</th><th class="r">GSTR-1 taxable</th><th class="r">Diff taxable</th><th class="r">Diff tax</th><th>B2CS month</th><th>Remark</th></tr></thead><tbody>${rows}</tbody></table></div>
+      `<div class="tablewrap rv-tw"><table class="rv rv-compact"><thead><tr><th class="cb"><input type="checkbox" id="rvAllShown" title="Select all shown"/></th><th>Date</th><th>Invoice</th><th>Customer</th><th>Category</th><th>Reason</th><th class="r">Books taxable</th><th class="r">GSTR-1 taxable</th><th class="r">Diff taxable</th><th class="r">Diff tax</th><th>Filing month</th></tr></thead><tbody>${rows}</tbody></table></div>
       ${l.length > this.limit ? `<button class="link" id="rvMore">Show more (${l.length - this.limit} left)</button>` : ''}${!l.length ? '<p class="muted" style="margin:10px 0">Nothing matches these filters.</p>' : ''}
-      <p class="muted" style="margin:8px 0 0">Diff = GSTR-1 − books. Pick a reason only where you know better than the tool; it moves the entry to that line of the statement. "B2CS month" is the month whose GSTR-1 B2CS includes a books entry (B2C entries start with their invoice month). Everything you change goes to the Audit sheet.</p>`;
+      <p class="muted" style="margin:8px 0 0">Diff = GSTR-1 − books. Tick entries, then set a category, a reason or a filing month for all of them above. The filing month is the month whose GSTR-1 B2CS or Table 8 includes the entry (B2C and nil / exempt entries start with their invoice month); for other entries it is the GSTR-1 month. Everything you change goes to the Audit sheet.</p>`;
 
     const on = (sel: string, ev: string, fn: (el: any) => void) =>
       box.querySelectorAll(sel).forEach((el: any) => (el[ev] = () => fn(el)));
@@ -1611,46 +1428,46 @@ export class RevenueTab {
       this.sel.clear();
       this.renderItems();
     });
-    on('select[data-ir]', 'onchange', el => {
-      const it = r.items.find(i => i.id === el.dataset.ir);
-      if (it) this.setReason([it], el.value as ReasonCode | '');
-      this.rerun();
-    });
-    on('select[data-im]', 'onchange', el => {
-      const it = r.items.find(i => i.bIds.join(',') === el.dataset.im);
-      if (it) this.setB2c([it], el.value);
-      this.rerun();
-    });
-    on('input[data-in]', 'onchange', el => {
-      const it = r.items.find(i => i.id === el.dataset.in);
-      if (!it) return;
-      const cur = this.st.user.reasons[it.id];
-      this.log('Remark', `${it.bNo || it.gNo} ${it.party}`.trim(), cur?.note ?? '', el.value);
-      if (cur) cur.note = el.value || undefined;
-      else if (el.value) this.st.user.reasons[it.id] = { note: el.value };
-      this.rerun();
-    });
     on('#rvBulkApply', 'onclick', () => {
-      const code = $('rvBulkR').value as ReasonCode;
-      if (!code) return;
-      this.setReason(selItems, code, $('rvBulkN').value || undefined);
+      const cat = $('rvBulkC').value as string,
+        code = $('rvBulkR').value as ReasonCode,
+        mv = $('rvBulkM').value as string,
+        rem = ($('rvBulkN').value as string).trim();
+      const msg = $('rvBulkMsg');
+      if (!cat && !code && mv === '-') {
+        msg.innerHTML = '<span class="muted">Pick a category, a reason or a filing month to apply.</span>';
+        return;
+      }
+      if (cat && !rem) {
+        msg.innerHTML =
+          '<span class="warn-error">A remark is needed with a category: say why these invoices belong in it.</span>';
+        $('rvBulkN').focus();
+        return;
+      }
+      if (cat) this.setCategory(selItems, cat, rem);
+      if (code) this.setReason(selItems, code, rem || undefined);
+      if (mv !== '-') {
+        const b2 = selItems.filter(i => i.kind === 'b2c'),
+          nl = selItems.filter(i => i.kind === 'nil');
+        this.setB2c(b2, mv as Ym | '');
+        this.setNil(nl, mv as Ym | '');
+      }
       this.sel.clear();
       this.rerun();
     });
-    on('#rvBulkMApply', 'onclick', () => {
-      const v = $('rvBulkM').value;
-      if (v === '-') return;
-      this.setB2c(selItems, v);
+    on('#rvBulkClear', 'onclick', () => {
+      this.setCategory(selItems, '', '');
+      this.setReason(selItems, '');
+      const u = this.st.user;
+      for (const it of selItems) {
+        delete u.b2c[it.bIds.join(',')];
+        delete u.nilm?.[it.bIds.join(',')];
+      }
       this.sel.clear();
       this.rerun();
     });
     on('#rvMatch', 'onclick', () => this.matchByHand(bOnly, gOnly));
     on('#rvUnmatch', 'onclick', () => this.unmatchByHand(paired));
-    on('#rvBulkClear', 'onclick', () => {
-      this.setReason(selItems, '');
-      this.sel.clear();
-      this.rerun();
-    });
   }
 
   // ---------- workbook

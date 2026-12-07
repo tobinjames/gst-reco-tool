@@ -197,6 +197,10 @@ export interface Item {
   b2cDefault: Ym | '';
   /** B2CS month in use (user's, else default) */
   b2cMonth: Ym | '';
+  /** books category in use (B2B, B2C, EXEMPT ...), the one the tool worked out, and the keys of the books documents behind it ('' / [] for GSTR-1-only entries) */
+  cat: string;
+  autoCat: string;
+  docKeys: string[];
   /** month the entry is counted in on the month screen: B2CS month (B2C), Table 8 month (nil / exempt), else '' */
   cm: Ym | '';
   reason: ReasonCode;
@@ -491,6 +495,9 @@ export function runRevenue(inp: RevInputs): RevResult {
       b2cDefault: '',
       b2cMonth: '',
       cm: '',
+      cat: '',
+      autoCat: '',
+      docKeys: [],
       reason: p.derived,
       userReason: '',
       remark: '',
@@ -944,6 +951,16 @@ export function runRevenue(inp: RevInputs): RevResult {
       msg: `No GSTR-1 of ${ny} loaded: invoices of this year reported in April–October of the next year show as not reported.`,
     });
 
+  {
+    const byId = new Map([...bdocs.values()].map(d => [d.id, d]));
+    for (const it of items) {
+      const ds = it.bIds.map(x => byId.get(x)).filter(Boolean) as { key: string; type: string; auto: string }[];
+      if (!ds.length) continue;
+      it.cat = ds[0].type;
+      it.autoCat = ds[0].auto;
+      it.docKeys = ds.map(d => d.key);
+    }
+  }
   const docs: BookDoc[] = [...bdocs.values()].map(d => ({
     key: d.key,
     no: d.no,
