@@ -380,6 +380,7 @@ export class RevenueTab {
     this.renderStatements();
     this.renderCats();
     this.renderCatSummary();
+    this.renderB2c();
     this.renderItems();
     $('rvBuild').disabled = !this.res;
   }
@@ -788,6 +789,94 @@ export class RevenueTab {
             document.dispatchEvent(new CustomEvent('wiz-show', { detail: 'rv-items' }));
           }),
       );
+  }
+
+  // ---------- B2C (small): books invoices vs GSTR-1 B2CS, month by month
+  private b2cCur = '';
+  private renderB2c() {
+    const box = $('rvB2c');
+    const r = this.res;
+    if (!r) {
+      box.innerHTML = '';
+      return;
+    }
+    const ms = r.months;
+    const dOf = (m: (typeof ms)[number]) => r2(m.b2cG1[0] - m.b2cBooks[0]) || r2(m.b2cG1[1] - m.b2cBooks[1]);
+    const bad = (m: (typeof ms)[number]) => Math.abs(m.b2cG1[0] - m.b2cBooks[0]) + Math.abs(m.b2cG1[1] - m.b2cBooks[1]) > r.tol;
+    if (!ms.some(m => m.ym === this.b2cCur)) this.b2cCur = (ms.find(bad) ?? ms[0])?.ym ?? '';
+    const cur = ms.find(m => m.ym === this.b2cCur);
+    if (!cur) {
+      box.innerHTML = '';
+      return;
+    }
+    const sel = (i: Item) =>
+      `<select data-b2m="${esc(i.bIds.join(','))}"><option value="">Not in B2CS</option>${ms.map(m => `<option value="${m.ym}" ${m.ym === i.b2cMonth ? 'selected' : ''}>${ymLabel(m.ym)}</option>`).join('')}</select>`;
+    const own = r.items.filter(i => i.hasB && i.reason === 'B2C' && i.b2cMonth === cur.ym);
+    const free = r.items.filter(i => i.hasB && i.kind === 'b2c' && i.derived === 'B2C' && !i.userReason && !i.b2cMonth);
+    const g1rows = r.items.filter(i => i.kind === 'b2c' && i.hasG && i.b2cMonth === cur.ym);
+    const d = r2(cur.b2cG1[0] - cur.b2cBooks[0]);
+    // an entry that equals the gap, and an unmatched GSTR-1 invoice of the same value
+    let sug = '';
+    if (Math.abs(d) > r.tol) {
+      const hit = own.find(i => Math.abs(r2(i.b[0] + d)) <= r.tol);
+      if (hit) {
+        const g = r.items.find(i => i.hasG && !i.hasB && i.kind === 'doc' && Math.abs(r2(i.g[0] - hit.b[0])) <= r.tol);
+        sug = `<div class="sug">The difference equals <b>${esc(hit.bNo)}</b> (${esc(hit.party)}, ${fmt(hit.b[0])}).${g ? ` GSTR-1 has an invoice <b>${esc(g.gNo)}</b>${g.gstin ? ' under ' + esc(g.gstin) : ''} of the same value that is not in the books.` : ''} <span class="acts">${g ? `<button class="small" data-b2match="${esc(hit.id)}|${esc(g.id)}">Match them</button> ` : ''}<button class="small ghost" data-b2nr="${esc(hit.bIds.join(','))}">Not reported in B2CS</button></span></div>`;
+      }
+    }
+    const yb = r2(ms.reduce((a, m) => a + m.b2cBooks[0], 0)),
+      yg = r2(ms.reduce((a, m) => a + m.b2cG1[0], 0));
+    box.innerHTML = `<div class="b2c-grid">
+      <div class="b2c-months"><div class="muted small">Red: books and B2CS differ</div>${ms
+        .map(
+          m =>
+            `<div class="b2c-m ${m.ym === cur.ym ? 'on' : ''}" data-b2cm="${m.ym}"><span>${ymLabel(m.ym)}</span><span class="pill ${bad(m) ? 'bad' : 'ok'}">${bad(m) ? fmt(dOf(m)) : '✓'}</span></div>`,
+        )
+        .join(
+          '',
+        )}<div class="muted small" style="margin-top:8px">Year: books ${fmt(yb)}<br>B2CS ${fmt(yg)}<br>Difference <b>${fmt(r2(yg - yb))}</b></div></div>
+      <div>
+        <div class="b2c-tally ${Math.abs(d) > r.tol ? 'bad' : 'ok'}"><span>${ymLabel(cur.ym)} · GSTR-1 B2CS<br><b>${fmt(cur.b2cG1[0])}</b></span><span>Books invoices counted<br><b>${fmt(cur.b2cBooks[0])}</b></span><span>Still to explain<br><b>${Math.abs(d) > r.tol ? fmt(d) : 'nil ✓'}</b></span></div>
+        ${sug}
+        <div class="b2c-two">
+          <div><h4>GSTR-1 summary rows <span class="muted small">(no invoices)</span></h4><div class="tablewrap"><table class="fl"><tr><th>Row</th><th class="r">Taxable</th><th class="r">Tax</th></tr>${g1rows.map(i => `<tr><td>${esc(i.gNo)}</td><td class="r">${fmt(i.g[0])}</td><td class="r">${fmt(i.g[1])}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No B2CS reported for this month</td></tr>'}</table></div></div>
+          <div><h4>Books invoices counted in this month</h4><div class="tablewrap"><table class="fl"><tr><th>Invoice</th><th>Customer</th><th class="r">Taxable</th><th>Counted in</th></tr>${own.map(i => `<tr><td>${esc(i.bNo)}<div class="muted small">${esc(i.bDate)}</div></td><td>${esc(i.party || '—')}</td><td class="r">${fmt(i.b[0])}</td><td>${sel(i)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">None</td></tr>'}</table></div></div>
+        </div>
+        <h4>Books B2C invoices not counted in any month</h4>${free.length ? `<div class="tablewrap"><table class="fl"><tr><th>Invoice</th><th>Customer</th><th class="r">Taxable</th><th>Count in</th></tr>${free.map(i => `<tr><td>${esc(i.bNo)}</td><td>${esc(i.party || '—')}</td><td class="r">${fmt(i.b[0])}</td><td>${sel(i)}</td></tr>`).join('')}</table></div>` : '<p class="muted small">None. Invoices set to "Not in B2CS" appear here and go to "In books, not reported in GSTR-1".</p>'}
+      </div></div>`;
+    box
+      .querySelectorAll('[data-b2cm]')
+      .forEach((e: any) => (e.onclick = () => ((this.b2cCur = e.dataset.b2cm), this.renderB2c())));
+    const byBids = (b: string) => r.items.find(i => i.hasB && i.bIds.join(',') === b);
+    box.querySelectorAll('select[data-b2m]').forEach(
+      (e: any) =>
+        (e.onchange = () => {
+          const it = byBids(e.dataset.b2m);
+          if (it) {
+            this.setB2c([it], e.value as Ym | '');
+            this.rerun();
+          }
+        }),
+    );
+    box.querySelectorAll('[data-b2nr]').forEach(
+      (e: any) =>
+        (e.onclick = () => {
+          const it = byBids(e.dataset.b2nr);
+          if (it) {
+            this.setB2c([it], '');
+            this.rerun();
+          }
+        }),
+    );
+    box.querySelectorAll('[data-b2match]').forEach(
+      (e: any) =>
+        (e.onclick = () => {
+          const [a, b] = e.dataset.b2match.split('|');
+          const x = r.items.find(i => i.id === a),
+            y = r.items.find(i => i.id === b);
+          if (x && y) this.matchByHand([x], [y]);
+        }),
+    );
   }
 
   // ---------- category-wise summary of the books sales
