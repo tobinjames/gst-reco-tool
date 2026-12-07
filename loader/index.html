@@ -284,6 +284,17 @@
       #flLBar .rv-sel {
         position: static;
       }
+      /* Compare bar: a grid put the summary, actions and GSTR-9 row in separate cells, so use one wrapping flex row per block */
+      #rvcard .rv-sel {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      #rvcard .rv-sel > .acts {
+        flex: 1 1 100%;
+      }
       /* hero */
       .hero {
         max-width: 1180px;
