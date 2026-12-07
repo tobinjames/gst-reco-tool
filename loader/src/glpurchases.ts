@@ -2,8 +2,8 @@
 // A voucher that debits an input-GST account (and is not a sales voucher) is one purchase invoice (or a debit note when the tax is credited):
 // the supplier is the party ledger on the other side, the tax is the input-GST lines, the taxable value is the rest of the debit side.
 // An optional ledger master (ledger, group, GSTIN) says which ledgers are suppliers and gives their GSTIN.
-import { BookFile, BookLine, Head } from './flow/types';
-import { contraOf, headOfName, isGstName } from './flow/books';
+import { AccHead, AccType, BookFile, BookLine, Head } from './flow/types';
+import { accountsOf, contraOf, guessAccount, headOfName, isGstName } from './flow/books';
 
 export interface LedgerInfo {
   name: string;
@@ -26,14 +26,6 @@ const norm = (s: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-/** an input-GST account by name (accepts the common typo "Recievable"); RCM, output, refund and payable accounts are not */
-export function isInputGst(name: string): Head | null {
-  const h = headOfName(name);
-  if (!h) return null;
-  if (/\b(payable|output|refund|rejection|rcm|reverse charge|liability|cash)\b/i.test(name)) return null;
-  if (/\b(input|itc|credit)\b|rec[ei]{1,2}vable/i.test(name)) return h;
-  return null;
-}
 /** vouchers that never carry purchase ITC */
 const NOT_PURCHASE = /\b(sales?|receipt|export|proforma|credit note|invoice - sales)\b/i;
 /** ledger names that are not suppliers (tax, salary, TDS, refund accounts) when no ledger master says otherwise */
@@ -47,7 +39,29 @@ export function ledgerMasterMap(list: LedgerInfo[]) {
   return m;
 }
 
-export function purchasesFromGl(files: BookFile[], fy: string, master: LedgerInfo[] = []): GlPurchases {
+/** the GST account mapping the GST ledger flow tab uses: the user's confirmed choices (saved per client), the rest guessed from the names */
+export type AccMap = Record<string, { type: AccType; head: AccHead | '' }>;
+export function effectiveAccMap(files: BookFile[], saved: AccMap = {}): AccMap {
+  const out: AccMap = {};
+  for (const a of accountsOf(files.filter(f => f.format !== 'ledger'))) {
+    const s = saved[a.name];
+    if (s) out[a.name] = s;
+    else if (a.gst) out[a.name] = guessAccount(a.name);
+  }
+  return out;
+}
+/** the input-tax accounts of a mapping, with their tax head */
+const inputHeads = (m: AccMap) =>
+  new Map(
+    Object.entries(m)
+      .filter(([, v]) => v.type === 'input')
+      .map(([k, v]) => [k, (v.head && v.head !== 'ALL' ? v.head : headOfName(k)) as Head | null] as const)
+      .filter(([, h]) => !!h) as [string, Head][],
+  );
+
+export function purchasesFromGl(files: BookFile[], fy: string, master: LedgerInfo[] = [], accMap?: AccMap): GlPurchases {
+  const inputs = inputHeads(accMap ?? effectiveAccMap(files));
+  const isInput = (name: string): Head | null => inputs.get(name) ?? null;
   const mm = ledgerMasterMap(master);
   const out: GlPurchases = { rows: [], nonInvoice: [], noGstin: 0, vouchers: 0 };
   const byV = new Map<string, BookLine[]>();
@@ -68,25 +82,25 @@ export function purchasesFromGl(files: BookFile[], fy: string, master: LedgerInf
     return contraOf(acc, group) === 'party' ? 2 : 0;
   };
   for (const ls of byV.values()) {
-    const gst = ls.filter(l => isInputGst(l.account));
+    const gst = ls.filter(l => isInput(l.account));
     if (!gst.length) continue;
     const l0 = gst[0];
     if (NOT_PURCHASE.test(l0.vchType)) continue;
     const tax: Record<Head, number> = { IGST: 0, CGST: 0, SGST: 0, CESS: 0 };
-    for (const l of gst) tax[isInputGst(l.account) as Head] = r2(tax[isInputGst(l.account) as Head] + l.dr - l.cr);
+    for (const l of gst) tax[isInput(l.account) as Head] = r2(tax[isInput(l.account) as Head] + l.dr - l.cr);
     const net = r2(tax.IGST + tax.CGST + tax.SGST + tax.CESS);
     if (net === 0) continue;
     out.vouchers++;
     const sign = net > 0 ? 1 : -1;
     // the supplier: the party ledger credited for a purchase (debited for a debit note), the largest first
-    const others = ls.filter(l => !isInputGst(l.account));
+    const others = ls.filter(l => !isInput(l.account));
     const cand = others
       .filter(l => (sign > 0 ? l.cr > 0 : l.dr > 0))
       .map(l => ({ l, rank: supplierRank(l.account, l.accGroup) }))
       .filter(x => x.rank > 0)
       .sort((a, b) => b.rank - a.rank || (sign > 0 ? b.l.cr - a.l.cr : b.l.dr - a.l.dr))[0];
     // bank charges and the like: no party ledger, but the voucher names the party (the bank)
-    const named = l0.party && !isInputGst(l0.party) && !isGstName(l0.party) && !NOT_SUPPLIER_NAME.test(l0.party) ? l0.party : '';
+    const named = l0.party && !isInput(l0.party) && !isGstName(l0.party) && !NOT_SUPPLIER_NAME.test(l0.party) ? l0.party : '';
     const supplier = cand?.l.account || named;
     if (!supplier) {
       out.nonInvoice.push({
