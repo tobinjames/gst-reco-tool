@@ -2986,6 +2986,26 @@
             </p>
             <div class="gitems">
               <div class="gitem wide">
+                <h4>No purchase register? GL dump and ledger master <span class="gfor">ITC reco</span></h4>
+                <ol>
+                  <li>
+                    Drop the full voucher / GL dump of the year (one row per ledger line, with voucher type, date, ledger and
+                    amount). Every voucher that debits an input CGST / SGST / IGST ledger becomes a purchase invoice (a debit note
+                    when the tax is credited); sales vouchers are left out.
+                  </li>
+                  <li>
+                    Also drop the <b>ledger master</b>: Gateway of Tally →
+                    <b>Display More Reports → List of Accounts → Ledgers</b>, or export the ledger list with its
+                    <b>Under</b> group and <b>GSTIN/UIN</b> columns (<b>Ctrl+E</b> → Excel). It tells the Loader which ledgers are
+                    suppliers (Sundry Creditors) and gives their GSTIN.
+                  </li>
+                  <li>
+                    The GL has no supplier invoice number, so matching with 2B goes by supplier GSTIN, amount and date. Without
+                    the ledger master it goes by supplier name.
+                  </li>
+                </ol>
+              </div>
+              <div class="gitem wide">
                 <h4>1 · Purchase register, columnar <span class="gfor">ITC reco · Annual</span></h4>
                 <ol>
                   <li>Gateway of Tally → <b>Display More Reports → Account Books → Purchase Register</b>.</li>
