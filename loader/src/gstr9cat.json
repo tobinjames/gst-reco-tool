@@ -1,0 +1,277 @@
+{
+ "natures": [
+  {
+   "code": "6B-ip",
+   "text": "Regular supplier (B2B, SEZ services) - Inputs",
+   "supply": "B2B",
+   "itc": "Inputs",
+   "line3b": "4A5"
+  },
+  {
+   "code": "6B-cg",
+   "text": "Regular supplier (B2B, SEZ services) - Capital goods",
+   "supply": "B2B",
+   "itc": "Capital Goods",
+   "line3b": "4A5"
+  },
+  {
+   "code": "6B-is",
+   "text": "Regular supplier (B2B, SEZ services) - Input services",
+   "supply": "B2B",
+   "itc": "Input Services",
+   "line3b": "4A5"
+  },
+  {
+   "code": "6C-ip",
+   "text": "RCM, unregistered supplier - Inputs",
+   "supply": "RCM-UNREG",
+   "itc": "Inputs",
+   "line3b": "4A3"
+  },
+  {
+   "code": "6C-cg",
+   "text": "RCM, unregistered supplier - Capital goods",
+   "supply": "RCM-UNREG",
+   "itc": "Capital Goods",
+   "line3b": "4A3"
+  },
+  {
+   "code": "6C-is",
+   "text": "RCM, unregistered supplier - Input services",
+   "supply": "RCM-UNREG",
+   "itc": "Input Services",
+   "line3b": "4A3"
+  },
+  {
+   "code": "6D-ip",
+   "text": "RCM, registered supplier - Inputs",
+   "supply": "RCM-REG",
+   "itc": "Inputs",
+   "line3b": "4A3"
+  },
+  {
+   "code": "6D-cg",
+   "text": "RCM, registered supplier - Capital goods",
+   "supply": "RCM-REG",
+   "itc": "Capital Goods",
+   "line3b": "4A3"
+  },
+  {
+   "code": "6D-is",
+   "text": "RCM, registered supplier - Input services",
+   "supply": "RCM-REG",
+   "itc": "Input Services",
+   "line3b": "4A3"
+  },
+  {
+   "code": "6E-ip",
+   "text": "Import of goods (incl. SEZ) - Inputs",
+   "supply": "IMPG",
+   "itc": "Inputs",
+   "line3b": "4A1"
+  },
+  {
+   "code": "6E-cg",
+   "text": "Import of goods (incl. SEZ) - Capital goods",
+   "supply": "IMPG",
+   "itc": "Capital Goods",
+   "line3b": "4A1"
+  },
+  {
+   "code": "6F",
+   "text": "Import of services",
+   "supply": "IMPS",
+   "itc": "Input Services",
+   "line3b": "4A2"
+  },
+  {
+   "code": "6G",
+   "text": "Credit received from ISD",
+   "supply": "ISD",
+   "itc": "Input Services",
+   "line3b": "4A4"
+  }
+ ],
+ "treatments": [
+  {
+   "label": "Availed",
+   "status": "Availed",
+   "taken": true,
+   "group": "Taken",
+   "net": 1
+  },
+  {
+   "label": "Earlier-FY document, claimed this year",
+   "status": "Availed",
+   "taken": true,
+   "key": "6A1",
+   "group": "Taken",
+   "net": 1
+  },
+  {
+   "label": "Reclaimed (rule 37 / 37A)",
+   "status": "Reclaimed-Rule37/37A",
+   "taken": true,
+   "key": "6H",
+   "group": "Taken",
+   "net": 1
+  },
+  {
+   "label": "Reclaimed (other)",
+   "status": "Reclaimed-Other",
+   "taken": true,
+   "key": "6H",
+   "group": "Taken",
+   "net": 1
+  },
+  {
+   "label": "Reversed - rule 37",
+   "status": "Reversed-Rule37",
+   "taken": true,
+   "t7": "7A",
+   "rev": "2",
+   "group": "Reversed",
+   "net": 0
+  },
+  {
+   "label": "Reversed - rule 37A",
+   "status": "Reversed-Rule37A",
+   "taken": true,
+   "t7": "7A1",
+   "rev": "2",
+   "group": "Reversed",
+   "net": 0
+  },
+  {
+   "label": "Reversed - rule 38",
+   "status": "Reversed-Rule38",
+   "taken": true,
+   "t7": "7A2",
+   "rev": "1",
+   "group": "Reversed",
+   "net": 0
+  },
+  {
+   "label": "Reversed - rule 39",
+   "status": "Reversed-Rule39",
+   "taken": true,
+   "t7": "7B",
+   "rev": "2",
+   "group": "Reversed",
+   "net": 0
+  },
+  {
+   "label": "Reversed - rule 42",
+   "status": "Reversed-Rule42",
+   "taken": true,
+   "t7": "7C",
+   "rev": "1",
+   "group": "Reversed",
+   "net": 0
+  },
+  {
+   "label": "Reversed - rule 43",
+   "status": "Reversed-Rule43",
+   "taken": true,
+   "t7": "7D",
+   "rev": "1",
+   "group": "Reversed",
+   "net": 0
+  },
+  {
+   "label": "Reversed - section 17(5)",
+   "status": "Reversed-17(5)",
+   "taken": true,
+   "t7": "7E",
+   "rev": "1",
+   "group": "Reversed",
+   "net": 0
+  },
+  {
+   "label": "Reversed - other",
+   "status": "Reversed-Other",
+   "taken": true,
+   "t7": "7H",
+   "rev": "2",
+   "group": "Reversed",
+   "net": 0
+  },
+  {
+   "label": "Reversed - other, reclaimed in next FY",
+   "status": "Reversed-Other, reclaimed next FY",
+   "taken": true,
+   "t7": "7H",
+   "rev": "2",
+   "group": "Reversed",
+   "net": 0
+  },
+  {
+   "label": "Reversal of previous-year ITC (Table 12)",
+   "status": "Reversed-PY ITC (Table 12)",
+   "taken": false,
+   "t7": "12",
+   "rev": "2",
+   "key": "",
+   "group": "Reversed",
+   "net": -1
+  },
+  {
+   "label": "Ineligible - availed, to be reversed",
+   "status": "Availed",
+   "taken": true,
+   "excl": "INELIG",
+   "group": "Taken",
+   "net": 1
+  },
+  {
+   "label": "Blocked u/s 17(5) - availed, to be reversed",
+   "status": "Availed",
+   "taken": true,
+   "excl": "BLOCKED",
+   "group": "Taken",
+   "net": 1
+  },
+  {
+   "label": "Not availed",
+   "status": "Not availed",
+   "taken": false,
+   "key": "8E",
+   "group": "Not taken",
+   "net": 0
+  },
+  {
+   "label": "Ineligible - not availed",
+   "status": "Ineligible",
+   "taken": false,
+   "key": "8F",
+   "excl": "INELIG",
+   "group": "Not taken",
+   "net": 0
+  },
+  {
+   "label": "Blocked u/s 17(5) - not availed",
+   "status": "Ineligible",
+   "taken": false,
+   "key": "8F",
+   "excl": "BLOCKED",
+   "group": "Not taken",
+   "net": 0
+  },
+  {
+   "label": "Claimed in next FY",
+   "status": "Availed",
+   "taken": false,
+   "key": "13*",
+   "group": "Not taken",
+   "net": 0
+  },
+  {
+   "label": "To classify",
+   "status": "",
+   "taken": false,
+   "key": "?",
+   "group": "Not taken",
+   "net": 0
+  }
+ ]
+}

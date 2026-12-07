@@ -37,6 +37,7 @@ import { attachFullscreen } from './fullscreen';
 import { attachColResize } from './colresize';
 import { isAutoHeader, zohoPrepare, ZohoKind } from './zoho';
 import { applyAliases, nameKey, supplierSuggestions, suppliersFrom2B } from './suppliers';
+import { ReversalsCard } from './reversalsui';
 import {
   FieldDef,
   Mapping,
@@ -210,7 +211,7 @@ const fileTypeOf = (f: InFile): FileType | undefined =>
 const fileTypeCell = (f: InFile) => {
   const cur = typeChoosable(f) ? fileTypeOf(f) : undefined;
   if (!cur) return '';
-  return ` <select class="small" data-ftype="${files.indexOf(f)}" title="Confirm what this file is">${(Object.keys(FILE_TYPE_LABEL) as FileType[]).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${FILE_TYPE_LABEL[k]}</option>`).join('')}</select>`;
+  return ` <label class="muted" style="font-size:12px">File type: <select class="small" data-ftype="${files.indexOf(f)}" title="Confirm what this file is">${(Object.keys(FILE_TYPE_LABEL) as FileType[]).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${FILE_TYPE_LABEL[k]}</option>`).join('')}</select></label>`;
 };
 /** how a table file was recognised, and a nudge when the open tab does not use it */
 const detectNote = (f: InFile) => {
@@ -1433,6 +1434,7 @@ const review = new Review(
     };
   },
   () => settings.get(mode()).match,
+  () => settings.get(mode()).kw,
 );
 
 // ---------- monthly mode build
@@ -1444,7 +1446,13 @@ async function buildItcNow(fy: string) {
       tpl,
       activeFiles().filter(f => f.kind !== 'Register' && f.kind !== 'Portal ledger' && f.kind !== 'Books ledger'),
       fy,
-      { gstin: $('gstin').value.trim(), legalName: $('legal').value.trim(), purchases: regs.purchases, ...review.extra() },
+      {
+        gstin: $('gstin').value.trim(),
+        legalName: $('legal').value.trim(),
+        purchases: regs.purchases,
+        ...review.extra(),
+        reversals: reversalsCard.value(),
+      },
     );
     res.bytes = await addStateSheets(res.bytes, packState('itc', clientGstin(), fy, nowTxt()));
     const p = res.periods;
@@ -1490,7 +1498,15 @@ async function buildItcNow(fy: string) {
   }
 }
 
-review.onItems = () => renderDash();
+const reversalsCard = new ReversalsCard($('revcard'), $('revbox'), () => ({
+  fy: $('fy').value,
+  files: activeFiles(),
+  active: tab === 'itc' && files.length > 0,
+}));
+review.onItems = () => {
+  renderDash();
+  reversalsCard.refresh();
+};
 
 // ---------- GST ledger flow tab
 const flow = new FlowTab(
