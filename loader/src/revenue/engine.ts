@@ -328,6 +328,15 @@ function monthsWithDiff(l: Item[], code: ReasonCode) {
   }
   return [...m.values()].filter(v => Math.abs(v) > 0.004).length;
 }
+/** "Differs in: Dec-25 (-36,250 taxable)": the B2CS months where books and GSTR-1 totals disagree */
+function b2cMonthsText(l: Item[]): string {
+  const m = new Map<string, number>();
+  for (const i of l) m.set(i.b2cMonth, r2((m.get(i.b2cMonth) ?? 0) + i.g[0] - i.b[0]));
+  const bad = [...m].filter(([k, v]) => k && Math.abs(v) > 0.004);
+  if (!bad.length) return '';
+  const n = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  return ` Differs in: ${bad.map(([k, v]) => `${ymLabel(k as Ym)} (${v < 0 ? '-' : '+'}${n(Math.abs(v))} taxable)`).join(', ')}.`;
+}
 /** a user decision for an item: by the item id, else by any of its document ids */
 function userOf<T>(m: Record<string, T>, id: string): T | undefined {
   if (m[id] !== undefined) return m[id];
@@ -691,7 +700,7 @@ export function runRevenue(inp: RevInputs): RevResult {
     st1.push({
       code: R.code,
       label: `${more ? 'Less' : 'Add'}: ${R.label}`,
-      action: R.action,
+      action: R.code === 'B2C' ? R.action + b2cMonthsText(l) : R.action,
       amt,
       count:
         R.code === 'B2C' || R.code === 'NIL'
