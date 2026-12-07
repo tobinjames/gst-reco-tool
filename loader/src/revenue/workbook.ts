@@ -112,7 +112,8 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
   const hdr = (cols: readonly string[]): C[] => cols.map(c => ({ v: c, s: 'hdr' }));
   const months = monthsOf(meta.fy);
   const mLabels = months.map(ymLabel);
-  const B2C = REASON.B2C.label,
+  const NIL = REASON.NIL.label,
+    B2C = REASON.B2C.label,
     NR = REASON.NOT_REPORTED.label,
     EXCL = REASON.EXCLUDED.label;
 
@@ -143,7 +144,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     ...title('Revenue reconciliation: documents, B2CS and Table 8 rows'),
     [
       {
-        v: 'Fill the yellow columns: Your reason (drop-down), Filing month (the month whose GSTR-1 B2CS includes a B2C entry; blank = not in B2CS) and Remark. A reviewer can add a Reviewer note and Reviewed by / date at the end of each row. Save and drop the workbook into the Loader with the same files to carry them over.',
+        v: 'Fill the yellow columns: Your reason (drop-down), Filing month (the month whose GSTR-1 B2CS includes a B2C entry, or whose Table 8 includes a nil / exempt entry; blank = not filed) and Remark. A reviewer can add a Reviewer note and Reviewed by / date at the end of each row. Save and drop the workbook into the Loader with the same files to carry them over.',
         s: 'note',
       },
     ],
@@ -152,7 +153,11 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
   items.forEach((it, k) => {
     const rr = ITEMS_HDR + 1 + k;
     const c = (n: (typeof ITEM_COLS)[number]) => `${L(n)}${rr}`;
-    const used = `IF(${c('Your reason')}<>"",${c('Your reason')},IF(AND(${c('Filing month')}<>"",OR(${c('Books taxable')}<>0,${c('Books tax')}<>0)),${q(B2C)},IF(AND(${c("Tool's reason")}=${q(B2C)},OR(${c('Books taxable')}<>0,${c('Books tax')}<>0)),${q(NR)},${c("Tool's reason")})))`;
+    const has = `OR(${c('Books taxable')}<>0,${c('Books tax')}<>0)`;
+    const tr = c("Tool's reason"),
+      fm = c('Filing month');
+    // Filing month: B2C entries -> the B2CS month; nil / exempt entries -> the Table 8 month (blank = not in Table 8)
+    const used = `IF(${c('Your reason')}<>"",${c('Your reason')},IF(AND(${fm}<>"",${tr}<>${q(NIL)},${has}),${q(B2C)},IF(AND(${tr}=${q(B2C)},${has}),${q(NR)},IF(AND(${tr}=${q(NIL)},${fm}="",${has}),${q(NR)},${tr}))))`;
     itemRows.push([
       it.id,
       it.status,
@@ -181,7 +186,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       },
       REASON[it.derived].label,
       { v: it.userReason ? REASON[it.userReason].label : '', s: 'input' },
-      { v: ymLabel(it.b2cMonth), s: 'input' },
+      { v: ymLabel(it.kind === 'nil' ? (it.hasB ? it.cm : '') : it.b2cMonth), s: 'input' },
       { f: used, v: REASON[it.reason].label },
       { v: it.remark, s: 'input' },
       it.note || (it.hasG && !it.g[0] && it.gAny[0] ? `Reported in another year's return: GSTR-1 taxable ${N(it.gAny[0])}` : ''),
