@@ -797,6 +797,7 @@ checks.append(('Invalid UQC in Table 17', "='17 HSN Outward'!O5", 'zero', 'Use U
 checks.append(('Table 17 taxable value vs (4N - 4G - 4G1 - 4F + 5M) [indicative]',
                f"='17 HSN Outward'!E5-({tf('4N', 0)}-{tf('4G', 0)}-{tf('4G1', 0)}-{tf('4F', 0)}+{tf('5M', 0)})", 'info', 'Large gaps usually mean missing HSN rows'))
 checks.append(('Portal GSTR-9 JSON loaded (RAW_Portal9)', "=IF(COUNTIF('RAW_Portal9'!$A$6:$A$500,\"?*\")>0,0,1)", 'zero', 'Load the auto-drafted GSTR-9 JSON through the Loader before finalising'))
+checks.append(('Table 8A: documents where the portal 8A download and this tool differ (Check_8A)', "=COUNTIF('Check_8A'!$P$6:$P$20000,\"Differs\")+COUNTIF('Check_8A'!$P$6:$P$20000,\"Only in*\")", 'info', 'Load the portal Table 8A JSON to fill Check_8A; each difference is a document the portal counts differently (IMS, 2B period, section 16(4))'))
 checks.append(('9C 5R - un-reconciled gross turnover', f"='GSTR-9C'!C{R9C['5R']}", 'info', 'Explain in 9C Table 6'))
 checks.append(('9C 7G - un-reconciled taxable turnover', f"='GSTR-9C'!C{R9C['7G']}", 'info', 'Explain in 9C Table 8'))
 checks.append(('9C 9R - un-reconciled tax (total of heads)', f"=SUM('GSTR-9C'!D{R9C['9R']}:G{R9C['9R']})", 'info', 'Explain in 9C Table 10'))
@@ -883,6 +884,10 @@ data_sheet('RAW_3B_PAY', 'Filled by the loader from GSTR-3B Table 6.1 (payment o
 data_sheet('RAW_2B', 'Filled by the loader from GSTR-2B JSONs (this FY + next FY up to Oct/Nov) and optional 2A. Key: 8A = this-FY doc in this-FY 2B; 8A+8C = this-FY doc in next-FY 2B; 6A1 = previous-FY doc in this-FY 2B; 8G / 8G+8H1 = imports; blank = not counted.',
            ['Key'] + AH + ['Source (2B/2A)', '2B FY', '2B period', 'Section', 'Supplier GSTIN', 'Supplier name', 'Doc type', 'Doc number', 'Doc date', 'Doc FY', 'ITC available', 'RCM', 'Match with books'],
            [8, 14, 13, 13, 13, 11, 9, 9, 10, 9, 17, 28, 8, 16, 11, 9, 9, 6, 16])
+
+data_sheet('Check_8A', 'Filled by the loader when the portal GSTR-9 Table 8A download (Get 8A Details JSON) is dropped: the ITC the portal counts per document against what this tool counts in 8A (RAW_2B keys 8A / 8A+8C). Credit notes are compared by absolute value.',
+           ['Section', 'Supplier GSTIN', 'Supplier name', 'Doc type', 'Doc number', 'Doc date', 'Portal IGST', 'Portal CGST', 'Portal SGST', 'Portal Cess', 'Tool IGST', 'Tool CGST', 'Tool SGST', 'Tool Cess', 'Tool - Portal', 'Status', 'Note'],
+           [9, 18, 28, 8, 16, 11, 12, 12, 12, 10, 12, 12, 12, 10, 12, 18, 40])
 
 # Books_Sales
 SALES_TYPES = ['B2B', 'B2C', 'EXP-WP', 'EXP-WOP', 'SEZ-WP', 'SEZ-WOP', 'DEEMED', 'ADVANCE', 'RCM-SUPPLY', 'ECO-9(5)', 'EXEMPT', 'NIL', 'NON-GST']
@@ -1292,7 +1297,7 @@ for rr in range(5, 5 + len(rows)):
 
 # sheet order & tab colours
 order = ['Instructions', 'Summary', 'Workpapers', 'Basic', '4-5 Outward', '6-8 ITC', '9 & 14 Tax Paid', '10-13 Next FY', '15-16 Other', '17 HSN Outward', '18 HSN Inward',
-         'GSTR-9C', 'Checks', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Map', 'Masters']
+         'GSTR-9C', 'Checks', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Check_8A', 'Map', 'Masters']
 wb._sheets = [wb[n] for n in order]
 for n in order:
     wb[n].sheet_properties.tabColor = ('2C388E' if n in ('Instructions', 'Summary', 'Workpapers', 'Basic') else '7030A0' if n[0].isdigit() or n == 'GSTR-9C' else
@@ -1345,7 +1350,7 @@ wb.properties.subject = 'GSTR-9 and GSTR-9C working papers'
 wb.properties.keywords = 'GSTR-9, GSTR-9C, James & James LLP'
 wb.properties.company = FIRM if hasattr(wb.properties, 'company') else None
 # ---------------- integrity sheet (written by the Loader; used to detect edits before JSON generation)
-TEMPLATE_VERSION = '2026.11.21-9'
+TEMPLATE_VERSION = '2026.12.07-1'
 ig = wb.create_sheet('_Integrity')
 ig['A1'] = 'Item'; ig['B1'] = 'Value'; ig['C1'] = 'Rows'
 ig['A2'] = 'template_version'; ig['B2'] = TEMPLATE_VERSION
@@ -1384,6 +1389,7 @@ jjfront.add_index(wb, 'GST annual return: GSTR-9 and GSTR-9C',
                    ('RAW_3B', 'Source data', 'GSTR-3B tables from the PDFs.'),
                    ('RAW_3B_PAY', 'Source data', 'GSTR-3B Table 6.1 payment of tax.'),
                    ('RAW_2B', 'Source data', 'GSTR-2B documents with their GSTR-9 key.'),
+                   ('Check_8A', 'Working', 'Portal Table 8A download vs the ITC this tool counts in 8A, document by document.'),
                    ('Map', 'Reference', 'Supply type / document type → GSTR-9 key.'),
                    ('Masters', 'Reference', 'HSN, UQC and rate masters (GSTN offline tool).')],
                   'J&J GST Reco Loader')
