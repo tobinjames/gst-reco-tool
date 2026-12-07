@@ -105,6 +105,10 @@ const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
 
 export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint8Array> {
   const title = (t: string): C[][] => heading(t, meta);
+  // first month row of B2C_Month (title rows + header row)
+  const B2C_F = title('x').length + 2;
+  const monthsDiffB2C = (x: RevResult) =>
+    x.months.filter(m => Math.abs(m.b2cG1[0] - m.b2cBooks[0]) + Math.abs(m.b2cG1[1] - m.b2cBooks[1]) > 0.004).length;
   const hdr = (cols: readonly string[]): C[] => cols.map(c => ({ v: c, s: 'hdr' }));
   const months = monthsOf(meta.fy);
   const mLabels = months.map(ymLabel);
@@ -166,8 +170,15 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       it.hasB ? N(it.b[1]) : 0,
       N(it.g[0]),
       N(it.g[1]),
-      { f: `${c('GSTR-1 taxable')}-${c('Books taxable')}`, v: N(it.g[0] - it.b[0]) },
-      { f: `${c('GSTR-1 tax')}-${c('Books tax')}`, v: N(it.g[1] - it.b[1]) },
+      // B2C (small) entries are compared at month total (B2C_Month), not one by one: no per-row difference
+      {
+        f: `IF(${c('Reason used')}=${q(B2C)},0,${c('GSTR-1 taxable')}-${c('Books taxable')})`,
+        v: it.reason === 'B2C' ? 0 : N(it.g[0] - it.b[0]),
+      },
+      {
+        f: `IF(${c('Reason used')}=${q(B2C)},0,${c('GSTR-1 tax')}-${c('Books tax')})`,
+        v: it.reason === 'B2C' ? 0 : N(it.g[1] - it.b[1]),
+      },
       REASON[it.derived].label,
       { v: it.userReason ? REASON[it.userReason].label : '', s: 'input' },
       { v: ymLabel(it.b2cMonth), s: 'input' },
@@ -236,7 +247,13 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       R.label,
       { f: `${sifs('GSTR-1 taxable', R.label)}-${sifs('Books taxable', R.label)}`, v: N(v[0]) },
       { f: `${sifs('GSTR-1 tax', R.label)}-${sifs('Books tax', R.label)}`, v: N(v[1]) },
-      { f: `COUNTIFS(${rng('Reason used')},${q(R.label)})`, v: r.items.filter(i => i.reason === R.code).length },
+      R.code === 'B2C'
+        ? // B2C is matched at month total: count the months that differ, not the entries
+          {
+            f: `SUMPRODUCT(--((ABS(B2C_Month!D${B2C_F}:D${B2C_F + r.months.length - 1})+ABS(B2C_Month!G${B2C_F}:G${B2C_F + r.months.length - 1}))>0.004))`,
+            v: monthsDiffB2C(r),
+          }
+        : { f: `COUNTIFS(${rng('Reason used')},${q(R.label)})`, v: r.items.filter(i => i.reason === R.code).length },
       R.action,
     ]);
   }
@@ -528,6 +545,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     hdr(['B2CS month', 'Books taxable', 'GSTR-1 B2CS taxable', 'Difference', 'Books tax', 'GSTR-1 B2CS tax', 'Difference (tax)']),
   ];
   const B2F = b2.length + 1;
+  if (B2F !== B2C_F) throw new Error('B2C_Month layout changed: update B2C_F');
   r.months.forEach((m, k) => {
     const rr = B2F + k;
     const s = (c: (typeof ITEM_COLS)[number]) => `SUMIFS(${rng(c)},${rng('Reason used')},${q(B2C)},${rng('B2CS month')},$A${rr})`;
