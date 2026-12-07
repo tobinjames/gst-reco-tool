@@ -1479,8 +1479,8 @@ const settings = new SettingsCard(
     if (u) u.onclick = undoRestore;
   },
 );
-for (const id of ['rv', 'flLines', 'rvCats', 'rvItems']) attachFullscreen(document.getElementById(id));
-for (const id of ['rv', 'flLines', 'rvCats', 'rvItems']) attachColResize(document.getElementById(id));
+for (const id of ['rv', 'flLines', 'rvB2c', 'rvItems']) attachFullscreen(document.getElementById(id));
+for (const id of ['rv', 'flLines', 'rvB2c', 'rvItems']) attachColResize(document.getElementById(id));
 const review = new Review(
   $('rvcard'),
   $('rv'),

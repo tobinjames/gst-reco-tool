@@ -1,5 +1,5 @@
 // Revenue reconciliation workbook. Rev_Items carries every document / B2CS / Table 8 row with its books and GSTR-1 side;
-// "Your reason", "B2CS month" and "Remark" are yours to fill (drop-down lists) and are read back when the saved workbook is
+// "Your reason", "Filing month" and "Remark" are yours to fill (drop-down lists) and are read back when the saved workbook is
 // dropped into the Loader again. The statements, month-wise and B2C sheets are SUMIFS formulas over Rev_Items,
 // G1_Rows and 3B_Rows (cached values written too; Excel recalculates on open).
 import { SheetInfo, Section, heading, how, indexSheet, instructionsSheet } from '../wpfront';
@@ -76,7 +76,7 @@ export const ITEM_COLS = [
   'Diff tax (GSTR-1 - books)',
   "Tool's reason",
   'Your reason',
-  'B2CS month',
+  'Filing month',
   'Reason used',
   'Remark',
   'Note',
@@ -112,7 +112,8 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
   const hdr = (cols: readonly string[]): C[] => cols.map(c => ({ v: c, s: 'hdr' }));
   const months = monthsOf(meta.fy);
   const mLabels = months.map(ymLabel);
-  const B2C = REASON.B2C.label,
+  const NIL = REASON.NIL.label,
+    B2C = REASON.B2C.label,
     NR = REASON.NOT_REPORTED.label,
     EXCL = REASON.EXCLUDED.label;
 
@@ -143,7 +144,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     ...title('Revenue reconciliation: documents, B2CS and Table 8 rows'),
     [
       {
-        v: 'Fill the yellow columns: Your reason (drop-down), B2CS month (the month whose GSTR-1 B2CS includes the entry; blank = not in B2CS) and Remark. A reviewer can add a Reviewer note and Reviewed by / date at the end of each row. Save and drop the workbook into the Loader with the same files to carry them over.',
+        v: 'Fill the yellow columns: Your reason (drop-down), Filing month (the month whose GSTR-1 B2CS includes a B2C entry, or whose Table 8 includes a nil / exempt entry; blank = not filed) and Remark. A reviewer can add a Reviewer note and Reviewed by / date at the end of each row. Save and drop the workbook into the Loader with the same files to carry them over.',
         s: 'note',
       },
     ],
@@ -152,7 +153,11 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
   items.forEach((it, k) => {
     const rr = ITEMS_HDR + 1 + k;
     const c = (n: (typeof ITEM_COLS)[number]) => `${L(n)}${rr}`;
-    const used = `IF(${c('Your reason')}<>"",${c('Your reason')},IF(AND(${c('B2CS month')}<>"",OR(${c('Books taxable')}<>0,${c('Books tax')}<>0)),${q(B2C)},IF(AND(${c("Tool's reason")}=${q(B2C)},OR(${c('Books taxable')}<>0,${c('Books tax')}<>0)),${q(NR)},${c("Tool's reason")})))`;
+    const has = `OR(${c('Books taxable')}<>0,${c('Books tax')}<>0)`;
+    const tr = c("Tool's reason"),
+      fm = c('Filing month');
+    // Filing month: B2C entries -> the B2CS month; nil / exempt entries -> the Table 8 month (blank = not in Table 8)
+    const used = `IF(${c('Your reason')}<>"",${c('Your reason')},IF(AND(${fm}<>"",${tr}<>${q(NIL)},${has}),${q(B2C)},IF(AND(${tr}=${q(B2C)},${has}),${q(NR)},IF(AND(${tr}=${q(NIL)},${fm}="",${has}),${q(NR)},${tr}))))`;
     itemRows.push([
       it.id,
       it.status,
@@ -181,7 +186,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       },
       REASON[it.derived].label,
       { v: it.userReason ? REASON[it.userReason].label : '', s: 'input' },
-      { v: ymLabel(it.b2cMonth), s: 'input' },
+      { v: ymLabel(it.kind === 'nil' ? (it.hasB ? it.cm : '') : it.b2cMonth), s: 'input' },
       { f: used, v: REASON[it.reason].label },
       { v: it.remark, s: 'input' },
       it.note || (it.hasG && !it.g[0] && it.gAny[0] ? `Reported in another year's return: GSTR-1 taxable ${N(it.gAny[0])}` : ''),
@@ -199,7 +204,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     filter: { row: ITEMS_HDR, cols: ITEM_COLS.length },
     lists: [
       { sqref: `${L('Your reason')}${first}:${L('Your reason')}${last + 200}`, list: reasonList },
-      { sqref: `${L('B2CS month')}${first}:${L('B2CS month')}${last + 200}`, list: monthList },
+      { sqref: `${L('Filing month')}${first}:${L('Filing month')}${last + 200}`, list: monthList },
     ],
     tab: '2C388E',
   };
@@ -542,13 +547,22 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
   // ---- B2C_Month
   const b2: C[][] = [
     ...title('B2C (small) sales: books entries ticked for each B2CS month vs GSTR-1 B2CS'),
-    hdr(['B2CS month', 'Books taxable', 'GSTR-1 B2CS taxable', 'Difference', 'Books tax', 'GSTR-1 B2CS tax', 'Difference (tax)']),
+    hdr([
+      'Filing month',
+      'Books taxable',
+      'GSTR-1 B2CS taxable',
+      'Difference',
+      'Books tax',
+      'GSTR-1 B2CS tax',
+      'Difference (tax)',
+    ]),
   ];
   const B2F = b2.length + 1;
   if (B2F !== B2C_F) throw new Error('B2C_Month layout changed: update B2C_F');
   r.months.forEach((m, k) => {
     const rr = B2F + k;
-    const s = (c: (typeof ITEM_COLS)[number]) => `SUMIFS(${rng(c)},${rng('Reason used')},${q(B2C)},${rng('B2CS month')},$A${rr})`;
+    const s = (c: (typeof ITEM_COLS)[number]) =>
+      `SUMIFS(${rng(c)},${rng('Reason used')},${q(B2C)},${rng('Filing month')},$A${rr})`;
     b2.push([
       ymLabel(m.ym),
       { f: s('Books taxable'), v: N(m.b2cBooks[0]) },
@@ -568,7 +582,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
   b2.push([]);
   b2.push([
     {
-      v: 'GSTR-1 B2CS has no invoice numbers. In Rev_Items, set "B2CS month" on the books entries that were reported in a month\'s B2CS (B2C entries start with their invoice month; clear it if an entry was not reported). An entry moved to another month only changes the month view; one not reported at all goes to "In books, not reported in GSTR-1".',
+      v: 'GSTR-1 B2CS has no invoice numbers. In Rev_Items, set "Filing month" on the books entries that were reported in a month\'s B2CS (B2C entries start with their invoice month; clear it if an entry was not reported). An entry moved to another month only changes the month view; one not reported at all goes to "In books, not reported in GSTR-1".',
       s: 'note',
     },
   ]);
@@ -744,7 +758,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       lines: [
         [
           'Your reasons in Excel',
-          'Fill the yellow columns of Rev_Items (Your reason, B2CS month, Remark) and save. The statements move with them.',
+          'Fill the yellow columns of Rev_Items (Your reason, Filing month, Remark) and save. The statements move with them.',
         ],
         [
           'Next time',
@@ -791,7 +805,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     {
       name: ITEMS_SHEET,
       role: 'Your input',
-      about: 'Every document, B2CS and Table 8 row with both sides; yellow columns are yours (reason, B2CS month, remark).',
+      about: 'Every document, B2CS and Table 8 row with both sides; yellow columns are yours (reason, filing month, remark).',
     },
     ...(meta.customers?.length
       ? [
@@ -808,7 +822,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     ...(meta.ledgers?.length
       ? [{ name: 'Ledgers', role: 'Working', about: 'Revenue ledgers in the GL dump and the class you gave each.' } as SheetInfo]
       : []),
-    { name: 'Audit', role: 'Your input', about: 'Your decisions: reasons, B2CS months, invoice categories, ledger classes.' },
+    { name: 'Audit', role: 'Your input', about: 'Your decisions: reasons, filing months, invoice categories, ledger classes.' },
     { name: 'Lists', role: 'Reference', about: 'The drop-down lists used in Rev_Items.' },
   ];
   const sheets: SheetSpec[] = [
@@ -870,7 +884,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
   sheets.push({
     name: 'Audit',
     rows: [
-      ...title('Your decisions (reasons, B2CS months, ledger classes)'),
+      ...title('Your decisions (reasons, filing months, ledger classes)'),
       hdr(['When', 'Change', 'Record', 'From', 'To', 'Remark']),
       ...meta.audit.map(a => [a.when, a.change, a.record, a.from, a.to, a.remark] as C[]),
     ],
@@ -895,7 +909,8 @@ export function readItemsSheet(
     out.push({
       id: String(r[0]),
       reason: String(r[ci('Your reason')] ?? '').trim(),
-      b2c: String(r[ci('B2CS month')] ?? '').trim(),
+      // "Filing month" is the name this column had in workbooks made before Dec 2026
+      b2c: String(r[ci('Filing month') >= 0 ? ci('Filing month') : ci('B2CS month')] ?? '').trim(),
       remark: String(r[ci('Remark')] ?? '').trim(),
       // columns added in Dec 2026: absent (-1) in older workbooks
       revNote: ci('Reviewer note') < 0 ? '' : String(r[ci('Reviewer note')] ?? '').trim(),
