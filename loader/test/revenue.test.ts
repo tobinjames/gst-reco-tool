@@ -352,6 +352,23 @@ assert.equal(back.find(x => x.id === r2.items.find(i => i.bNo === 'CS/0425')!.id
   near(line(er, 'EXP_TAX'), [0, 18000], 'export IGST not in the register');
   near(line(er, 'unx'), [0, 0], 'export: nothing unexplained');
 }
+// ---- exports in the offline tool's JSON have no exp_typ: tax charged → WPAY (4C), none → WOPAY (5A)
+{
+  const nj = {
+    gstin: '32AAACJ1234K1Z5',
+    fp: '042025',
+    exp: [
+      {
+        inv: [
+          { inum: 'X1', idt: '10-04-2025', val: 100, itms: [{ txval: 100, rt: 0 }] },
+          { inum: 'X2', idt: '11-04-2025', val: 118, itms: [{ txval: 100, rt: 18, iamt: 18 }] },
+        ],
+      },
+    ],
+  };
+  const keys = processGstr1([{ name: 'n', json: nj }], FY, '2026-27', []).rows.map(r => r.key);
+  assert.deepEqual(keys, ['5A', '4C']);
+}
 // write the workbook for the LibreOffice recalculation check (test/revenue_recalc.py)
 if (process.env.REV_OUT) {
   const { writeFileSync } = await import('fs');
