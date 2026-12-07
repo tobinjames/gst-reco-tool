@@ -52,7 +52,7 @@ const TAB_LABEL: Record<string, string> = {
   'fl-checks': 'Cross-checks',
   'rv-st1': 'Books → GSTR-1',
   'rv-st2': 'GSTR-1 → GSTR-3B',
-  'rv-b2c': 'B2C by month',
+  'rv-b2c': 'B2C & nil by month',
   'rv-items': 'Compare & match',
   'rv-cats': 'Check categories',
   'rv-catsum': 'Category summary',
