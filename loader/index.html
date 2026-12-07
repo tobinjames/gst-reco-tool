@@ -170,6 +170,76 @@
       #rvcard .rv-sel,
       #rvCBar,
       #flLBar,
+      .b2c-grid {
+        display: grid;
+        grid-template-columns: 210px 1fr;
+        gap: 14px;
+      }
+      .b2c-m {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 9px;
+        border-radius: 7px;
+        cursor: pointer;
+      }
+      .b2c-m:hover {
+        background: #eef0fa;
+      }
+      .b2c-m.on {
+        background: #e3e7fb;
+        font-weight: 600;
+      }
+      .b2c-m .pill {
+        font-size: 12px;
+        border-radius: 10px;
+        padding: 1px 8px;
+      }
+      .b2c-m .pill.bad {
+        background: #fdecea;
+        color: #c0392b;
+      }
+      .b2c-m .pill.ok {
+        background: #e6f4ea;
+        color: #1e8449;
+      }
+      .b2c-compact td,
+      .b2c-compact th {
+        padding: 3px 8px;
+        font-size: 13px;
+      }
+      .b2c-f {
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .b2c-tally {
+        display: flex;
+        gap: 22px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        margin-bottom: 10px;
+      }
+      .b2c-tally.bad {
+        background: #fdecea;
+      }
+      .b2c-tally.ok {
+        background: #e6f4ea;
+      }
+      .b2c-tally b {
+        font-size: 18px;
+      }
+      .b2c-two {
+        display: grid;
+        grid-template-columns: 1fr 1.5fr;
+        gap: 14px;
+      }
+      .b2c-grid .sug {
+        background: #fff8e1;
+        border: 1px solid #f3d98b;
+        border-radius: 8px;
+        padding: 9px 12px;
+        margin-bottom: 10px;
+      }
       #rvItems > .rv-sel {
         position: sticky;
         bottom: 72px;
@@ -3288,6 +3358,14 @@
           workbook update straight away, and your changes are saved in the workpaper.
         </p>
         <div id="rvCats"></div>
+      </section>
+      <section class="card" data-tabs="revenue" id="rv-b2c">
+        <h2><span class="num">8a</span> B2C (small) by month</h2>
+        <p class="muted">
+          GSTR-1 B2CS has no invoices, so B2C sales are compared month by month. Pick a month to see the B2CS rows and the books
+          invoices counted in it. Move an invoice to another month, or mark it not reported, until the month ties.
+        </p>
+        <div id="rvB2c"></div>
       </section>
       <section class="card" data-tabs="revenue" id="rv-items">
         <h2><span class="num">8</span> Compare, match and reasons</h2>
