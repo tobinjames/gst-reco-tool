@@ -379,7 +379,13 @@ export class RevenueTab {
           }
           if (it && it.hasB) {
             const ym = x.b2c ? (lab2ym.get(x.b2c.toLowerCase()) ?? '') : '';
-            if (ym !== it.b2cMonth) {
+            if (it.kind === 'nil') {
+              // nil / exempt entries: the column is their Table 8 month
+              if (ym !== it.cm) {
+                (this.st.user.nilm ??= {})[it.bIds.join(',')] = ym;
+                n++;
+              }
+            } else if (ym !== it.b2cMonth) {
               this.st.user.b2c[it.bIds.join(',')] = ym;
               n++;
             }
