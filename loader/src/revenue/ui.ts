@@ -1095,8 +1095,10 @@ export class RevenueTab {
       if (f.side.size && !f.side.has(i.hasB && i.hasG ? 'both' : i.hasB ? 'books' : 'g1')) return false;
       if (f.month.size && !f.month.has(i.bYm) && !f.month.has(i.gYm)) return false;
       if (f.min || f.max || f.dir) {
-        const dT = r2(i.g[0] - i.b[0]),
-          dX = r2(i.g[1] - i.b[1]);
+        // B2C (small) entries are compared at month total (see the month table), not one by one
+        const m2 = i.reason === 'B2C';
+        const dT = m2 ? 0 : r2(i.g[0] - i.b[0]),
+          dX = m2 ? 0 : r2(i.g[1] - i.b[1]);
         const vals = f.basis === 'taxable' ? [dT] : f.basis === 'tax' ? [dX] : [dT, dX];
         const mn = num(f.min),
           mx = num(f.max);
@@ -1265,15 +1267,17 @@ export class RevenueTab {
     const rows = l
       .slice(0, this.limit)
       .map(i => {
-        const dT = r2(i.g[0] - i.b[0]),
-          dX = r2(i.g[1] - i.b[1]);
+        // B2C (small) entries are compared at month total, not one by one
+        const m2 = i.reason === 'B2C';
+        const dT = m2 ? 0 : r2(i.g[0] - i.b[0]),
+          dX = m2 ? 0 : r2(i.g[1] - i.b[1]);
         return `<tr class="${this.sel.has(i.id) ? 'sel' : ''}"><td class="cb"><input type="checkbox" data-sel="${esc(i.id)}" ${this.sel.has(i.id) ? 'checked' : ''}/></td>
         <td>${reasonSel(i.userReason, `data-ir="${esc(i.id)}"`, `— ${esc(REASON[i.derived].label)} —`)}${i.userReason ? '' : i.reason !== i.derived ? `<div class="muted small">${esc(REASON[i.reason].label)}</div>` : ''}${i.note ? `<div class="muted small">${esc(i.note)}</div>` : ''}</td>
         <td>${esc(i.status)}<div class="muted small">${esc(i.type)}${i.dt && i.dt !== 'INV' ? ' · ' + esc(i.dt) : ''}${i.basis ? ' · ' + esc(i.basis) : ''}</div></td>
         <td>${esc(i.party || '—')}<div class="muted small">${esc(i.gstin)}${this.custMap.get(nameKey(i.party))?.gstin ? ` · GSTIN by ${esc(CUST_HOW[this.custMap.get(nameKey(i.party))!.how].toLowerCase())}` : ''}</div></td>
         <td>${esc(i.bNo)}<div class="muted small">${esc(i.bDate)}</div></td>
         <td>${esc(i.gNo)}<div class="muted small">${esc(i.gSection)} ${ymLabel(i.gYm)}${i.hasG && !i.g[0] && i.gAny[0] ? ' · other year' : ''}</div></td>
-        <td class="r">${i.hasB ? fmt(i.b[0]) : ''}</td><td class="r">${i.hasG ? fmt(i.gAny[0]) : ''}</td><td class="r ${Math.abs(dT) > r.tol ? 'neg' : ''}">${fmt(dT)}</td><td class="r ${Math.abs(dX) > r.tol ? 'neg' : ''}">${fmt(dX)}</td>
+        <td class="r">${i.hasB ? fmt(i.b[0]) : ''}</td><td class="r">${i.hasG ? fmt(i.gAny[0]) : ''}</td>${m2 ? '<td class="r muted" colspan="2" title="B2C (small) is matched on the month\'s total, see B2C by month">month total</td>' : `<td class="r ${Math.abs(dT) > r.tol ? 'neg' : ''}">${fmt(dT)}</td><td class="r ${Math.abs(dX) > r.tol ? 'neg' : ''}">${fmt(dX)}</td>`}
         <td>${i.hasB && i.reason !== 'EXCLUDED' ? monthSel(i.b2cMonth, `data-im="${esc(i.bIds.join(','))}"`) : i.kind === 'b2c' ? ymLabel(i.b2cMonth) : ''}</td>
         <td><input class="remark" data-in="${esc(i.id)}" value="${esc(i.remark)}" placeholder="remark" style="min-width:0;width:150px;padding:5px 8px;font-size:13px"/></td></tr>`;
       })
