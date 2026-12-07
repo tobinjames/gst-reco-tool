@@ -1182,12 +1182,26 @@ export class FlowTab {
       ),
       prev = monthsOf(`${+this.inp!.fy.slice(0, 4) - 1}-${this.inp!.fy.slice(2, 4)}`).slice(-3);
     const periodOpts = [...prev, ...months, ...nextMonths];
+    // ITC availed: where the line stands against GSTR-2B (matched invoice by invoice, as in section 3)
+    const TWOB_CLS = {
+      matched: 'ok-text',
+      differs: 'warn-warn',
+      booksOnly: 'warn-error',
+      noInvoice: 'warn-warn',
+      other: 'muted',
+    };
+    const twoB = (e: BEntry) => {
+      const x = this.itc?.entryStatus[e.id];
+      return x
+        ? `<div class="${TWOB_CLS[x.kind]}" style="font-size:11.5px">${x.kind === 'matched' ? '✓ ' : ''}${esc(x.text)}</div>`
+        : '';
+    };
     const bookRow = (e: BEntry) => {
       const ov = this.st.ov[e.id],
         editing = this.editing === e.id,
         l = e.line;
       const val = (bucketOf(e.bucket)?.sign ?? 1) * e.effect;
-      let h = `<tr><td>${esc(l.date)}</td><td>${esc(l.vchType)} ${esc(l.vchNo)}</td><td>${esc(l.party)}</td><td>${esc(l.account)}</td><td>${e.head}</td><td class="r">${fmt(val)}</td><td>${esc(bucketLabel(e.bucket))}<div class="muted" style="font-size:11.5px">${ov ? 'changed by you' : esc(e.rule)}${e.month !== ymOfDate(l.date) ? ` · compared with ${ymLabel(e.month)}` : ''}</div></td>
+      let h = `<tr><td>${esc(l.date)}</td><td>${esc(l.vchType)} ${esc(l.vchNo)}</td><td>${esc(l.party)}</td><td>${esc(l.account)}</td><td>${e.head}</td><td class="r">${fmt(val)}</td><td>${esc(bucketLabel(e.bucket))}<div class="muted" style="font-size:11.5px">${ov ? 'changed by you' : esc(e.rule)}${e.month !== ymOfDate(l.date) ? ` · compared with ${ymLabel(e.month)}` : ''}</div>${twoB(e)}</td>
         <td class="act"><button class="link" data-edit="${esc(e.id)}">${editing ? 'close' : 'change'}</button></td></tr>`;
       if (editing) {
         const allowed = allowedBuckets(e.accType);

@@ -239,3 +239,6 @@ Audit vs the guide (project files reviews/GSTR9_vs_ICAI_Nov2026_guide.md) and fi
 
 ## ICAI Technical Guide on GSTR-9C, November 2026 edition (Dec 2026)
 Audit in project files reviews/GSTR9C_vs_ICAI_Nov2026_guide.md. GSTR-9C sheet: 7B-7D1 from Books_Sales by Supply Type (net of CN, this-FY dates or blank; GSTR-9 5A-5F when Books_Sales is empty) with Checks against GSTR-9; 7F subtracts 4G1; notes on 12B, 12F, 9K1, Part V (cash only); Table 17 late-fee estimate (keys 17DUE/17D9/17D9C/17AT/17F9/17F9C); Checks for 6A1 in 12F and Table 14 col 3 vs 12A. Tobin (6 Dec 2026): a GSTR-9C JSON is not needed; the instruction text no longer promises one.
+
+## Portal Table 8A cross-check (Dec 2026)
+GSTN's Get 8A Details API v4.0 (Jul 2026) adds `itcDtls` (ITC the portal counts) to every document. Dropping that JSON on the Annual return tab (kind `GSTR-9 8A (portal)`, `src/check8a.ts`) fills sheet `Check_8A` in the annual workbook: portal vs tool (RAW_2B rows keyed 8A / 8A+8C) per document, status Matches / Differs / Only in portal 8A / Only in tool 8A, with a count on the Checks sheet. Credit notes compare by absolute value (portal sign convention unverified). Schema review: the GSTR-9 Save v4.0 JSON equals v3.0 and gen9.ts matches it; Get Details v4.0 adds invalid-HSN flag, uqc/qty/desc on Table 17. Test: test/check8a.test.ts.

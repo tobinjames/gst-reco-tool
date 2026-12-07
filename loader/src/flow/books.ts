@@ -311,7 +311,7 @@ export function guessAccount(n: string): AccGuess {
   if (/\brefund\b/i.test(n)) return { type: 'refund_recv', head: head || 'ALL' };
   if (/\b(rcm|reverse charge)\b/i.test(n) && /\b(payable|output|liability)\b/i.test(n))
     return { type: 'rcm_payable', head: head || '' };
-  if (/\b(input|itc|receivable|credit)\b/i.test(n)) return { type: 'input', head: head || '' };
+  if (/\b(input|itc|credit)\b|rec[ei]{1,2}vable/i.test(n)) return { type: 'input', head: head || '' };
   if (/\boutput\b/i.test(n)) return { type: 'output', head: head || '' };
   if (/\b(payable|liability)\b/i.test(n)) return { type: head ? 'output' : 'payable', head: head || 'ALL' };
   return { type: head ? 'output' : 'ignore', head: head || '' };
