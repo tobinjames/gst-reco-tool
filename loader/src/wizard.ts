@@ -52,6 +52,7 @@ const TAB_LABEL: Record<string, string> = {
   'fl-checks': 'Cross-checks',
   'rv-st1': 'Books → GSTR-1',
   'rv-st2': 'GSTR-1 → GSTR-3B',
+  'rv-b2c': 'B2C & nil by month',
   'rv-items': 'Compare & match',
   'rv-cats': 'Check categories',
   'rv-catsum': 'Category summary',
@@ -64,7 +65,7 @@ export const STEPS: Record<TabId, Step[]> = {
       title: 'Add files',
       hint: 'Drop the GSTR-2B JSON files and your purchase register. Or drop a saved workpaper: it brings back everything.',
       cards: ['c-files'],
-      missing: c => need(c, ['GSTR-2B'], ['Register', 'Workbook']),
+      missing: c => need(c, ['GSTR-2B'], ['Register', 'Books ledger', 'Workbook']),
     },
     {
       id: 'client',
@@ -189,7 +190,7 @@ export const STEPS: Record<TabId, Step[]> = {
       title: 'Compare invoices',
       hint: 'Every sales invoice next to GSTR-1. Fix a category, match two entries by hand, or set a reason.',
       cards: [],
-      sub: ['rv-items', 'rv-cats', 'rv-catsum'],
+      sub: ['rv-b2c', 'rv-items', 'rv-cats', 'rv-catsum'],
       help: 'h-rev',
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['rv-build'] },
@@ -226,7 +227,11 @@ export interface Need {
 export const NEEDS: Record<TabId, Need[]> = {
   itc: [
     { label: 'GSTR-2B (one JSON per month)', kinds: ['GSTR-2B'], from: 'GST portal → Returns → GSTR-2B → Download', of: 12 },
-    { label: 'Purchase register', kinds: ['Register'], from: 'Tally, Zoho or Excel' },
+    {
+      label: 'Purchase register (or the GL dump, with the ledger master)',
+      kinds: ['Register', 'Books ledger'],
+      from: 'Tally, Zoho or Excel',
+    },
   ],
   flow: [
     { label: 'Portal ledgers (credit, cash, liability)', kinds: ['Portal ledger'], from: 'GST portal → Ledgers' },

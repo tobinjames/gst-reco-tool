@@ -35,6 +35,9 @@ import { Reader } from './xlsx';
 import { attachFullscreen } from './fullscreen';
 import { attachColResize } from './colresize';
 import { isAutoHeader, zohoPrepare, ZohoKind } from './zoho';
+import { AccMap, GlPurchases, effectiveAccMap, purchasesFromGl } from './glpurchases';
+import { accountsOf, guessAccount } from './flow/books';
+import { ACC_TYPE_LABEL, AccType, BookFile } from './flow/types';
 import { applyAliases, nameKey, supplierSuggestions, suppliersFrom2B } from './suppliers';
 import { ReversalsCard } from './reversalsui';
 import {
@@ -198,7 +201,7 @@ const fileTypeOf = (f: InFile): FileType | undefined =>
 const fileTypeCell = (f: InFile) => {
   const cur = typeChoosable(f) ? fileTypeOf(f) : undefined;
   if (!cur) return '';
-  return ` <select class="small" data-ftype="${files.indexOf(f)}" title="Confirm what this file is">${(Object.keys(FILE_TYPE_LABEL) as FileType[]).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${FILE_TYPE_LABEL[k]}</option>`).join('')}</select>`;
+  return ` <label class="muted" style="font-size:12px">File type: <select class="small" data-ftype="${files.indexOf(f)}" title="Confirm what this file is">${(Object.keys(FILE_TYPE_LABEL) as FileType[]).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${FILE_TYPE_LABEL[k]}</option>`).join('')}</select></label>`;
 };
 /** how a table file was recognised, and a nudge when the open tab does not use it */
 const detectNote = (f: InFile) => {
@@ -213,7 +216,10 @@ const detectNote = (f: InFile) => {
       bits.push('Input Reco uses purchase registers: change the type if this is a purchase register');
   } else if (f.kind === 'Portal ledger' && tab === 'itc')
     bits.push('Portal ledgers are used in GST ledger flow, not in Input Reco');
-  else if (f.kind === 'Books ledger' && tab === 'itc') bits.push('Books ledgers are used in GST ledger flow and Revenue reco');
+  else if (f.kind === 'Books ledger' && tab === 'itc')
+    bits.push(
+      'A GL dump also builds the purchase invoices here when there is no purchase register; it is used in GST ledger flow and Revenue reco too',
+    );
   return bits;
 };
 /** apply a type the user confirmed earlier (saved in the workpapers) to a file just loaded */
@@ -440,10 +446,36 @@ function renderCoverage() {
       last = ps.indexOf(loaded[loaded.length - 1]);
     const gaps = loaded.length ? ps.slice(first, last + 1).filter(p => !g2.has(p)) : [];
     const regs = files.filter(f => f.kind === 'Register').length;
+    let glNote = '';
+    if (!regs && files.some(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger')) {
+      try {
+        registerRows(fy, true);
+      } catch {
+        /* no register */
+      }
+      const g = glPurch;
+      if (g)
+        glNote = `<div class="gaps"><span class="ok-text">No purchase register: ${g.rows.length} purchase invoices built from the GL dump (${g.vouchers} vouchers with input GST).</span>
+          ${g.rows.length && g.noGstin ? `<br><span class="warn-warn">${g.noGstin} of them have no supplier GSTIN: add the Tally ledger master (ledger, group, GSTIN) to match by GSTIN. Until then they are matched to 2B by supplier name.</span>` : ''}
+          ${g.nonInvoice.length ? `<br><span class="warn-warn">${g.nonInvoice.length} voucher(s) with input GST have no supplier (tax set-off, refunds, adjustments between GST ledgers) and are left out (net ${inr(Math.abs(g.nonInvoice.reduce((a, x) => a + x.tax, 0)))} tax).</span>` : ''}
+          <br><span class="muted">The GL has no supplier invoice number, so the voucher number is used: matching goes by supplier, amount and date.</span></div>${glAccountsHtml(files.filter(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger').map(f => f.books!))}`;
+    }
     el.innerHTML = `<table class="cov"><tr><th class="cvl">Return</th>${MON.map(m => `<th class="cvh">${m}</th>`).join('')}</tr>
       <tr><th class="cvl">GSTR-2B<span>${fy}</span></th>${ps.map((p, i) => (g2.has(p) ? `<td class="cv ok">✓</td>` : i > first && i < last ? `<td class="cv miss">✕</td>` : `<td class="cv na">·</td>`)).join('')}</tr></table>
       <div class="gaps">${!loaded.length ? '<span class="warn-error">Add the GSTR-2B JSON for the month(s) you are reconciling.</span>' : gaps.length ? `<span class="warn-error">Gap in 2B months:</span> ${gaps.map(p => MON[ps.indexOf(p)]).join(', ')}` : `<span class="ok-text">2B loaded for ${loaded.map(p => MON[ps.indexOf(p)]).join(', ')}.</span>`}
-      ${regs ? '' : ' · <span class="warn-error">Add the purchase register.</span>'}</div>${othHtml}`;
+      ${regs || glNote ? '' : ' · <span class="warn-error">Add the purchase register, or the GL dump.</span>'}</div>${glNote}${othHtml}`;
+    el.querySelectorAll('select[data-glacc]').forEach(sel =>
+      sel.addEventListener('change', () => {
+        const name = (sel as HTMLSelectElement).dataset.glacc!;
+        const saved = (store.get(glAccKey()) as AccMap) || {};
+        const g = guessAccount(name);
+        saved[name] = { type: (sel as HTMLSelectElement).value as AccType, head: g.head };
+        store.set(glAccKey(), saved);
+        flow.reload();
+        render();
+        review.refresh();
+      }),
+    );
     return;
   }
   const fy = $('fy').value,
@@ -1268,6 +1300,24 @@ function renderRegisters() {
   }
   renderSuppliers();
 }
+/** the GST accounts of the GL dump: the choices saved for the client (shared with the GST ledger flow tab), the rest guessed from the names */
+const glAccKey = () => `jjflow:acc:${clientGstin() || '-'}`;
+const glAccMap = (books: BookFile[]): AccMap => effectiveAccMap(books, (store.get(glAccKey()) as AccMap) || {});
+/** card: which GL accounts are GST and which carry the ITC availed (the purchase invoices come from the vouchers that debit the input ones) */
+function glAccountsHtml(books: BookFile[]): string {
+  const m = glAccMap(books);
+  const rows = accountsOf(books.filter(b => b.format !== 'ledger'))
+    .filter(a => m[a.name])
+    .map(
+      a =>
+        `<tr><td>${esc(a.name)}</td><td class="num">${a.lines}</td><td><select class="small" data-glacc="${esc(a.name)}">${(Object.keys(ACC_TYPE_LABEL) as AccType[]).map(k => `<option value="${k}" ${m[a.name].type === k ? 'selected' : ''}>${ACC_TYPE_LABEL[k]}</option>`).join('')}</select></td></tr>`,
+    )
+    .join('');
+  return `<details class="gaps" style="margin-top:8px"><summary><b>GST accounts in the GL dump</b> <span class="muted">(check which are Input tax: purchases are the vouchers that debit them; same choices as the GST ledger flow tab)</span></summary>
+    <table class="cov" style="margin-top:6px"><tr><th>Account</th><th>Lines</th><th>What it is</th></tr>${rows}</table></details>`;
+}
+/** purchases built from the GL dump in the last registerRows call (null = a register was used, or no GL dump) */
+let glPurch: GlPurchases | null = null;
 /** normalised register rows per kind, for the build */
 function registerRows(fy: string, lenient = false, t: Tab = tab) {
   const out: { sales?: any[][]; purchases?: any[][] } = {};
@@ -1282,6 +1332,21 @@ function registerRows(fy: string, lenient = false, t: Tab = tab) {
     }
     const n = normalise(st.kind, st.sheets[st.sheet].rows, st.header, st.map, defaults(st), fy);
     (out[st.kind] ||= []).push(...n.rows);
+  }
+  // no purchase register on the ITC tab: build the invoices from a GL dump (with the ledger master, if one is loaded)
+  glPurch = null;
+  if (!out.purchases && t === 'itc') {
+    const gl = activeFiles(t).filter(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger');
+    if (gl.length) {
+      const g = purchasesFromGl(
+        gl.map(f => f.books!),
+        fy,
+        activeFiles(t).flatMap(f => f.master ?? []),
+        glAccMap(gl.map(f => f.books!)),
+      );
+      if (g.rows.length) out.purchases = g.rows;
+      glPurch = g;
+    }
   }
   // supplier names the user confirmed against 2B → their GSTIN
   if (out.purchases && !lenient) applyAliases(out.purchases, confirmedAliases());

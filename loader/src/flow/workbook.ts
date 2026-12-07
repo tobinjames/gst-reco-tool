@@ -90,6 +90,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       'Classified by',
       'Narration',
       'Year_Compare movement',
+      'ITC vs GSTR-2B',
     ]),
   ];
   r.books.forEach((e, i) => {
@@ -120,6 +121,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       e.rule,
       l.narration,
       e.where === 'in' && e.block ? moveOf(e.block, e.bucket) : '',
+      meta.itc?.entryStatus[e.id]?.text ?? '',
     ]);
   });
   // ---- Portal_Lines
@@ -976,9 +978,9 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
     {
       name: 'Books_Lines',
       rows: books,
-      widths: [10, 26, 6, 11, 8, 12, 8, 14, 14, 30, 26, 22, 7, 13, 13, 13, 6, 14, 30, 13, 40, 40, 34],
+      widths: [10, 26, 6, 11, 8, 12, 8, 14, 14, 30, 26, 22, 7, 13, 13, 13, 6, 14, 30, 13, 40, 40, 34, 44],
       freeze: { row: BL_H, col: 1 },
-      filter: { row: BL_H, cols: 23 },
+      filter: { row: BL_H, cols: 24 },
     },
     {
       name: 'Portal_Lines',
