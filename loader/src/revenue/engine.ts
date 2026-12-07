@@ -364,7 +364,11 @@ function whyType(r: any[], source: string): string {
     const from = led
       ? `Revenue ledger ${led}${cls ? ` is set as "${REV_CLASS_LABEL[cls as RevClass] ?? cls}"` : ''}`
       : 'Revenue ledger';
-    return t === 'B2B' ? `${from}. A taxable sale is taken as B2B and matched to GSTR-1 by invoice no.` : from;
+    const rv = String(r[20] ?? '');
+    return (
+      (t === 'B2B' ? `${from}. A taxable sale is taken as B2B and matched to GSTR-1 by invoice no.` : from) +
+      (rv ? ` ${rv}.` : '')
+    );
   }
   if (t === 'B2B') return g ? 'Customer has a GSTIN' : 'The register marks it as registered / B2B';
   if (t === 'B2C') return g ? 'The register marks it as unregistered / B2C' : 'No customer GSTIN and tax is charged';
