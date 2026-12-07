@@ -62,6 +62,7 @@ assert.deepEqual([by('Beta Traders')[0][12], by('Beta Traders')[0][15]], [5000, 
 assert.equal(by('Test Bank').length, 1);
 // not invoices: the sales voucher is skipped, the set-off journal and the salary payable entry are listed without a supplier
 assert.equal(g.rows.length, 4);
+assert.equal(new Set(g.rows.map(r => r[1])).size, 4, 'every invoice has its own number');
 assert.deepEqual(g.nonInvoice.map(x => x.voucher).sort(), ['Journal 15', 'Journal 16']);
 assert.equal(g.noGstin, 4);
 
