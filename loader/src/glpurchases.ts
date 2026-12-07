@@ -81,6 +81,7 @@ export function purchasesFromGl(files: BookFile[], fy: string, master: LedgerInf
     if (isGstName(acc) || NOT_SUPPLIER_NAME.test(acc)) return 0;
     return contraOf(acc, group) === 'party' ? 2 : 0;
   };
+  const used = new Set<string>();
   for (const ls of byV.values()) {
     const gst = ls.filter(l => isInput(l.account));
     if (!gst.length) continue;
@@ -116,7 +117,16 @@ export function purchasesFromGl(files: BookFile[], fy: string, master: LedgerInf
     const taxable = r2(side) * sign;
     const info = mm.get(norm(supplier));
     if (!info?.gstin) out.noGstin++;
-    const ref = ls.find(l => l.ref)?.ref || l0.vchNo;
+    // the invoice number: the supplier's, where the GL carries it, else the voucher no. (made unique: a Payment 10 and a Journal 10 are not one invoice)
+    const nk = (x: string) =>
+      x
+        .replace(/[^a-z0-9]/gi, '')
+        .toLowerCase()
+        .replace(/^0+/, '');
+    let ref = ls.find(l => l.ref)?.ref || l0.vchNo;
+    if (used.has(nk(ref))) ref = `${l0.vchType} ${ref}`;
+    for (let n = 2; used.has(nk(ref)); n++) ref = `${ref}#${n}`;
+    used.add(nk(ref));
     out.rows.push([
       l0.date,
       ref,
