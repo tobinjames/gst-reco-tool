@@ -11,6 +11,7 @@ import { looksLikeBooks, parseBooks } from './flow/books';
 import { parseCustomerList } from './revenue/customers';
 import { BookFile, PORTAL_LABEL, PortalLedger } from './flow/types';
 import { isPortal9, processPortal9 } from './portal9';
+import { CHECK_8A, compare8A, isPortal8A, processPortal8A } from './check8a';
 import { RawRow, Warn, fyOfDate, fyOfPeriod, fyShift, r2 } from './util';
 import { Reader, V, Workbook, colLetter as colLetterOf } from './xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from './integrity';
@@ -71,6 +72,7 @@ export type Kind =
   | 'GSTR-2B'
   | 'GSTR-3B'
   | 'GSTR-9 (portal)'
+  | 'GSTR-9 8A (portal)'
   | 'Workbook'
   | 'Register'
   | 'Portal ledger'
@@ -367,13 +369,17 @@ async function classifyInner(
       const p = processPortal9(j);
       return [{ name, kind: 'GSTR-9 (portal)', json: j, gstin: p.gstin, fy: p.fy }];
     }
+    if (isPortal8A(j)) {
+      const p = processPortal8A(j);
+      return [{ name, kind: 'GSTR-9 8A (portal)', json: j, gstin: p.gstin, fy: p.fy }];
+    }
     if (isGstr1(j))
       return [{ name, kind: 'GSTR-1', json: j, gstin: j.gstin, period: String(j.fp), fy: fyOfPeriod(String(j.fp)) }];
     return [
       {
         name,
         kind: 'Unknown',
-        note: 'This JSON is not GSTR-1, GSTR-2B or GSTR-9. Check that you downloaded the right return from the GST portal',
+        note: 'This JSON is not GSTR-1, GSTR-2B, GSTR-9 or the GSTR-9 Table 8A download. Check that you downloaded the right return from the GST portal',
       },
     ];
   }
@@ -638,6 +644,29 @@ export async function buildWorkbook(
   );
   const raw2b = await rawOf('RAW_2B'),
     raw1 = await rawOf('RAW_GSTR1');
+  // Table 8A download from the portal: document-by-document check against what this tool counts in 8A
+  const f8a = files.filter(f => f.kind === 'GSTR-9 8A (portal)');
+  if (f8a.length && wb.has(CHECK_8A)) {
+    if (f8a.length > 1) warns.push({ level: 'warn', file: '', msg: 'More than one Table 8A download; using the first' });
+    const p8 = processPortal8A(f8a[0].json);
+    if (p8.fy && p8.fy !== fy)
+      warns.push({ level: 'error', file: f8a[0].name, msg: `Table 8A download is for FY ${p8.fy}, workbook FY is ${fy}` });
+    if (!raw2b.length)
+      warns.push({
+        level: 'warn',
+        file: f8a[0].name,
+        msg: 'No GSTR-2B loaded, so nothing to compare the Table 8A download with',
+      });
+    const c = compare8A(p8.docs, raw2b);
+    await wb.writeRows(CHECK_8A, 6, c.rows);
+    const bad = c.counts['Differs'] + c.counts['Only in portal 8A'] + c.counts['Only in tool 8A'];
+    if (bad)
+      warns.push({
+        level: 'warn',
+        file: f8a[0].name,
+        msg: `Table 8A: ${bad} document(s) differ between the portal and this tool (portal ${c.portalTot.toLocaleString('en-IN')}, tool ${c.toolTot.toLocaleString('en-IN')}). See sheet ${CHECK_8A}`,
+      });
+  }
   if (wb.has('Recon_Purchases')) {
     if (bp.length && raw2b.length) {
       const notes: string[] = [];
