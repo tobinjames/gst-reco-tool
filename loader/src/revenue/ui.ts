@@ -1112,7 +1112,9 @@ export class RevenueTab {
       if (f.status.size && !f.status.has(i.status)) return false;
       if (f.section.size && !f.section.has(i.gSection || '(not in GSTR-1)')) return false;
       if (f.side.size && !f.side.has(i.hasB && i.hasG ? 'both' : i.hasB ? 'books' : 'g1')) return false;
-      if (f.month.size && !f.month.has(i.bYm) && !f.month.has(i.gYm)) return false;
+      // the Filing month shown in the table: the B2CS / Table 8 month of B2C and nil entries, else the GSTR-1 month
+      if (f.month.size && !f.month.has((i.kind === 'b2c' || i.kind === 'nil' ? i.cm : i.gYm) || 'none')) return false;
+      if (f.cat.size && !f.cat.has(i.cat || i.gSection || '(none)')) return false;
       if (f.min || f.max || f.dir) {
         // B2C (small) entries are compared at month total (see the month table), not one by one
         const m2 = i.reason === 'B2C';
@@ -1259,7 +1261,7 @@ export class RevenueTab {
       { k: 'status', label: 'Status', opts: O(statuses) },
       { k: 'section', label: 'GSTR-1 section', opts: O(sections) },
       { k: 'side', label: 'Found in', opts: SIDE },
-      { k: 'month', label: 'Month', opts: ms.map(m => ({ v: m, t: ymLabel(m) })) },
+      { k: 'month', label: 'Filing month', opts: [...ms.map(m => ({ v: m, t: ymLabel(m) })), { v: 'none', t: 'Not filed' }] },
     ];
     const dateOn = !!(f.from || f.to),
       diffOn = !!(f.dir || f.min || f.max || f.basis !== 'any');
@@ -1313,7 +1315,7 @@ export class RevenueTab {
         <span class="acts rv-edit"><select id="rvBulkC" title="Category">${catOpts('', 'Category…')}</select>
         ${reasonSel('', 'id="rvBulkR"', 'Reason…')}
         <select id="rvBulkM" title="Filing month (B2C and nil / exempt entries)"><option value="-">Filing month…</option><option value="">Not filed (not in B2CS / Table 8)</option>${ms.map(m => opt(m, ymLabel(m), '')).join('')}</select>
-        <input id="rvBulkN" placeholder="Remark (needed with a category)" style="min-width:0;width:200px;padding:6px 10px;font-size:13px"/>
+        <input id="rvBulkN" placeholder="Remark (needed with a category)" style="padding:6px 10px;font-size:13px"/>
         <button class="small" id="rvBulkApply">Apply</button>
         <button class="small ghost" id="rvBulkClear" title="Back to the category, reason and month the tool worked out">Back to tool's</button>${canMatch ? '<button class="small" id="rvMatch">Match books ↔ GSTR-1</button>' : ''}${canUnmatch ? '<button class="small ghost" id="rvUnmatch">Unmatch</button>' : ''}<button class="link" id="rvSelClear">Clear</button></span>
         <span id="rvBulkMsg" style="flex-basis:100%"></span></div>`
