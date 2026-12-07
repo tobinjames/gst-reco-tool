@@ -28,6 +28,9 @@ import {
   runRevenue,
   ymLabel,
 } from './engine';
+import { ACC_TYPE_LABEL, AccType } from '../flow/types';
+import { accountsOf } from '../flow/books';
+import { AccMap, effectiveAccMap } from '../glpurchases';
 import { GlResult, REV_CLASSES, REV_CLASS_LABEL, RevClass, glDocs } from './ledgers';
 import { ITEMS_SHEET, RevAudit, readItemsSheet, revenueWorkbook } from './workbook';
 import { REV_GUIDE } from './guide';
@@ -192,6 +195,10 @@ export class RevenueTab {
     this.catSel.clear();
     this.catHist = [];
   }
+  /** the GST accounts chosen for this client: shared with the GST ledger flow and Input Reco tabs */
+  private accSaved(c: { gstin?: string }): AccMap {
+    return (store.get(`jjflow:acc:${c.gstin || '-'}`) as AccMap) || {};
+  }
   private save() {
     const c = this.ctx();
     store.set(`jjrev:${this.key}`, this.st);
@@ -280,7 +287,9 @@ export class RevenueTab {
       reg = undefined;
     }
     const bookFiles = c.files.filter(f => f.kind === 'Books ledger' && f.books).map(f => f.books!);
-    this.gl = bookFiles.length ? glDocs(bookFiles, this.cls, c.fy) : null;
+    this.gl = bookFiles.length
+      ? glDocs(bookFiles, this.cls, c.fy, { acc: this.accSaved(c), master: c.files.flatMap(f => f.master ?? []) })
+      : null;
     if (reg && reg.length) {
       this.source = 'register';
       this.bookRows = reg;
@@ -432,7 +441,7 @@ export class RevenueTab {
         html += `<p class="muted">The day book / GL dump is loaded too: it is used only as a check. Revenue ledgers ticked below total ${fmt(r2(glT))} against ${fmt(r2(t))} in the register (difference ${fmt(r2(glT - t))}).</p>`;
       }
     } else if (this.source === 'gl')
-      html += `<p><span class="tag">Day book / GL dump</span> No sales register is loaded, so invoices are built from the vouchers that touch the revenue ledgers below, with tax from the Output GST ledgers of the same voucher. Customer GSTINs are not in a GL dump: invoices not found in GSTR-1 B2B are taken as B2C of their month.</p>`;
+      html += `<p><span class="tag">Day book / GL dump</span> No sales register is loaded, so invoices are built from the vouchers that touch the revenue ledgers below, with tax from the Output GST ledgers of the same voucher. Output tax comes from the GST accounts marked <b>Output tax</b> below (same choices as the GST ledger flow tab), the customer is the party ledger of the voucher, and the customer GSTIN comes from the ledger master if you loaded one. A voucher number is used as the invoice number, and invoices not found in GSTR-1 are matched by customer, amount and date. Without a GSTIN, an invoice not found in GSTR-1 B2B is taken as B2C of its month.</p>`;
     else if (regs.length)
       html +=
         '<p class="warn-warn">Map the required register columns (date, invoice no., taxable value) under "Map register columns".</p>';
@@ -478,6 +487,34 @@ export class RevenueTab {
           .join('')}</table></div></details>`;
       }
     }
+    if (this.gl && this.source === 'gl') {
+      const g = this.gl;
+      const note = [
+        g.unclassed
+          ? `<span class="warn-warn">${g.unclassed} invoice(s) are journals that credit output GST with a ledger not classed above: counted as taxable sales and marked "Review" in the list. Class the ledger (or "Not revenue" to drop it) and the mark goes.</span>`
+          : '',
+        g.noGstin
+          ? `<span class="warn-warn">${g.noGstin} taxable invoice(s) have a customer with no GSTIN: add the ledger master (ledger, group, GSTIN) to match them to GSTR-1 B2B by GSTIN.</span>`
+          : '',
+      ].filter(Boolean);
+      if (note.length) html += `<div class="gaps">${note.join('<br>')}</div>`;
+      const m = effectiveAccMap(
+        c.files.filter(f => f.kind === 'Books ledger' && f.books).map(f => f.books!),
+        this.accSaved(c),
+      );
+      const rows = accountsOf(
+        c.files.filter(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger').map(f => f.books!),
+      )
+        .filter(a => m[a.name])
+        .map(
+          a =>
+            `<tr><td>${esc(a.name)}</td><td class="num">${a.lines}</td><td><select class="small" data-rvacc="${esc(a.name)}">${(Object.keys(ACC_TYPE_LABEL) as AccType[]).map(k => `<option value="${k}" ${m[a.name].type === k ? 'selected' : ''}>${ACC_TYPE_LABEL[k]}</option>`).join('')}</select></td></tr>`,
+        )
+        .join('');
+      if (rows)
+        html += `<details class="gaps" style="margin-top:8px"><summary><b>GST accounts in the GL dump</b> <span class="muted">(sales are the vouchers that credit the Output tax ones; same choices as the GST ledger flow tab)</span></summary>
+          <table class="cov" style="margin-top:6px"><tr><th>Account</th><th>Lines</th><th>What it is</th></tr>${rows}</table></details>`;
+    }
     html += this.guide(['tally', 'zoho', 'other'], 'How to export the sales register, day book or ledgers');
     const box = $('rvBooks');
     box.innerHTML = html;
@@ -508,6 +545,16 @@ export class RevenueTab {
       (el: any) =>
         (el.onclick = () => {
           setCls(el.dataset.radd, 'taxable');
+          this.refresh();
+        }),
+    );
+    box.querySelectorAll('select[data-rvacc]').forEach(
+      (el: any) =>
+        (el.onchange = () => {
+          const saved = this.accSaved(c);
+          saved[el.dataset.rvacc] = { type: el.value, head: saved[el.dataset.rvacc]?.head ?? '' };
+          store.set(`jjflow:acc:${c.gstin || '-'}`, saved);
+          this.log('GST account', el.dataset.rvacc, '', ACC_TYPE_LABEL[el.value as AccType]);
           this.refresh();
         }),
     );

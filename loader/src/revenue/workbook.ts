@@ -678,6 +678,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       'Ledger class',
       'Voucher type',
       'Source rows',
+      'Review',
     ]),
   ];
   for (const x of meta.bookRows)
@@ -700,6 +701,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       x[17] ? (REV_CLASS_LABEL[x[17] as RevClass] ?? x[17]) : '',
       x[18] ?? '',
       x[19] ?? '',
+      x[20] ?? '',
     ]);
 
   // ---- Instructions (one sheet) and Index
