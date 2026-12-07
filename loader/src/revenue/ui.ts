@@ -1315,7 +1315,7 @@ export class RevenueTab {
         <span class="acts rv-edit"><select id="rvBulkC" title="Category">${catOpts('', 'Category…')}</select>
         ${reasonSel('', 'id="rvBulkR"', 'Reason…')}
         <select id="rvBulkM" title="Filing month (B2C and nil / exempt entries)"><option value="-">Filing month…</option><option value="">Not filed (not in B2CS / Table 8)</option>${ms.map(m => opt(m, ymLabel(m), '')).join('')}</select>
-        <input id="rvBulkN" placeholder="Remark (needed with a category)" style="min-width:0;width:200px;padding:6px 10px;font-size:13px"/>
+        <input id="rvBulkN" placeholder="Remark (needed with a category)" style="padding:6px 10px;font-size:13px"/>
         <button class="small" id="rvBulkApply">Apply</button>
         <button class="small ghost" id="rvBulkClear" title="Back to the category, reason and month the tool worked out">Back to tool's</button>${canMatch ? '<button class="small" id="rvMatch">Match books ↔ GSTR-1</button>' : ''}${canUnmatch ? '<button class="small ghost" id="rvUnmatch">Unmatch</button>' : ''}<button class="link" id="rvSelClear">Clear</button></span>
         <span id="rvBulkMsg" style="flex-basis:100%"></span></div>`
