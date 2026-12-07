@@ -1112,7 +1112,9 @@ export class RevenueTab {
       if (f.status.size && !f.status.has(i.status)) return false;
       if (f.section.size && !f.section.has(i.gSection || '(not in GSTR-1)')) return false;
       if (f.side.size && !f.side.has(i.hasB && i.hasG ? 'both' : i.hasB ? 'books' : 'g1')) return false;
-      if (f.month.size && !f.month.has(i.bYm) && !f.month.has(i.gYm)) return false;
+      // the Filing month shown in the table: the B2CS / Table 8 month of B2C and nil entries, else the GSTR-1 month
+      if (f.month.size && !f.month.has((i.kind === 'b2c' || i.kind === 'nil' ? i.cm : i.gYm) || 'none')) return false;
+      if (f.cat.size && !f.cat.has(i.cat || i.gSection || '(none)')) return false;
       if (f.min || f.max || f.dir) {
         // B2C (small) entries are compared at month total (see the month table), not one by one
         const m2 = i.reason === 'B2C';
@@ -1259,7 +1261,7 @@ export class RevenueTab {
       { k: 'status', label: 'Status', opts: O(statuses) },
       { k: 'section', label: 'GSTR-1 section', opts: O(sections) },
       { k: 'side', label: 'Found in', opts: SIDE },
-      { k: 'month', label: 'Month', opts: ms.map(m => ({ v: m, t: ymLabel(m) })) },
+      { k: 'month', label: 'Filing month', opts: [...ms.map(m => ({ v: m, t: ymLabel(m) })), { v: 'none', t: 'Not filed' }] },
     ];
     const dateOn = !!(f.from || f.to),
       diffOn = !!(f.dir || f.min || f.max || f.basis !== 'any');
