@@ -264,7 +264,7 @@ const rg2 = runRevenue({
 near(rg2.books.revenue, [2118000, r.books.turnover[1]], 'ignored ledger is left out');
 
 // ---- 4. workbook: formulas, lists, read back
-const bytes = await revenueWorkbook(r2, {
+const wbMeta = {
   gstin: '32AAACJ1234K1Z5',
   legalName: 'Demo',
   fy: FY,
@@ -276,7 +276,8 @@ const bytes = await revenueWorkbook(r2, {
   threeB,
   bookRows: reg,
   reviewer: { [p1.id]: { note: 'Agreed to credit note', by: 'AB 03-12-2026' } },
-});
+};
+const bytes = await revenueWorkbook(r2, wbMeta);
 const rd = await Reader.open(bytes);
 for (const s of [
   'Index',
@@ -301,6 +302,37 @@ assert.equal(back.find(x => x.id === p1.id)!.revBy, 'AB 03-12-2026');
 assert.equal(back.find(x => x.id === dec.id)!.revNote, '');
 assert.equal(back.find(x => x.id === dec.id)!.b2c, '');
 assert.equal(back.find(x => x.id === r2.items.find(i => i.bNo === 'CS/0425')!.id)!.b2c, 'Apr-25');
+// nil / exempt entries: the Filing month column carries their Table 8 month and is read back
+{
+  const ex = r.items.find(i => i.kind === 'nil' && i.hasB)!;
+  const un = emptyUser();
+  un.nilm = { [ex.bIds.join(',')]: '2025-07' };
+  const rn = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: un });
+  const rd2 = await Reader.open(await revenueWorkbook(rn, wbMeta));
+  const back2 = readItemsSheet(await readRows(rd2, ITEMS_SHEET, 1));
+  assert.equal(back2.find(x => x.id === ex.id)!.b2c, 'Jul-25');
+  // removed from Table 8: the workbook formula must also give "not reported" (checked by the recalculation, REV_OUT2)
+  if (process.env.REV_OUT2) {
+    const un2 = emptyUser();
+    un2.nilm = { [ex.bIds.join(',')]: '' };
+    const rx2 = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: un2 });
+    const { writeFileSync } = await import('fs');
+    writeFileSync(process.env.REV_OUT2, await revenueWorkbook(rx2, wbMeta));
+  }
+}
+// a workbook made before the column was renamed ("B2CS month" -> "Filing month") is still read back
+{
+  const old = readItemsSheet([
+    ['Id', 'Your reason', 'B2CS month', 'Remark'],
+    ['X1', '', 'Jun-25', 'older file'],
+  ]);
+  assert.equal(old[0].b2c, 'Jun-25');
+  const now = readItemsSheet([
+    ['Id', 'Your reason', 'Filing month', 'Remark'],
+    ['X1', '', 'Jul-25', ''],
+  ]);
+  assert.equal(now[0].b2c, 'Jul-25');
+}
 // ---- export with payment of tax: register has the taxable value but no IGST, GSTR-1 EXP has it
 {
   const ej = {

@@ -202,6 +202,41 @@
         background: #e6f4ea;
         color: #1e8449;
       }
+      .rv-compact td,
+      .rv-compact th {
+        padding: 3px 8px;
+        font-size: 13px;
+        line-height: 1.25;
+      }
+      .rv-compact .nw {
+        white-space: nowrap;
+      }
+      .rv-compact .tag {
+        display: inline-block;
+        font-size: 11.5px;
+        padding: 1px 8px;
+        border-radius: 10px;
+        background: #eef0fa;
+        color: #2c388e;
+        white-space: nowrap;
+      }
+      .rv-compact .tag-ok {
+        background: #e6f4ea;
+        color: #1e8449;
+      }
+      .rv-compact .tag-warn {
+        background: #fff4dc;
+        color: #8a5a00;
+      }
+      .rv-compact .tag-user {
+        outline: 1.5px solid #2c388e;
+      }
+      .rv-edit select,
+      .rv-edit input {
+        font-size: 13px;
+        padding: 5px 8px;
+        min-width: 0;
+      }
       .b2c-compact td,
       .b2c-compact th {
         padding: 3px 8px;
@@ -1467,8 +1502,20 @@
       }
       .rv-sel .acts {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         align-items: center;
+        flex: 1 1 100%;
+        min-width: 0;
+      }
+      .rv-sel .acts select {
+        flex: 1 1 150px;
+        min-width: 0;
+        max-width: 240px;
+      }
+      .rv-sel .acts input {
+        flex: 1 1 160px;
+        max-width: 260px;
       }
       .rv-sel button.link {
         color: #dfe3ff;
@@ -3386,19 +3433,10 @@
       <section class="card" data-tabs="revenue" id="rv-catsum">
         <h2><span class="num">7</span> Category-wise summary</h2>
         <p class="muted">
-          Books sales by category, after your changes under Check categories: number of invoices, taxable value and tax, and the
-          same month by month. Credit notes reduce their category.
+          Books sales by category, after your category changes in Compare & match: number of invoices, taxable value and tax, and
+          the same month by month. Credit notes reduce their category.
         </p>
         <div id="rvCatSum"></div>
-      </section>
-      <section class="card" data-tabs="revenue" id="rv-cats">
-        <h2><span class="num">7</span> Books invoices: check the category</h2>
-        <p class="muted">
-          Each books invoice shows the category the Loader worked out (B2B, B2C, export, SEZ, exempt, nil, non-GST or not a
-          supply) and why. If one is wrong, tick it (or many) and set the right category with a remark. The reconciliation and the
-          workbook update straight away, and your changes are saved in the workpaper.
-        </p>
-        <div id="rvCats"></div>
       </section>
       <section class="card" data-tabs="revenue" id="rv-b2c">
         <h2><span class="num">8a</span> B2C and nil / exempt by month</h2>
