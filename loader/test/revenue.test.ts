@@ -301,6 +301,19 @@ assert.equal(back.find(x => x.id === p1.id)!.revBy, 'AB 03-12-2026');
 assert.equal(back.find(x => x.id === dec.id)!.revNote, '');
 assert.equal(back.find(x => x.id === dec.id)!.b2c, '');
 assert.equal(back.find(x => x.id === r2.items.find(i => i.bNo === 'CS/0425')!.id)!.b2c, 'Apr-25');
+// a workbook made before the column was renamed ("B2CS month" -> "Filing month") is still read back
+{
+  const old = readItemsSheet([
+    ['Id', 'Your reason', 'B2CS month', 'Remark'],
+    ['X1', '', 'Jun-25', 'older file'],
+  ]);
+  assert.equal(old[0].b2c, 'Jun-25');
+  const now = readItemsSheet([
+    ['Id', 'Your reason', 'Filing month', 'Remark'],
+    ['X1', '', 'Jul-25', ''],
+  ]);
+  assert.equal(now[0].b2c, 'Jul-25');
+}
 // ---- export with payment of tax: register has the taxable value but no IGST, GSTR-1 EXP has it
 {
   const ej = {

@@ -1146,7 +1146,7 @@ export class RevenueTab {
     for (const it of list) {
       if (!it.hasB) continue;
       this.st.user.b2c[it.bIds.join(',')] = ym;
-      this.log('B2CS month', `${it.bNo} ${it.party}`.trim(), ymLabel(it.b2cMonth) || '-', ymLabel(ym) || 'not in B2CS');
+      this.log('Filing month (B2CS)', `${it.bNo} ${it.party}`.trim(), ymLabel(it.b2cMonth) || '-', ymLabel(ym) || 'not in B2CS');
     }
   }
   private setNil(list: Item[], ym: Ym | '') {
@@ -1520,7 +1520,7 @@ export class RevenueTab {
       a.click();
       $('rvStatus').textContent = '';
       $('rvResult').innerHTML =
-        `<p><b>Downloaded ${esc(name)}</b> · <a href="${url}" download="${esc(name)}">download again</a>.</p><p class="muted">To add reasons in Excel: fill the yellow columns of Rev_Items (Your reason, B2CS month, Remark), save, and drop the workbook here with the same files.</p>`;
+        `<p><b>Downloaded ${esc(name)}</b> · <a href="${url}" download="${esc(name)}">download again</a>.</p><p class="muted">To add reasons in Excel: fill the yellow columns of Rev_Items (Your reason, Filing month, Remark), save, and drop the workbook here with the same files.</p>`;
     } catch (e: any) {
       $('rvStatus').innerHTML = `<span class="warn-error">${esc(e.message)}</span>`;
     }
