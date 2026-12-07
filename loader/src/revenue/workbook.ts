@@ -254,7 +254,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
             v: monthsDiffB2C(r),
           }
         : { f: `COUNTIFS(${rng('Reason used')},${q(R.label)})`, v: r.items.filter(i => i.reason === R.code).length },
-      R.action,
+      r.st1.find(x => x.code === R.code)?.action ?? R.action,
     ]);
   }
   const lineLast = s1.length;
