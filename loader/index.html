@@ -1502,8 +1502,20 @@
       }
       .rv-sel .acts {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         align-items: center;
+        flex: 1 1 100%;
+        min-width: 0;
+      }
+      .rv-sel .acts select {
+        flex: 1 1 150px;
+        min-width: 0;
+        max-width: 240px;
+      }
+      .rv-sel .acts input {
+        flex: 1 1 160px;
+        max-width: 260px;
       }
       .rv-sel button.link {
         color: #dfe3ff;
