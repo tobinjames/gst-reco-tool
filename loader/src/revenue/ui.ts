@@ -793,6 +793,7 @@ export class RevenueTab {
 
   // ---------- B2C (small): books invoices vs GSTR-1 B2CS, month by month
   private b2cCur = '';
+  private b2Mode: 'b2c' | 'nil' = 'b2c';
   private b2F = { q: '', from: '', to: '', min: '', max: '', limit: 50 };
   private b2A = { q: '', from: '', to: '', min: '', max: '', limit: 50 };
   private b2Sel = new Set<string>();
@@ -822,8 +823,12 @@ export class RevenueTab {
       return;
     }
     const ms = r.months;
-    const dOf = (m: (typeof ms)[number]) => r2(m.b2cG1[0] - m.b2cBooks[0]) || r2(m.b2cG1[1] - m.b2cBooks[1]);
-    const bad = (m: (typeof ms)[number]) => Math.abs(m.b2cG1[0] - m.b2cBooks[0]) + Math.abs(m.b2cG1[1] - m.b2cBooks[1]) > r.tol;
+    const nilMode = this.b2Mode === 'nil';
+    const mB = (m: (typeof ms)[number]) => (nilMode ? m.nilBooks : m.b2cBooks);
+    const mG = (m: (typeof ms)[number]) => (nilMode ? m.nilG1 : m.b2cG1);
+    const dOf = (m: (typeof ms)[number]) => r2(mG(m)[0] - mB(m)[0]) || r2(mG(m)[1] - mB(m)[1]);
+    const bad = (m: (typeof ms)[number]) => Math.abs(mG(m)[0] - mB(m)[0]) + Math.abs(mG(m)[1] - mB(m)[1]) > r.tol;
+    const label = nilMode ? 'Table 8' : 'B2CS';
     if (!ms.some(m => m.ym === this.b2cCur)) this.b2cCur = (ms.find(bad) ?? ms[0])?.ym ?? '';
     const cur = ms.find(m => m.ym === this.b2cCur);
     if (!cur) {
@@ -835,12 +840,12 @@ export class RevenueTab {
     const focus = ae && box.contains(ae) && ae.id ? { id: ae.id, a: ae.selectionStart, b: ae.selectionEnd } : null;
     const monthOpts = (c: string, blank: string) =>
       `<option value="">${blank}</option>${ms.map(m => `<option value="${m.ym}" ${m.ym === c ? 'selected' : ''}>${ymLabel(m.ym)}</option>`).join('')}`;
-    const own = r.items.filter(i => i.hasB && i.reason === 'B2C' && i.b2cMonth === cur.ym);
-    const d = r2(cur.b2cG1[0] - cur.b2cBooks[0]);
-    const g1rows = r.items.filter(i => i.kind === 'b2c' && i.hasG && i.b2cMonth === cur.ym);
+    const own = r.items.filter(i => i.hasB && i.reason === (nilMode ? 'NIL' : 'B2C') && i.cm === cur.ym);
+    const d = r2(mG(cur)[0] - mB(cur)[0]);
+    const g1rows = r.items.filter(i => i.kind === (nilMode ? 'nil' : 'b2c') && i.hasG && i.cm === cur.ym);
     // books entries that could be added: not paired with a GSTR-1 document, not excluded, not counted in this month
     const cand = r.items
-      .filter(i => i.hasB && !i.hasG && i.reason !== 'EXCLUDED' && i.b2cMonth !== cur.ym)
+      .filter(i => i.hasB && !i.hasG && i.reason !== 'EXCLUDED' && i.cm !== cur.ym && (!nilMode || i.kind === 'nil'))
       .sort(
         (x, y) =>
           Number(y.bYm === cur.ym) - Number(x.bYm === cur.ym) ||
@@ -850,18 +855,22 @@ export class RevenueTab {
     for (const k of [...this.b2ASel]) if (!cand.some(i => i.id === k)) this.b2ASel.delete(k);
     const lo = this.b2Filter(own, this.b2F),
       la = this.b2Filter(cand, this.b2A);
-    const notCounted = cand.filter(i => i.kind === 'b2c' && i.derived === 'B2C' && !i.userReason && !i.b2cMonth).length;
+    const notCounted = cand.filter(i =>
+      nilMode
+        ? i.kind === 'nil' && !i.userReason && i.reason === 'NOT_REPORTED'
+        : i.kind === 'b2c' && i.derived === 'B2C' && !i.userReason && !i.b2cMonth,
+    ).length;
     // an entry that equals the gap, and an unmatched GSTR-1 invoice of the same value
     let sug = '';
     if (Math.abs(d) > r.tol) {
       const hit = own.find(i => Math.abs(r2(i.b[0] + d)) <= r.tol);
       if (hit) {
         const g = r.items.find(i => i.hasG && !i.hasB && i.kind === 'doc' && Math.abs(r2(i.g[0] - hit.b[0])) <= r.tol);
-        sug = `<div class="sug">The difference equals <b>${esc(hit.bNo)}</b> (${esc(hit.party)}, ${fmt(hit.b[0])}).${g ? ` GSTR-1 has an invoice <b>${esc(g.gNo)}</b>${g.gstin ? ' under ' + esc(g.gstin) : ''} of the same value that is not in the books.` : ''} <span class="acts">${g ? `<button class="small" data-b2match="${esc(hit.id)}|${esc(g.id)}">Match them</button> ` : ''}<button class="small ghost" data-b2nr="${esc(hit.id)}">Not reported in B2CS</button></span></div>`;
+        sug = `<div class="sug">The difference equals <b>${esc(hit.bNo)}</b> (${esc(hit.party)}, ${fmt(hit.b[0])}).${g ? ` GSTR-1 has an invoice <b>${esc(g.gNo)}</b>${g.gstin ? ' under ' + esc(g.gstin) : ''} of the same value that is not in the books.` : ''} <span class="acts">${g ? `<button class="small" data-b2match="${esc(hit.id)}|${esc(g.id)}">Match them</button> ` : ''}<button class="small ghost" data-b2nr="${esc(hit.id)}">Not reported in ${label}</button></span></div>`;
       }
     }
-    const yb = r2(ms.reduce((a, m) => a + m.b2cBooks[0], 0)),
-      yg = r2(ms.reduce((a, m) => a + m.b2cG1[0], 0));
+    const yb = r2(ms.reduce((a, m) => a + mB(m)[0], 0)),
+      yg = r2(ms.reduce((a, m) => a + mG(m)[0], 0));
     const filt = (F: typeof this.b2F, k: string) =>
       `<div class="row b2c-f"><input id="${k}q" data-k="${k}" data-f="q" type="search" value="${esc(F.q)}" placeholder="Customer, GSTIN, invoice no." style="min-width:0;width:200px"/>
         <label>from <input id="${k}from" data-k="${k}" data-f="from" type="date" value="${esc(F.from)}"/></label><label>to <input id="${k}to" data-k="${k}" data-f="to" type="date" value="${esc(F.to)}"/></label>
@@ -873,20 +882,24 @@ export class RevenueTab {
     const moreBtn = (n: number, shown: number, k: string) =>
       n > shown ? `<button class="link" data-more="${k}">Show more (${n - shown} left)</button>` : '';
     const state = (i: Item) =>
-      i.b2cMonth ? 'counted in ' + ymLabel(i.b2cMonth) : i.derived === 'B2C' ? 'not counted' : esc(i.status);
+      i.cm && i.reason !== 'NOT_REPORTED'
+        ? 'counted in ' + ymLabel(i.cm)
+        : i.reason === 'NOT_REPORTED' && i.kind !== 'doc'
+          ? 'not counted'
+          : esc(i.status);
     box.innerHTML = `<div class="b2c-grid">
-      <div class="b2c-months"><div class="muted small">Red: books and B2CS differ</div>${ms
+      <div class="b2c-months"><div class="seg" style="margin-bottom:8px"><button data-b2mode="b2c" class="${nilMode ? '' : 'on'}">B2C</button><button data-b2mode="nil" class="${nilMode ? 'on' : ''}">Nil / exempt</button></div><div class="muted small">Red: books and ${label} differ</div>${ms
         .map(
           m =>
             `<div class="b2c-m ${m.ym === cur.ym ? 'on' : ''}" data-b2cm="${m.ym}"><span>${ymLabel(m.ym)}</span><span class="pill ${bad(m) ? 'bad' : 'ok'}">${bad(m) ? fmt(dOf(m)) : '✓'}</span></div>`,
         )
         .join(
           '',
-        )}<div class="muted small" style="margin-top:8px">Year: books ${fmt(yb)}<br>B2CS ${fmt(yg)}<br>Difference <b>${fmt(r2(yg - yb))}</b></div></div>
+        )}<div class="muted small" style="margin-top:8px">Year: books ${fmt(yb)}<br>${label} ${fmt(yg)}<br>Difference <b>${fmt(r2(yg - yb))}</b></div></div>
       <div>
-        <div class="b2c-tally ${Math.abs(d) > r.tol ? 'bad' : 'ok'}"><span>${ymLabel(cur.ym)} · GSTR-1 B2CS<br><b>${fmt(cur.b2cG1[0])}</b></span><span>Books invoices counted (${own.length})<br><b>${fmt(cur.b2cBooks[0])}</b></span><span>Still to explain<br><b>${Math.abs(d) > r.tol ? fmt(d) : 'nil ✓'}</b></span></div>
+        <div class="b2c-tally ${Math.abs(d) > r.tol ? 'bad' : 'ok'}"><span>${ymLabel(cur.ym)} · GSTR-1 ${label}<br><b>${fmt(mG(cur)[0])}</b></span><span>Books invoices counted (${own.length})<br><b>${fmt(mB(cur)[0])}</b></span><span>Still to explain<br><b>${Math.abs(d) > r.tol ? fmt(d) : 'nil ✓'}</b></span></div>
         ${sug}
-        <div class="tablewrap"><table class="fl"><tr><th>GSTR-1 B2CS row</th><th class="r">Taxable</th><th class="r">Tax</th></tr>${g1rows.map(i => `<tr><td>${esc(i.gNo)}</td><td class="r">${fmt(i.g[0])}</td><td class="r">${fmt(i.g[1])}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No B2CS reported for this month</td></tr>'}</table></div>
+        <div class="tablewrap"><table class="fl"><tr><th>GSTR-1 ${label} row</th><th class="r">Taxable</th><th class="r">Tax</th></tr>${g1rows.map(i => `<tr><td>${esc(i.gNo)}</td><td class="r">${fmt(i.g[0])}</td><td class="r">${fmt(i.g[1])}</td></tr>`).join('') || `<tr><td colspan="3" class="muted">No ${label} reported for this month</td></tr>`}</table></div>
         <h4 style="margin:12px 0 6px">Books invoices counted in ${ymLabel(cur.ym)}</h4>
         ${filt(this.b2F, 'b2F')}
         <div class="row" style="justify-content:space-between;margin:6px 0"><span class="muted small">${lo.length} of ${own.length} shown · taxable ${sum(lo)}</span>
@@ -906,7 +919,7 @@ export class RevenueTab {
         }</table></div>${moreBtn(lo.length, this.b2F.limit, 'b2F')}
         ${
           this.b2Add
-            ? `<div class="card" style="margin-top:10px"><h4 style="margin:0 0 6px">Add books invoices to ${ymLabel(cur.ym)}</h4><p class="muted small" style="margin:0 0 6px">Books entries not paired with a GSTR-1 invoice and not counted in this month. Those booked in ${ymLabel(cur.ym)} come first.</p>
+            ? `<div class="card" style="margin-top:10px"><h4 style="margin:0 0 6px">Add books invoices to ${ymLabel(cur.ym)}</h4><p class="muted small" style="margin:0 0 6px">Books ${nilMode ? 'nil / exempt / non-GST ' : ''}entries not paired with a GSTR-1 invoice and not counted in this month. Those booked in ${ymLabel(cur.ym)} come first.</p>
         ${filt(this.b2A, 'b2A')}
         <div class="row" style="justify-content:space-between;margin:6px 0"><span class="muted small">${la.length} of ${cand.length} shown · taxable ${sum(la)}</span><span class="acts"><button class="small" data-b2add="1" ${this.b2ASel.size ? '' : 'disabled'}>Add ${this.b2ASel.size || ''} selected to ${ymLabel(cur.ym)}</button></span></div>
         <div class="tablewrap" style="max-height:340px;overflow:auto"><table class="fl b2c-compact"><tr><th class="cb"><input type="checkbox" data-bsall="b2A" ${la.length && la.slice(0, this.b2A.limit).every(i => this.b2ASel.has(i.id)) ? 'checked' : ''} aria-label="Select all shown"/></th><th>Date</th><th>Invoice</th><th>Customer</th><th class="r">Taxable</th><th>Now</th></tr>${
@@ -933,11 +946,21 @@ export class RevenueTab {
     const FOF = (k: string) => (k === 'b2F' ? this.b2F : this.b2A);
     const SOF = (k: string) => (k === 'b2F' ? this.b2Sel : this.b2ASel);
     const apply = (ids: string[], ym: Ym | '') => {
-      this.setB2c(ids.map(byId).filter(Boolean) as Item[], ym);
+      const l = ids.map(byId).filter(Boolean) as Item[];
+      if (nilMode) this.setNil(l, ym);
+      else this.setB2c(l, ym);
       this.b2Sel.clear();
       this.b2ASel.clear();
       this.rerun();
     };
+    box
+      .querySelectorAll('[data-b2mode]')
+      .forEach(
+        (e: any) =>
+          (e.onclick = () => (
+            (this.b2Mode = e.dataset.b2mode), this.b2Sel.clear(), this.b2ASel.clear(), (this.b2cCur = ''), this.renderB2c()
+          )),
+      );
     box
       .querySelectorAll('[data-b2cm]')
       .forEach(
@@ -1342,6 +1365,14 @@ export class RevenueTab {
       if (!it.hasB) continue;
       this.st.user.b2c[it.bIds.join(',')] = ym;
       this.log('B2CS month', `${it.bNo} ${it.party}`.trim(), ymLabel(it.b2cMonth) || '-', ymLabel(ym) || 'not in B2CS');
+    }
+  }
+  private setNil(list: Item[], ym: Ym | '') {
+    const m = (this.st.user.nilm ??= {});
+    for (const it of list) {
+      if (!it.hasB) continue;
+      m[it.bIds.join(',')] = ym;
+      this.log('Table 8 month', `${it.bNo} ${it.party}`.trim(), ymLabel(it.cm) || '-', ymLabel(ym) || 'not in Table 8');
     }
   }
   /** pair books-only entries with GSTR-1-only entries by hand (code M001 ...), like Compare invoices on the other tabs */
