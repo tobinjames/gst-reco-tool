@@ -64,7 +64,7 @@ export const STEPS: Record<TabId, Step[]> = {
       title: 'Add files',
       hint: 'Drop the GSTR-2B JSON files and your purchase register. Or drop a saved workpaper: it brings back everything.',
       cards: ['c-files'],
-      missing: c => need(c, ['GSTR-2B'], ['Register', 'Workbook']),
+      missing: c => need(c, ['GSTR-2B'], ['Register', 'Books ledger', 'Workbook']),
     },
     {
       id: 'client',
@@ -226,7 +226,11 @@ export interface Need {
 export const NEEDS: Record<TabId, Need[]> = {
   itc: [
     { label: 'GSTR-2B (one JSON per month)', kinds: ['GSTR-2B'], from: 'GST portal → Returns → GSTR-2B → Download', of: 12 },
-    { label: 'Purchase register', kinds: ['Register'], from: 'Tally, Zoho or Excel' },
+    {
+      label: 'Purchase register (or the GL dump, with the ledger master)',
+      kinds: ['Register', 'Books ledger'],
+      from: 'Tally, Zoho or Excel',
+    },
   ],
   flow: [
     { label: 'Portal ledgers (credit, cash, liability)', kinds: ['Portal ledger'], from: 'GST portal → Ledgers' },

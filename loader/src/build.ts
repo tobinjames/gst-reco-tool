@@ -6,6 +6,7 @@ import { G1File, isGstr1, processGstr1 } from './gstr1';
 import { is2b, process2b } from './gstr2b';
 import { ThreeB } from './gstr3b';
 import { readTable } from './register';
+import { LedgerInfo, parseLedgerMaster } from './glpurchases';
 import { parsePortal, portalKindOf } from './flow/portal';
 import { looksLikeBooks, parseBooks } from './flow/books';
 import { parseCustomerList } from './revenue/customers';
@@ -94,6 +95,8 @@ export interface InFile {
   books?: BookFile;
   /** customer list (name + GSTIN), for the revenue reco */
   customers?: { name: string; gstin: string }[];
+  /** ledger master (ledger, group, GSTIN): says which ledgers are suppliers and gives their GSTIN, for purchases built from a GL dump */
+  master?: LedgerInfo[];
   /** the file as dropped (kept so a workbook can carry its source files; not for workbooks) */
   raw?: Uint8Array;
   /** a workbook written by the tool: the settings, choices and source files saved in it */
@@ -120,6 +123,15 @@ export const FILE_TYPE_LABEL: Record<FileType, string> = {
   customers: 'Customer list',
   portal: 'Portal ledger (cash / credit / liability)',
 };
+const listNote = (cl: { name: string; gstin: string }[] | null, ms: LedgerInfo[] | null) =>
+  [
+    cl ? `${cl.length} parties with GSTIN (names customers in the revenue reco)` : '',
+    ms
+      ? `ledger master: ${ms.length} ledgers, ${ms.filter(x => x.gstin).length} with GSTIN (supplier groups and GSTIN for purchases built from a GL dump)`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 const bytesOf = (f: InFile) => f.raw || f.bytes;
 /** can the user choose the type of this file? (Excel / CSV tables the tool read, not returns or workbooks) */
 export const typeChoosable = (f: InFile) =>
@@ -135,6 +147,7 @@ export async function convertFile(f: InFile, to: FileType): Promise<string | nul
     delete f.portal;
     delete f.books;
     delete f.customers;
+    delete f.master;
     f.fy = undefined;
     f.gstin = undefined;
   };
@@ -168,13 +181,15 @@ export async function convertFile(f: InFile, to: FileType): Promise<string | nul
     }
     if (to === 'customers') {
       for (const sh of sheets) {
-        const cl = parseCustomerList(sh.rows);
-        if (cl) {
+        const cl = parseCustomerList(sh.rows),
+          ms = parseLedgerMaster(sh.rows);
+        if (cl || ms) {
           reset();
           f.kind = 'Customer list';
           f.bytes = bytes;
-          f.customers = cl;
-          f.note = `${cl.length} customers with GSTIN (chosen by you)`;
+          f.customers = cl ?? [];
+          f.master = ms ?? undefined;
+          f.note = listNote(cl, ms) + ' (chosen by you)';
           return null;
         }
       }
@@ -303,17 +318,10 @@ async function classifyInner(
         }
       }
       for (const sh of sheets) {
-        const cl = parseCustomerList(sh.rows);
-        if (cl)
-          return [
-            {
-              name,
-              kind: 'Customer list',
-              bytes,
-              customers: cl,
-              note: `${cl.length} customers with GSTIN (used to name customers in the revenue reco)`,
-            },
-          ];
+        const cl = parseCustomerList(sh.rows),
+          ms = parseLedgerMaster(sh.rows);
+        if (cl || ms)
+          return [{ name, kind: 'Customer list', bytes, customers: cl ?? [], master: ms ?? undefined, note: listNote(cl, ms) }];
       }
       for (const sh of sheets)
         if (looksLikeBooks(sh.rows)) {

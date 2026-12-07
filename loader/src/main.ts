@@ -35,6 +35,7 @@ import { Reader } from './xlsx';
 import { attachFullscreen } from './fullscreen';
 import { attachColResize } from './colresize';
 import { isAutoHeader, zohoPrepare, ZohoKind } from './zoho';
+import { GlPurchases, purchasesFromGl } from './glpurchases';
 import { applyAliases, nameKey, supplierSuggestions, suppliersFrom2B } from './suppliers';
 import { ReversalsCard } from './reversalsui';
 import {
@@ -213,7 +214,10 @@ const detectNote = (f: InFile) => {
       bits.push('Input Reco uses purchase registers: change the type if this is a purchase register');
   } else if (f.kind === 'Portal ledger' && tab === 'itc')
     bits.push('Portal ledgers are used in GST ledger flow, not in Input Reco');
-  else if (f.kind === 'Books ledger' && tab === 'itc') bits.push('Books ledgers are used in GST ledger flow and Revenue reco');
+  else if (f.kind === 'Books ledger' && tab === 'itc')
+    bits.push(
+      'A GL dump also builds the purchase invoices here when there is no purchase register; it is used in GST ledger flow and Revenue reco too',
+    );
   return bits;
 };
 /** apply a type the user confirmed earlier (saved in the workpapers) to a file just loaded */
@@ -439,10 +443,24 @@ function renderCoverage() {
       last = ps.indexOf(loaded[loaded.length - 1]);
     const gaps = loaded.length ? ps.slice(first, last + 1).filter(p => !g2.has(p)) : [];
     const regs = files.filter(f => f.kind === 'Register').length;
+    let glNote = '';
+    if (!regs && files.some(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger')) {
+      try {
+        registerRows(fy, true);
+      } catch {
+        /* no register */
+      }
+      const g = glPurch;
+      if (g)
+        glNote = `<div class="gaps"><span class="ok-text">No purchase register: ${g.rows.length} purchase invoices built from the GL dump (${g.vouchers} vouchers with input GST).</span>
+          ${g.rows.length && g.noGstin ? `<br><span class="warn-warn">${g.noGstin} of them have no supplier GSTIN: add the Tally ledger master (ledger, group, GSTIN) to match by GSTIN. Until then they are matched to 2B by supplier name.</span>` : ''}
+          ${g.nonInvoice.length ? `<br><span class="warn-warn">${g.nonInvoice.length} voucher(s) with input GST have no supplier (tax set-off, refunds, adjustments between GST ledgers) and are left out (net ${inr(Math.abs(g.nonInvoice.reduce((a, x) => a + x.tax, 0)))} tax).</span>` : ''}
+          <br><span class="muted">The GL has no supplier invoice number, so the voucher number is used: matching goes by supplier, amount and date.</span></div>`;
+    }
     el.innerHTML = `<table class="cov"><tr><th class="cvl">Return</th>${MON.map(m => `<th class="cvh">${m}</th>`).join('')}</tr>
       <tr><th class="cvl">GSTR-2B<span>${fy}</span></th>${ps.map((p, i) => (g2.has(p) ? `<td class="cv ok">✓</td>` : i > first && i < last ? `<td class="cv miss">✕</td>` : `<td class="cv na">·</td>`)).join('')}</tr></table>
       <div class="gaps">${!loaded.length ? '<span class="warn-error">Add the GSTR-2B JSON for the month(s) you are reconciling.</span>' : gaps.length ? `<span class="warn-error">Gap in 2B months:</span> ${gaps.map(p => MON[ps.indexOf(p)]).join(', ')}` : `<span class="ok-text">2B loaded for ${loaded.map(p => MON[ps.indexOf(p)]).join(', ')}.</span>`}
-      ${regs ? '' : ' · <span class="warn-error">Add the purchase register.</span>'}</div>${othHtml}`;
+      ${regs || glNote ? '' : ' · <span class="warn-error">Add the purchase register, or the GL dump.</span>'}</div>${glNote}${othHtml}`;
     return;
   }
   const fy = $('fy').value,
@@ -1267,6 +1285,8 @@ function renderRegisters() {
   }
   renderSuppliers();
 }
+/** purchases built from the GL dump in the last registerRows call (null = a register was used, or no GL dump) */
+let glPurch: GlPurchases | null = null;
 /** normalised register rows per kind, for the build */
 function registerRows(fy: string, lenient = false, t: Tab = tab) {
   const out: { sales?: any[][]; purchases?: any[][] } = {};
@@ -1281,6 +1301,20 @@ function registerRows(fy: string, lenient = false, t: Tab = tab) {
     }
     const n = normalise(st.kind, st.sheets[st.sheet].rows, st.header, st.map, defaults(st), fy);
     (out[st.kind] ||= []).push(...n.rows);
+  }
+  // no purchase register on the ITC tab: build the invoices from a GL dump (with the ledger master, if one is loaded)
+  glPurch = null;
+  if (!out.purchases && t === 'itc') {
+    const gl = activeFiles(t).filter(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger');
+    if (gl.length) {
+      const g = purchasesFromGl(
+        gl.map(f => f.books!),
+        fy,
+        activeFiles(t).flatMap(f => f.master ?? []),
+      );
+      if (g.rows.length) out.purchases = g.rows;
+      glPurch = g;
+    }
   }
   // supplier names the user confirmed against 2B → their GSTIN
   if (out.purchases && !lenient) applyAliases(out.purchases, confirmedAliases());
