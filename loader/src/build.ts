@@ -12,7 +12,7 @@ import { parseCustomerList } from './revenue/customers';
 import { BookFile, PORTAL_LABEL, PortalLedger } from './flow/types';
 import { isPortal9, processPortal9 } from './portal9';
 import { RawRow, Warn, fyOfDate, fyOfPeriod, fyShift, r2 } from './util';
-import { Reader, Workbook, colLetter as colLetterOf } from './xlsx';
+import { Reader, V, Workbook, colLetter as colLetterOf } from './xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from './integrity';
 import {
   B2,
@@ -29,7 +29,19 @@ import {
   reviewerCells,
   type Reviewer,
 } from './reconsheets';
-import { DEFAULT_MATCH, KeepApart, eligMarkOf, Manual, MatchOptions, describeMatch, reconPurchases, reconSales } from './recon';
+import { readReversals, reversalBooksRows } from './reversals';
+import { Category, CatChoices, Keywords, booksColumns } from './gstr9cat';
+import {
+  DEFAULT_MATCH,
+  KeepApart,
+  eligMarkOf,
+  Manual,
+  MatchOptions,
+  describeMatch,
+  normNo,
+  reconPurchases,
+  reconSales,
+} from './recon';
 
 /** what the user decided in the Loader's Review step: manual matches (Match codes) and documents kept apart (code X) */
 export interface Decisions {
@@ -37,12 +49,18 @@ export interface Decisions {
   keepApart: KeepApart;
   /** purchases only: books invoices marked as reverse charge (Match code "RCM") */
   rcm?: Set<string>;
+  /** purchases only: the user's GSTR-9 category choices (nature / treatment) by books or 2B document id */
+  cat?: CatChoices;
 }
 export interface ReconExtra {
   match?: MatchOptions;
   /** Annual return: differences below this many rupees are OK on the Workpapers sheet */
   wpTol?: number;
   decisions?: { purchases?: Decisions; sales?: Decisions };
+  /** ITC reco: vendor-name keywords that default an item to blocked u/s 17(5) / ineligible */
+  keywords?: Keywords;
+  /** ITC reco: reversals not tied to an invoice, typed in the Loader; written to the Reversals sheet (undefined = leave the sheet as it is) */
+  reversals?: { period: string; rule: string; narration: string; amt: number[] }[];
 }
 export { LOADER_VERSION } from './version';
 import { LOADER_VERSION } from './version';
@@ -503,8 +521,23 @@ export async function buildWorkbook(
   for (const f of tb) {
     const t = f.threeB!;
     for (const p of t.problems) warns.push({ level: 'warn', file: f.name, msg: p });
+    // next FY April-October: Table 4 only, as NY4A1..NY4B2, for the checks on Tables 12 / 13 (ICAI TG on GSTR-9, Nov 2026,
+    // pp.92-94: 4A of those returns for Table 13, 4B for Table 12; returns filed up to 30 November)
+    if (fyOfPeriod(t.period) === ny && +t.period.slice(0, 2) >= 4 && +t.period.slice(0, 2) <= 10) {
+      if (seen3b.has(t.period)) continue;
+      seen3b.set(t.period, f.name);
+      const m = /^(\d{2})[/.-](\d{2})[/.-](\d{4})$/.exec(t.arnDate.trim());
+      if (m && `${m[3]}${m[2]}${m[1]}` > `${ny.slice(0, 4)}1130`)
+        warns.push({
+          level: 'warn',
+          file: f.name,
+          msg: `3B ${t.period} was filed on ${t.arnDate}, after 30 November ${ny.slice(0, 4)}: credit of ${fy} taken in it is time-barred (section 16(4)); it is still counted in the Table 12 / 13 checks`,
+        });
+      rows3b.push(...t.rows.filter(r => /^4[ABD]/.test(r.key)).map(r => row({ ...r, key: 'NY' + r.key })));
+      continue;
+    }
     if (fyOfPeriod(t.period) !== fy) {
-      warns.push({ level: 'info', file: f.name, msg: `3B ${t.period} is not in FY ${fy}; skipped` });
+      warns.push({ level: 'info', file: f.name, msg: `3B ${t.period} is not in FY ${fy} or April-October ${ny}; skipped` });
       continue;
     }
     if (seen3b.has(t.period)) {
@@ -524,6 +557,19 @@ export async function buildWorkbook(
       level: 'error',
       file: '',
       msg: `GSTR-3B ${fy} missing for: ${missing3b.map(m => m.slice(0, 2) + '/' + m.slice(2)).join(', ')} (QRMP filers: only quarter-end months are expected)`,
+    });
+  const nyLoaded3b = [...seen3b.keys()].filter(p => fyOfPeriod(p) === ny);
+  if (tb.length && nyLoaded3b.length < 7)
+    warns.push({
+      level: 'info',
+      file: '',
+      msg: nyLoaded3b.length
+        ? `GSTR-3B ${ny} (Apr–Oct, for the Table 12 / 13 checks) missing for: ${[4, 5, 6, 7, 8, 9, 10]
+            .map(m => String(m).padStart(2, '0') + ny.slice(0, 4))
+            .filter(m => !seen3b.has(m))
+            .map(m => m.slice(0, 2) + '/' + m.slice(2))
+            .join(', ')} (QRMP filers: only quarter-end months are expected)`
+        : `No GSTR-3B of ${ny} (April–October) loaded: the checks of Tables 12 and 13 against the next year's GSTR-3B stay empty`,
     });
   if (!keep(tb.length)) {
     await wb.writeRows('RAW_3B', 6, rows3b);
@@ -584,11 +630,11 @@ export async function buildWorkbook(
   await fixReconLayout(wb, baseRd);
   const rawOf = async (sh: string) => written[sh] ?? (baseRd && baseRd.has(sh) ? await readRows(baseRd, sh, 6) : []);
   const booksOf = async (sh: string, given?: any[][]) => given ?? (baseRd && baseRd.has(sh) ? await readRows(baseRd, sh, 6) : []);
-  const { remarks, manual, keepApart, rcm, reviewer } = await reconStateFor(baseRd, files, 'annual');
+  const { remarks, manual, keepApart, rcm, reviewer, cat } = await reconStateFor(baseRd, files, 'annual');
   const mo = extra.match ?? DEFAULT_MATCH;
   const recon: any = {};
   const bp = (await booksOf('Books_Purchase', extra.purchases)).filter(
-    r => r && [12, 13, 14, 15, 16].some(i => typeof r[i] === 'number' && r[i] !== 0),
+    r => r && r[4] !== 'REVERSAL' && [12, 13, 14, 15, 16].some(i => typeof r[i] === 'number' && r[i] !== 0),
   );
   const bs = (await booksOf('Books_Sales', extra.sales)).filter(
     r => r && [11, 12, 13, 14, 15].some(i => typeof r[i] === 'number' && r[i] !== 0),
@@ -611,7 +657,45 @@ export async function buildWorkbook(
         mo,
         dp?.keepApart ?? keepApart.Recon_Purchases,
         dp?.rcm ?? rcm,
+        dp?.cat ?? cat,
+        extra.keywords,
       );
+      // GSTR-9 category (Input Reco): the nature and treatment of each document become the Supply Type / ITC Type / ITC Status
+      // of its Books_Purchase lines, which the annual workbook turns into the Table 6 / 7 / 8 keys
+      const catOf = new Map<string, Category>();
+      for (const r of pr.rows as any[]) {
+        const c = r.cat as Category | undefined,
+          id = String(r[28] ?? '').split('~')[0];
+        if (c && id.startsWith('B|')) catOf.set(id, c);
+      }
+      // reversals not tied to an invoice (Input Reco workpaper: Reversals and Rule42 sheets) become REVERSAL lines
+      const itcWp = files.find(f => f.kind === 'Workbook' && f.note === 'ITC reconciliation workbook' && f.bytes);
+      const rv = itcWp ? await readReversals(await Reader.open(itcWp.bytes!)) : { lines: [], warns: [] };
+      rv.warns.forEach(m => warns.push({ level: 'warn', file: 'Reversals', msg: m }));
+      const allBooks = await booksOf('Books_Purchase', extra.purchases);
+      const oldRev = allBooks.filter(r => r && r[4] === 'REVERSAL');
+      if (catOf.size || rv.lines.length || oldRev.length) {
+        const all = allBooks.filter(r => !(r && r[4] === 'REVERSAL'));
+        let n = 0;
+        const out = all.map(r => {
+          if (!r) return r;
+          const neg = [12, 13, 14, 15, 16].reduce((a, i) => a + (+r[i] || 0), 0) < 0;
+          const c = catOf.get(
+            `B|${String(r[3] ?? '')
+              .trim()
+              .toUpperCase()}|${normNo(r[1])}${neg ? '|CN' : ''}`,
+          );
+          if (!c) return r;
+          const k = booksColumns(c, ny),
+            o = [...r];
+          [o[4], o[5], o[6]] = [k.supply, k.itcType, k.status];
+          if (k.claimFy) o[7] = k.claimFy;
+          n++;
+          return o;
+        });
+        const revRows = itcWp ? reversalBooksRows(rv.lines) : oldRev;
+        if (n || revRows.length || oldRev.length) await wb.fillTable('Books_Purchase', 6, [...out, ...revRows], 18);
+      }
       notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
       await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows, LEGACY, reviewer.Recon_Purchases), true);
       await wb.setCells('Recon_Purchases', helperHeaderCells(LEGACY));
@@ -720,6 +804,7 @@ async function reconStateFor(baseRd: Reader | null, files: InFile[], mode: 'itc'
     st.keepApart.Recon_Purchases = o.keepApart.Recon_Purchases;
   }
   if (!st.rcm.size) st.rcm = o.rcm;
+  if (!st.cat.size) st.cat = o.cat;
   for (const sh of Object.keys(o.reviewer)) if (!st.reviewer[sh].size) st.reviewer[sh] = o.reviewer[sh];
   return st;
 }
@@ -730,6 +815,7 @@ export async function readReconState(baseRd: Reader | null) {
   const manual: Record<string, Manual> = { Recon_Purchases: new Map(), Recon_Sales: new Map() };
   const keepApart: Record<string, KeepApart> = { Recon_Purchases: new Set(), Recon_Sales: new Set() };
   const rcm = new Set<string>();
+  const cat: CatChoices = new Map();
   const reviewer: Record<string, Reviewer> = { Recon_Purchases: new Map(), Recon_Sales: new Map() };
   const L = await layoutOf(baseRd);
   if (baseRd)
@@ -741,6 +827,8 @@ export async function readReconState(baseRd: Reader | null) {
       const co = sh === 'Recon_Purchases' ? L.co : 0;
       const hdrCode = String((await baseRd.get(sh, colLetterOf(codeCol + co) + (sh === 'Recon_Purchases' ? L.ph : 15))).v ?? '');
       if (hdrCode !== 'Match code') continue; // workbook from an older template: no manual matching columns
+      const hasCat =
+        sh === 'Recon_Purchases' && String((await baseRd.get(sh, colLetterOf(40 + co) + L.ph)).v ?? '') === 'GSTR-9 nature';
       for (const r of await readRows(baseRd, sh, start, co)) {
         const id = String(r[idCol - 1] ?? ''),
           code = String(r[codeCol - 1] ?? '')
@@ -756,6 +844,15 @@ export async function readReconState(baseRd: Reader | null) {
         const rc = sh === 'Recon_Purchases' ? 37 : 23;
         if (String(r[rc] ?? '').trim() || String(r[rc + 1] ?? '').trim())
           reviewer[sh].set(id, [String(r[rc] ?? '').trim(), String(r[rc + 1] ?? '').trim()]);
+        if (sh === 'Recon_Purchases' && hasCat) {
+          // GSTR-9 category: a value that differs from what the Loader suggested (columns AP, AQ) is the user's choice
+          const first = id.split('~').find(Boolean) ?? '';
+          const t = (i: number) => String(r[i] ?? '').trim();
+          const ch: { nature?: string; treatment?: string } = {};
+          if (t(39) && t(39) !== t(41)) ch.nature = t(39);
+          if (t(40) && t(40) !== t(42)) ch.treatment = t(40);
+          if (first && (ch.nature || ch.treatment)) cat.set(first, ch);
+        }
         if (sh === 'Recon_Purchases') {
           const em = eligMarkOf(String(r[23] ?? '').trim());
           if (em) for (const part of id.split(/[~,]/)) if (part.startsWith('B|')) rcm.add(`${em}:${part}`);
@@ -779,10 +876,19 @@ export async function readReconState(baseRd: Reader | null) {
     for (const r of await readRows(baseRd, 'Recon_Suppliers', L.s, L.co))
       if (r[0] && r[rc]) remarks.set('S|' + r[0], String(r[rc]));
   }
-  return { remarks, manual, keepApart, rcm, reviewer };
+  return { remarks, manual, keepApart, rcm, reviewer, cat };
 }
 
 // ================================================================ monthly mode: ITC reconciliation workbook
+/** GSTR9_Bridge (B2 layout): row of the first of the twelve month rows */
+export const BRIDGE_MONTH_ROW = 52;
+/** Rule42 (B2 layout): row of the first of the twelve month rows of section A */
+export const RULE42_MONTH_ROW = 9;
+/** the twelve months of an FY as MM/YYYY, April first */
+export const bridgeMonths = (fy: string) =>
+  [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(
+    m => `${String(m).padStart(2, '0')}/${m >= 4 ? fy.slice(0, 4) : +fy.slice(0, 4) + 1}`,
+  );
 export interface ItcResult {
   bytes: Uint8Array;
   warns: Warn[];
@@ -826,6 +932,65 @@ export async function buildItc(
     );
     if (baseL !== B2 && raw2b.length) await wb.writeRows('RAW_2B', 6, raw2b, true); // the base is only read: carry its 2B across
   }
+  // GSTR-3B (Table 4, for the GSTR-9 category check on GSTR9_Bridge) and the months of the year on that sheet
+  const tb = files.filter(f => f.kind === 'GSTR-3B' && f.threeB);
+  if (wb.has('RAW_3B') && tb.length) {
+    const seen = new Set<string>(),
+      rows3b: any[][] = [];
+    for (const f of tb) {
+      const t = f.threeB!;
+      for (const p of t.problems) warns.push({ level: 'warn', file: f.name, msg: p });
+      if (fyOfPeriod(t.period) !== fy || seen.has(t.period)) continue;
+      seen.add(t.period);
+      rows3b.push(...t.rows.map(row));
+    }
+    await wb.writeRows('RAW_3B', 6, rows3b, true);
+    const miss = bridgeMonths(fy).filter(m => !seen.has(m.slice(0, 2) + m.slice(3)));
+    if (miss.length)
+      warns.push({
+        level: 'info',
+        file: '',
+        msg: `GSTR-3B not loaded for ${miss.join(', ')}: the GSTR-3B check on GSTR9_Bridge is incomplete for those months`,
+      });
+  } else if (wb.has('RAW_3B') && !baseRd?.has('RAW_3B'))
+    warns.push({
+      level: 'info',
+      file: '',
+      msg: 'No GSTR-3B loaded: the GSTR-3B check on GSTR9_Bridge stays empty (drop the GSTR-3B PDFs of the year to fill it)',
+    });
+  if (wb.has('GSTR9_Bridge')) {
+    const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const cells: Record<string, V> = {};
+    bridgeMonths(fy).forEach((m, i) => {
+      cells[`B${BRIDGE_MONTH_ROW + i}`] = `${MN[+m.slice(0, 2) - 1]} ${m.slice(3)}`;
+      cells[`C${BRIDGE_MONTH_ROW + i}`] = m;
+    });
+    await wb.setCells('GSTR9_Bridge', cells);
+  }
+  if (wb.has('Rule42')) {
+    const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const cells: Record<string, V> = {};
+    bridgeMonths(fy).forEach((m, i) => {
+      cells[`B${RULE42_MONTH_ROW + i}`] = `${MN[+m.slice(0, 2) - 1]} ${m.slice(3)}`;
+      cells[`C${RULE42_MONTH_ROW + i}`] = m;
+    });
+    await wb.setCells('Rule42', cells);
+  }
+  if (wb.has('Reversals') && extra.reversals) {
+    // Reversals sheet (B2 layout): rows 8..107, B month, C rule, D narration, E..H CGST, SGST, IGST, cess
+    const cells: Record<string, V> = {};
+    for (let i = 0; i < 100; i++) {
+      const l = extra.reversals[i],
+        r = 8 + i;
+      cells[`B${r}`] = l?.period ?? null;
+      cells[`C${r}`] = l?.rule ?? null;
+      cells[`D${r}`] = l?.narration || null;
+      ['E', 'F', 'G', 'H'].forEach((c, k) => (cells[`${c}${r}`] = l && l.amt[k] ? l.amt[k] : null));
+    }
+    if (extra.reversals.length > 100)
+      warns.push({ level: 'warn', file: 'Reversals', msg: 'More than 100 reversal lines: only the first 100 were written' });
+    await wb.setCells('Reversals', cells);
+  }
   // books
   const bookRows = extra.purchases ?? (baseRd ? await readRows(baseRd, 'Books_Purchase', baseL.b, baseL.co) : []);
   if (extra.purchases || (baseL !== B2 && bookRows.length)) await wb.fillTable('Books_Purchase', L.b, bookRows, 18, L.co);
@@ -835,7 +1000,7 @@ export async function buildItc(
   const position: Record<string, number[]> = {};
   let recon: any;
   if (raw2b.length && bp.length) {
-    const { remarks, manual, keepApart, rcm, reviewer } = await readReconState(baseRd);
+    const { remarks, manual, keepApart, rcm, reviewer, cat } = await readReconState(baseRd);
     const notes: string[] = [];
     const mo = extra.match ?? DEFAULT_MATCH,
       dp = extra.decisions?.purchases;
@@ -851,6 +1016,8 @@ export async function buildItc(
       mo,
       dp?.keepApart ?? keepApart.Recon_Purchases,
       dp?.rcm ?? rcm,
+      dp?.cat ?? cat,
+      extra.keywords,
     );
     await wb.setCells('Recon_Purchases', { [L.note]: `Tax = CGST + SGST + IGST + cess. ${describeMatch(mo)}` });
     notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
@@ -967,7 +1134,7 @@ export async function reconPreview(
     rows.filter(r => r && cols.some(i => typeof r[i] === 'number' && r[i] !== 0));
   const bp = nonzero(extra.purchases ?? (await fromBase('Books_Purchase')), [12, 13, 14, 15, 16]);
   const bs = mode === 'annual' ? nonzero(extra.sales ?? (await fromBase('Books_Sales')), [11, 12, 13, 14, 15]) : [];
-  const { remarks, manual, keepApart, rcm } = await reconStateFor(baseRd, files, mode);
+  const { remarks, manual, keepApart, rcm, cat } = await reconStateFor(baseRd, files, mode);
   const mo = extra.match ?? DEFAULT_MATCH;
   const notes: string[] = [];
   const out: {
@@ -978,7 +1145,7 @@ export async function reconPreview(
   } = {
     notes,
     saved: {
-      purchases: { manual: manual.Recon_Purchases, keepApart: keepApart.Recon_Purchases, rcm },
+      purchases: { manual: manual.Recon_Purchases, keepApart: keepApart.Recon_Purchases, rcm, cat },
       sales: { manual: manual.Recon_Sales, keepApart: keepApart.Recon_Sales },
     },
   };
@@ -995,6 +1162,8 @@ export async function reconPreview(
       mo,
       d?.keepApart ?? keepApart.Recon_Purchases,
       d?.rcm ?? rcm,
+      d?.cat ?? cat,
+      extra.keywords,
     );
   }
   if (bs.length && raw1.length) {

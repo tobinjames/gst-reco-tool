@@ -96,6 +96,22 @@ near(line(r2, 'B2C'), [18000, 3240], 'B2C now: Dec B2CS 18,000 has no books entr
 near(line(r2, 'unx'), [0, 0], 'still ties');
 assert.equal(r2.items.find(i => i.bNo === 'SAL/1103')!.remark, 'cancelled, not reported');
 
+// ---- 2-nil. Table 8 month: a nil / exempt books entry can be moved to another month or taken out of Table 8
+{
+  const ex = r.items.find(i => i.kind === 'nil' && i.hasB)!;
+  assert.equal(ex.cm, ex.bYm, 'a nil entry is counted in its invoice month');
+  const un = emptyUser();
+  un.nilm = { [ex.bIds.join(',')]: '2025-07' };
+  const rn = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: un });
+  const exn = rn.items.find(i => i.id === ex.id)!;
+  assert.equal(exn.cm, '2025-07');
+  near(rn.months.find(m => m.ym === '2025-07')!.nilBooks, ex.b, 'moved to Jul-25');
+  near(line(rn, 'NIL'), line(r, 'NIL'), 'moving month does not change the year');
+  un.nilm = { [ex.bIds.join(',')]: '' };
+  const rx = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: un });
+  assert.equal(rx.items.find(i => i.id === ex.id)!.reason, 'NOT_REPORTED', 'removed from Table 8');
+}
+
 // ---- 2a. a books invoice paired by hand with a GSTR-1 invoice of another number
 {
   const nb = r.items.find(i => i.derived === 'NOT_IN_BOOKS' && i.rIds.length && !i.bIds.length)!;

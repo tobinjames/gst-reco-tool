@@ -6,6 +6,7 @@
 // formulas a reader without the tool can follow): AD books tax, AE 2B tax, AF-AI claimable CGST/SGST/IGST/cess (the lower
 // of books and 2B on a matched invoice whose 2B says ITC available), AJ claimable tax, AK books month (MM/YYYY).
 import { Reader, V, Workbook, colLetter } from './xlsx';
+import type { Category } from './gstr9cat';
 
 /** Where the sheets of a reconciliation workbook keep their tables. The Annual return workbook keeps the original layout
  *  (LEGACY, tables from column A). The ITC workbook (since Dec 2026) is B2: a margin column A and three heading rows on every
@@ -55,10 +56,22 @@ export const HELPER_HEADERS = [
   'Books month',
   'Reviewer note',
   'Reviewed by / date',
+  'GSTR-9 nature',
+  'GSTR-9 treatment',
+  'Suggested nature',
+  'Suggested treatment',
+  'Why suggested',
+  'GSTR-9 key (Table 6/8/13)',
+  'Table 7 key',
+  'Claim month (3B)',
+  'Net ITC CGST',
+  'Net ITC SGST',
+  'Net ITC IGST',
+  'Net ITC cess',
 ];
 /** the cell of each helper header (AD-AK in LEGACY) */
 export const helperHeaderCells = (L: Layout): Record<string, string> =>
-  Object.fromEntries(HELPER_HEADERS.map((h, i) => [`${cs(L, 'A' + String.fromCharCode(68 + i))}${L.ph}`, h]));
+  Object.fromEntries(HELPER_HEADERS.map((h, i) => [`${cs(L, colLetter(30 + i))}${L.ph}`, h]));
 /** the reviewer's note and sign-off typed in the workbook (the last two columns), by row ID */
 export type Reviewer = Map<string, [string, string]>;
 export const reviewerCells = (rev: Reviewer, id: any): [string | null, string | null] => {
@@ -71,6 +84,7 @@ export function withHelpers(rows: any[][], L: Layout = LEGACY, rev: Reviewer = n
   return rows.map((row, i) => {
     const r = L.p + i,
       ok = `AND(LEFT(${c('A', r, true)},7)="Matched",${c('W', r, true)}<>"N",LEFT(${c('X', r, true)},10)<>"Ineligible",LEFT(${c('X', r, true)},7)<>"Blocked")`;
+    const cat: Category | undefined = L === B2 ? (row as any).cat : undefined;
     const out: V[] = [...row];
     while (out.length < 29) out.push(null);
     out.length = 29;
@@ -82,9 +96,35 @@ export function withHelpers(rows: any[][], L: Layout = LEGACY, rev: Reviewer = n
       f(`IF(LEN(${c('G', r, true)})=10,MID(${c('G', r, true)},4,2)&"/"&RIGHT(${c('G', r, true)},4),"")`),
       ...reviewerCells(rev, row[28]),
     );
+    // GSTR-9 category (AN-AY): nature and treatment (yours to change), what the Loader suggested and why, then the keys and
+    // the net credit as formulas over the Lists sheet. The annual workbook's Recon_Purchases has no such columns (yet).
+    if (L !== B2) return out;
+    const cx = (x: string) => c(x, r),
+      LT = (col: string) => `Lists!$${col}$2:$${col}$40`,
+      hit = (col: string) => `INDEX(${LT(col)},MATCH(${cx('AO')},${LT('A')},0))`;
+    out.push(
+      cat?.nature ?? null,
+      cat?.treatment ?? null,
+      cat?.nature ?? null,
+      cat?.treatment ?? null,
+      cat ? catWhy(cat) : null,
+      f(
+        `IF(OR(${cx('AN')}="",${cx('AO')}=""),"",IFERROR(IF(${hit('B')}="*",LEFT(${cx('AN')},FIND(" ",${cx('AN')})-1),IF(${hit('B')}="-","",IF(${hit('B')}="13*",IF(LEFT(${cx('AN')},3)="6B-","8C",IF(LEFT(${cx('AN')},3)="6E-","8H1","13")),${hit('B')}))),"?"))`,
+      ),
+      f(`IF(${cx('AO')}="","",IFERROR(${hit('C')}&"",""))`),
+      f(`IF(${cx('U')}<>"",${cx('U')},${cx('AK')})`),
+      ...BK.map(b => f(`IF(${cx('AO')}="",0,IFERROR(${hit('D')},0)*${c(b, r)})`)),
+    );
     return out;
   });
 }
+
+/** why the category was suggested, in words (the source of each part when it is not a plain default) */
+export const catWhy = (c: Category) => {
+  const shown = (x: string) => x === 'Assumed' || x === 'You';
+  const bits = [shown(c.nsrc) ? `Nature: ${c.nsrc}` : '', shown(c.tsrc) ? `Treatment: ${c.tsrc}` : ''].filter(Boolean);
+  return [...bits, c.why || ''].filter(Boolean).join('; ');
+};
 
 /** ITC position on Summary (C12:F17, one column per head; one row lower in B2) */
 export function summaryCells(L: Layout = LEGACY): Record<string, V> {
