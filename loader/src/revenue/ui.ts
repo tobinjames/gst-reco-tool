@@ -845,7 +845,8 @@ export class RevenueTab {
     const g1rows = r.items.filter(i => i.kind === (nilMode ? 'nil' : 'b2c') && i.hasG && i.cm === cur.ym);
     // books entries that could be added: not paired with a GSTR-1 document, not excluded, not counted in this month
     const cand = r.items
-      .filter(i => i.hasB && !i.hasG && i.reason !== 'EXCLUDED' && i.cm !== cur.ym && (!nilMode || i.kind === 'nil'))
+      // only entries that are in no month at all (B2CS month / Table 8 month empty)
+      .filter(i => i.hasB && !i.hasG && i.kind === (nilMode ? 'nil' : 'b2c') && !i.cm)
       .sort(
         (x, y) =>
           Number(y.bYm === cur.ym) - Number(x.bYm === cur.ym) ||
@@ -919,7 +920,7 @@ export class RevenueTab {
         }</table></div>${moreBtn(lo.length, this.b2F.limit, 'b2F')}
         ${
           this.b2Add
-            ? `<div class="card" style="margin-top:10px"><h4 style="margin:0 0 6px">Add books invoices to ${ymLabel(cur.ym)}</h4><p class="muted small" style="margin:0 0 6px">Books ${nilMode ? 'nil / exempt / non-GST ' : ''}entries not paired with a GSTR-1 invoice and not counted in this month. Those booked in ${ymLabel(cur.ym)} come first.</p>
+            ? `<div class="card" style="margin-top:10px"><h4 style="margin:0 0 6px">Add books invoices to ${ymLabel(cur.ym)}</h4><p class="muted small" style="margin:0 0 6px">Books ${nilMode ? 'nil / exempt / non-GST ' : ''}entries that are not counted in any month. Those booked in ${ymLabel(cur.ym)} come first.</p>
         ${filt(this.b2A, 'b2A')}
         <div class="row" style="justify-content:space-between;margin:6px 0"><span class="muted small">${la.length} of ${cand.length} shown · taxable ${sum(la)}</span><span class="acts"><button class="small" data-b2add="1" ${this.b2ASel.size ? '' : 'disabled'}>Add ${this.b2ASel.size || ''} selected to ${ymLabel(cur.ym)}</button></span></div>
         <div class="tablewrap" style="max-height:340px;overflow:auto"><table class="fl b2c-compact"><tr><th class="cb"><input type="checkbox" data-bsall="b2A" ${la.length && la.slice(0, this.b2A.limit).every(i => this.b2ASel.has(i.id)) ? 'checked' : ''} aria-label="Select all shown"/></th><th>Date</th><th>Invoice</th><th>Customer</th><th class="r">Taxable</th><th>Now</th></tr>${
