@@ -145,6 +145,8 @@ export interface UserState {
   manual?: Record<string, { b: string[]; r: string[] }>;
   /** document ids the user separated: never paired automatically */
   apart?: string[];
+  /** books nil / exempt / non-GST document id → Table 8 month it is counted in ('' = not in Table 8). Absent = its invoice month. */
+  nilm?: Record<string, Ym | ''>;
 }
 export const emptyUser = (): UserState => ({ reasons: {}, b2c: {}, cat: {} });
 
@@ -195,6 +197,8 @@ export interface Item {
   b2cDefault: Ym | '';
   /** B2CS month in use (user's, else default) */
   b2cMonth: Ym | '';
+  /** month the entry is counted in on the month screen: B2CS month (B2C), Table 8 month (nil / exempt), else '' */
+  cm: Ym | '';
   reason: ReasonCode;
   userReason: ReasonCode | '';
   remark: string;
@@ -282,6 +286,9 @@ export interface MonthRow {
   /** B2C: books entries ticked for the month's B2CS vs GSTR-1 B2CS */
   b2cBooks: [number, number];
   b2cG1: [number, number];
+  /** nil / exempt / non-GST: books entries and GSTR-1 Table 8 rows counted in the month */
+  nilBooks: [number, number];
+  nilG1: [number, number];
 }
 export interface StLine {
   code: string;
@@ -323,15 +330,15 @@ const tblZero = () => Object.fromEntries(TABLES.map(t => [t, z2()])) as Record<T
 function monthsWithDiff(l: Item[], code: ReasonCode) {
   const m = new Map<string, number>();
   for (const i of l) {
-    const k = code === 'B2C' ? i.b2cMonth : i.bYm || i.gYm;
+    const k = code === 'B2C' ? i.b2cMonth : i.cm || i.bYm || i.gYm;
     m.set(k, (m.get(k) ?? 0) + i.g[0] - i.b[0] + i.g[1] - i.b[1]);
   }
   return [...m.values()].filter(v => Math.abs(v) > 0.004).length;
 }
 /** "Differs in: Dec-25 (-36,250 taxable)": the B2CS months where books and GSTR-1 totals disagree */
-function b2cMonthsText(l: Item[]): string {
+function monthsText(l: Item[], f: 'b2cMonth' | 'cm'): string {
   const m = new Map<string, number>();
-  for (const i of l) m.set(i.b2cMonth, r2((m.get(i.b2cMonth) ?? 0) + i.g[0] - i.b[0]));
+  for (const i of l) m.set(i[f], r2((m.get(i[f]) ?? 0) + i.g[0] - i.b[0]));
   const bad = [...m].filter(([k, v]) => k && Math.abs(v) > 0.004);
   if (!bad.length) return '';
   const n = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
@@ -483,6 +490,7 @@ export function runRevenue(inp: RevInputs): RevResult {
       hasG: false,
       b2cDefault: '',
       b2cMonth: '',
+      cm: '',
       reason: p.derived,
       userReason: '',
       remark: '',
@@ -666,7 +674,17 @@ export function runRevenue(inp: RevInputs): RevResult {
     it.b2cMonth = it.kind === 'b2c' && it.hasG ? it.b2cDefault : ub !== undefined ? ub : it.b2cDefault;
     it.userReason = u?.r && u.r !== 'MATCHED' ? u.r : '';
     it.remark = u?.note ?? '';
-    it.reason = it.userReason || (it.hasB && it.b2cMonth ? 'B2C' : it.derived === 'B2C' && it.hasB ? 'NOT_REPORTED' : it.derived);
+    const nm = it.kind === 'nil' && it.hasB ? userOf(inp.user.nilm ?? {}, it.bIds.join(',')) : undefined;
+    it.cm = it.kind === 'b2c' ? it.b2cMonth : it.kind === 'nil' ? (it.hasB ? (nm ?? it.bYm) : it.gYm) : '';
+    it.reason =
+      it.userReason ||
+      (it.hasB && it.b2cMonth
+        ? 'B2C'
+        : it.derived === 'B2C' && it.hasB
+          ? 'NOT_REPORTED'
+          : nm === '' && !it.hasG
+            ? 'NOT_REPORTED'
+            : it.derived);
   }
 
   // ---- totals
@@ -700,7 +718,8 @@ export function runRevenue(inp: RevInputs): RevResult {
     st1.push({
       code: R.code,
       label: `${more ? 'Less' : 'Add'}: ${R.label}`,
-      action: R.code === 'B2C' ? R.action + b2cMonthsText(l) : R.action,
+      action:
+        R.code === 'B2C' ? R.action + monthsText(l, 'b2cMonth') : R.code === 'NIL' ? R.action + monthsText(l, 'cm') : R.action,
       amt,
       count:
         R.code === 'B2C' || R.code === 'NIL'
@@ -758,6 +777,8 @@ export function runRevenue(inp: RevInputs): RevResult {
         rcm: z2(),
         b2cBooks: z2(),
         b2cG1: z2(),
+        nilBooks: z2(),
+        nilG1: z2(),
       },
     ]),
   );
@@ -767,6 +788,11 @@ export function runRevenue(inp: RevInputs): RevResult {
     if (it.reason === 'B2C') {
       if (it.hasB && M.has(it.b2cMonth)) M.get(it.b2cMonth)!.b2cBooks = add2(M.get(it.b2cMonth)!.b2cBooks, it.b);
       if (it.hasG && M.has(it.b2cMonth)) M.get(it.b2cMonth)!.b2cG1 = add2(M.get(it.b2cMonth)!.b2cG1, it.g);
+    }
+    if (it.reason === 'NIL' && M.has(it.cm)) {
+      const m = M.get(it.cm)!;
+      if (it.hasB) m.nilBooks = add2(m.nilBooks, it.b);
+      if (it.hasG) m.nilG1 = add2(m.nilG1, it.g);
     }
   }
   for (const r of g1) {
