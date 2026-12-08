@@ -936,6 +936,7 @@ const buildNow = async () => {
         ...registerRows(fy),
         ...review.extra(),
         revenueCompare: revenue.compareRows(),
+        reversals: reversalsCard.value(),
         wpTol: settings.get('annual').wpTol,
       },
     );
@@ -1630,7 +1631,8 @@ async function buildItcNow(fy: string) {
 const reversalsCard = new ReversalsCard($('revcard'), $('revbox'), () => ({
   fy: $('fy').value,
   files: activeFiles(),
-  active: tab === 'itc' && files.length > 0,
+  active: (tab === 'itc' || tab === 'annual') && files.length > 0,
+  annual: tab === 'annual',
 }));
 review.onItems = () => {
   renderDash();

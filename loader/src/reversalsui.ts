@@ -21,10 +21,11 @@ export class ReversalsCard {
   private lines: RevLine[] | null = null;
   private loaded: RevLine[] = [];
   private sig = '';
+  private hasWp = false;
   constructor(
     private card: HTMLElement,
     private box: HTMLElement,
-    private inputs: () => { fy: string; files: InFile[]; active: boolean },
+    private inputs: () => { fy: string; files: InFile[]; active: boolean; annual?: boolean },
   ) {
     box.addEventListener('input', e => this.onInput(e));
     box.addEventListener('click', e => this.onClick(e));
@@ -32,6 +33,7 @@ export class ReversalsCard {
 
   /** what the build writes: undefined while the card is untouched */
   value(): RevLine[] | undefined {
+    if (this.inputs().annual && this.hasWp) return undefined;
     return this.lines ? this.lines.filter(lineOk) : undefined;
   }
 
@@ -40,11 +42,12 @@ export class ReversalsCard {
     this.card.style.display = inp.active ? '' : 'none';
     if (!inp.active) return;
     const wbf = inp.files.find(f => f.kind === 'Workbook' && f.note === 'ITC reconciliation workbook' && f.bytes);
-    const sig = inp.fy + '|' + (wbf?.hash || wbf?.name || '');
+    const sig = inp.fy + '|' + (inp.annual ? 'a' : 'i') + '|' + (wbf?.hash || wbf?.name || '');
     if (sig !== this.sig) {
       this.sig = sig;
       this.lines = null;
       this.loaded = [];
+      this.hasWp = !!wbf;
       if (wbf)
         try {
           const rv = await readReversals(await Reader.open(wbf.bytes!));
@@ -100,7 +103,12 @@ export class ReversalsCard {
   }
 
   private draw() {
-    const { fy } = this.inputs();
+    const { fy, annual } = this.inputs();
+    // Annual return: the lines of a loaded Input Reco workpaper are used as they are; they are changed in Input Reco
+    if (annual && this.hasWp) {
+      this.box.innerHTML = `<p>Using the reversals saved in the Input Reco workpaper: <b>${this.loaded.length} line(s)</b>${this.loaded.length ? ` (${HEADS.map((n, h) => `${n} ${inr(this.loaded.reduce((a, l) => a + l.amt[h], 0))}`).join(' · ')})` : ''}, plus the rule 42 reversal on its Rule42 sheet. To change them, open the Input Reco tab.</p>`;
+      return;
+    }
     const months = bridgeMonths(fy);
     const L = this.cur();
     const opt = (v: string, l: string, sel: string) =>
