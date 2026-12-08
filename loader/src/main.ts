@@ -1648,6 +1648,7 @@ const flow = new FlowTab(
     legal: String($('legal').value || '').trim(),
     active: tab === 'flow',
     register: () => registerRows($('fy').value, true, 'flow').purchases,
+    salesRegister: () => registerRows($('fy').value, true, 'flow').sales,
     settings: () => settings.get('flow'),
   }),
   () => render(),
