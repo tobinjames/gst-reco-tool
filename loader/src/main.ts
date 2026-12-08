@@ -1,3 +1,4 @@
+import { assess, Assessment, CONFIDENCE_LABEL } from './detect';
 import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
 import * as pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs';
 import templateUrl from '../template/GST_Annual_Return_Workbook.xlsx?inline';
@@ -175,7 +176,7 @@ function setIgnored(f: InFile, t: Tab, on: boolean) {
 /** files of the client's GSTIN that the given tab uses (default: the current tab; null: every file, ignored ones too) */
 const activeFiles = (t: Tab | null = tab) => {
   const o = new Set(otherGstin());
-  return files.filter(f => !o.has(f) && !(t && isIgnored(f, t)));
+  return files.filter(f => !o.has(f) && !(t && isIgnored(f, t)) && !needsConfirm(f));
 };
 
 /** the "ignore in this tab" button of a file row (not on the Annual return tab, which is built from all files) */
@@ -185,6 +186,22 @@ const ignoreCell = (f: InFile) =>
       ? `<span class="tag">ignored in ${TAB_NAME[tab]}</span> <button class="link" data-ign="${files.indexOf(f)}" title="Use this file in ${TAB_NAME[tab]} again">use again</button> · `
       : `<button class="link" data-ign="${files.indexOf(f)}" title="Keep the file loaded but leave it out of ${TAB_NAME[tab]}">ignore in this tab</button> · `
     : '';
+
+/** low-confidence files wait for the user's confirmation before any tab uses them (`#confirm=off` in the address switches the check off) */
+const CONFIRM_KEY = 'jjconfirm';
+const confirmOff = () => /confirm=off/.test(location.hash);
+const assessOf = (f: InFile): Assessment => {
+  const st = f.kind === 'Register' ? regState.get(f) : undefined;
+  return assess(
+    f,
+    st && { kind: st.kind, why: st.why || '', header: st.header, rows: st.sheets[st.sheet]?.rows ?? [], userKind: st.userKind },
+  );
+};
+const isConfirmed = (f: InFile) =>
+  !!f.fromWp ||
+  !!(store.get(FTYPE_KEY) || {})[f.name] ||
+  (!!f.hash && ((store.get(CONFIRM_KEY) as string[] | null) || []).includes(f.hash));
+const needsConfirm = (f: InFile) => !confirmOff() && f.kind !== 'Unknown' && !isConfirmed(f) && assessOf(f).needsConfirm;
 
 /** the type of a table file as it is read now */
 const fileTypeOf = (f: InFile): FileType | undefined =>
@@ -260,6 +277,67 @@ async function parsePdf(b: Uint8Array, name: string) {
 
 const fmtP = (p?: string) => (p && p.length === 6 ? `${p.slice(0, 2)}/${p.slice(2)}` : p || '');
 
+/** the "Check what you added" panel: what each file was read as, how sure the tool is and why; low-confidence files must be confirmed */
+const regReading = new Set<InFile>();
+function renderConfirm() {
+  // registers are read when a tab first uses them; one held back for confirmation is read here so it can be graded
+  for (const f of files)
+    if (f.kind === 'Register' && !regState.has(f) && !regReading.has(f)) {
+      regReading.add(f);
+      initReg(f)
+        .catch(() => {})
+        .then(() => {
+          regReading.delete(f);
+          render();
+        });
+    }
+  const box = $('confirm');
+  const rows = files.filter(f => f.kind !== 'Unknown' && !f.fromWp);
+  const todo = rows.filter(needsConfirm);
+  if (!todo.length) {
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML =
+    `<div class="gaps" style="border-left:4px solid #b45309"><b>Please check ${todo.length} file${todo.length > 1 ? 's' : ''}</b> ` +
+    `<span class="muted">The tool is not sure what ${todo.length > 1 ? 'these are' : 'this is'}. ${todo.length > 1 ? 'They are' : 'It is'} not used until you confirm or change the type.</span>` +
+    todo
+      .map(f => {
+        const a = assessOf(f),
+          i = files.indexOf(f);
+        const sample = a.sample.length
+          ? `<div class="tablewrap" style="margin:6px 0"><table style="font-size:11px">${a.sample.map((r, k) => `<tr>${r.map((v: any) => (k ? `<td>${esc(String(v ?? ''))}</td>` : `<th>${esc(String(v ?? ''))}</th>`)).join('')}</tr>`).join('')}</table></div>`
+          : '';
+        return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid #e5e7eb"><b>${esc(f.name)}</b>
+          <div>Read as <span class="tag">${esc(a.label)}</span> · confidence <b>${CONFIDENCE_LABEL[a.confidence]}</b></div>
+          <ul style="margin:4px 0 4px 18px">${a.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+          ${a.keyCols.length ? `<div class="muted" style="font-size:12px">Columns found: ${a.keyCols.map(esc).join(', ')}</div>` : ''}
+          ${sample}
+          <div>${fileTypeCell(f)} <button class="small" data-confirm="${i}">This is right</button> <button class="link" data-i="${i}">remove</button></div></div>`;
+      })
+      .join('') +
+    '</div>';
+  box.querySelectorAll('button[data-confirm]').forEach(
+    (b: any) =>
+      (b.onclick = () => {
+        const f = files[+b.dataset.confirm];
+        if (f.hash) store.set(CONFIRM_KEY, [...new Set([...((store.get(CONFIRM_KEY) as string[] | null) || []), f.hash])]);
+        else store.set(FTYPE_KEY, { ...(store.get(FTYPE_KEY) || {}), [f.name]: fileTypeOf(f) });
+        wiz.saved = false;
+        render();
+        flow.refresh();
+        revenue.refresh();
+      }),
+  );
+  box.querySelectorAll('button[data-i]').forEach(
+    (b: any) =>
+      (b.onclick = () => {
+        files.splice(+b.dataset.i, 1);
+        render();
+      }),
+  );
+}
+
 function render() {
   const order = [
     'Workbook',
@@ -296,39 +374,38 @@ function render() {
         .join('') +
       '</table></div>'
     : '';
-  $('files')
-    .querySelectorAll('select[data-ftype]')
-    .forEach(
-      (sel: any) =>
-        (sel.onchange = async () => {
-          const f = files[+sel.dataset.ftype];
-          const to = sel.value as FileType;
-          if (to === 'sales' || to === 'purchases') {
-            if (f.kind !== 'Register') {
-              const err = await convertFile(f, to);
-              if (err) return fileTypeError(f, err);
-            }
-            let st = regState.get(f);
-            if (!st) {
-              await initReg(f);
-              st = regState.get(f)!;
-            }
-            st.kind = to;
-            st.userKind = true;
-            st.header = detectHeader(st.sheets[st.sheet].rows, fieldsOf(to));
-            remap(st);
-          } else {
+  renderConfirm();
+  document.querySelectorAll('select[data-ftype]').forEach(
+    (sel: any) =>
+      (sel.onchange = async () => {
+        const f = files[+sel.dataset.ftype];
+        const to = sel.value as FileType;
+        if (to === 'sales' || to === 'purchases') {
+          if (f.kind !== 'Register') {
             const err = await convertFile(f, to);
             if (err) return fileTypeError(f, err);
-            regState.delete(f);
           }
-          store.set(FTYPE_KEY, { ...(store.get(FTYPE_KEY) || {}), [f.name]: to });
-          wiz.saved = false;
-          render();
-          flow.refresh();
-          revenue.refresh();
-        }),
-    );
+          let st = regState.get(f);
+          if (!st) {
+            await initReg(f);
+            st = regState.get(f)!;
+          }
+          st.kind = to;
+          st.userKind = true;
+          st.header = detectHeader(st.sheets[st.sheet].rows, fieldsOf(to));
+          remap(st);
+        } else {
+          const err = await convertFile(f, to);
+          if (err) return fileTypeError(f, err);
+          regState.delete(f);
+        }
+        store.set(FTYPE_KEY, { ...(store.get(FTYPE_KEY) || {}), [f.name]: to });
+        wiz.saved = false;
+        render();
+        flow.refresh();
+        revenue.refresh();
+      }),
+  );
   $('files')
     .querySelectorAll('button[data-ign]')
     .forEach(
