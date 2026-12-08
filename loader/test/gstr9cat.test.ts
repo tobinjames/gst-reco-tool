@@ -255,6 +255,44 @@ console.log('annual ok');
 }
 console.log('reversals ok');
 
+// ---- Annual return: reversals typed in the Loader become REVERSAL lines when no Input Reco workpaper is loaded; the workpaper wins
+{
+  const { buildWorkbook } = await import('../src/build');
+  const wb = await Workbook.open(r1.bytes);
+  await wb.setCells('Reversals', { B8: '10/2026', C8: 'Reversed - rule 43', D8: 'from workpaper', E8: 100 });
+  const [itcIn] = await classify('ITC_Recon_x.xlsx', await wb.save(), noPdf);
+  const atpl = new Uint8Array(readFileSync(new URL('../template/GST_Annual_Return_Workbook.xlsx', import.meta.url)));
+  const g1 = await classify(
+    'g1.json',
+    new Uint8Array(readFileSync(new URL('./cases/annual-synthetic/gstr1_102026_synthetic.json', import.meta.url))),
+    noPdf,
+  );
+  const typed = [{ period: '11/2026', rule: 'Reversed - rule 43', narration: 'typed', amt: [7, 7, 0, 0] }];
+  const revRows = async (bytes: Uint8Array) => {
+    const ard = await Reader.open(bytes);
+    const out: number[] = [];
+    for (let i = 6; i < 20; i++)
+      if (String((await ard.get('Books_Purchase', 'E' + i)).v) === 'REVERSAL')
+        out.push(+(await ard.get('Books_Purchase', 'N' + i)).v!);
+    return out;
+  };
+  const a = await buildWorkbook(atpl, [...files2b, ...g1], '2026-27', {
+    gstin: '27AAACD0000A1Z9',
+    purchases: books,
+    reversals: typed,
+  });
+  assert.deepEqual(await revRows(a.bytes), [7], 'typed line without a workpaper');
+  const b = await buildWorkbook(atpl, [...files2b, ...g1, itcIn], '2026-27', {
+    gstin: '27AAACD0000A1Z9',
+    purchases: books,
+    reversals: typed,
+  });
+  assert.deepEqual(await revRows(b.bytes), [100], 'the Input Reco workpaper wins over typed lines');
+  const c = await buildWorkbook(atpl, [...files2b, ...g1], '2026-27', { gstin: '27AAACD0000A1Z9', purchases: books });
+  assert.deepEqual(await revRows(c.bytes), [], 'nothing typed, nothing added');
+}
+console.log('annual typed reversals ok');
+
 // ---- reversals typed in the Loader are written to the Reversals sheet (replacing lines already there) and read back
 {
   const { readReversals } = await import('../src/reversals');

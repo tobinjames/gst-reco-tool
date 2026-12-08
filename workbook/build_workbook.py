@@ -888,6 +888,9 @@ data_sheet('RAW_2B', 'Filled by the loader from GSTR-2B JSONs (this FY + next FY
 data_sheet('Check_8A', 'Filled by the loader when the portal GSTR-9 Table 8A download (Get 8A Details JSON) is dropped: the ITC the portal counts per document against what this tool counts in 8A (RAW_2B keys 8A / 8A+8C). Credit notes are compared by absolute value.',
            ['Section', 'Supplier GSTIN', 'Supplier name', 'Doc type', 'Doc number', 'Doc date', 'Portal IGST', 'Portal CGST', 'Portal SGST', 'Portal Cess', 'Tool IGST', 'Tool CGST', 'Tool SGST', 'Tool Cess', 'Tool - Portal', 'Status', 'Note'],
            [9, 18, 28, 8, 16, 11, 12, 12, 12, 10, 12, 12, 12, 10, 12, 18, 40])
+data_sheet('Revenue_Compare', 'Filled by the loader from "Compare sales" in the Annual return tab: every invoice, credit note, B2CS and Table 8 row with its books side and its GSTR-1 side, the difference and the reason (yours if you set one, else the tool\'s). Same logic and ids as Rev_Items of the Revenue reco workpaper; values only, so nothing here feeds GSTR-9. Difference = GSTR-1 less books; B2C (small) rows are compared by month, so their row difference is nil.',
+           ['Id', 'Status', 'Customer', 'GSTIN', 'Type', 'Doc type', 'Books no.', 'GSTR-1 no.', 'Books date', 'Books month', 'GSTR-1 section', 'GSTR-1 month', 'Books taxable', 'Books tax', 'GSTR-1 taxable', 'GSTR-1 tax', 'Diff taxable (GSTR-1 - books)', 'Diff tax (GSTR-1 - books)', 'Reason', 'Filing month', 'Remark', 'Match basis'],
+           [14, 16, 26, 18, 10, 8, 14, 14, 11, 9, 11, 9, 13, 12, 13, 12, 14, 14, 26, 10, 30, 22])
 
 # Books_Sales
 SALES_TYPES = ['B2B', 'B2C', 'EXP-WP', 'EXP-WOP', 'SEZ-WP', 'SEZ-WOP', 'DEEMED', 'ADVANCE', 'RCM-SUPPLY', 'ECO-9(5)', 'EXEMPT', 'NIL', 'NON-GST']
@@ -1297,7 +1300,7 @@ for rr in range(5, 5 + len(rows)):
 
 # sheet order & tab colours
 order = ['Instructions', 'Summary', 'Workpapers', 'Basic', '4-5 Outward', '6-8 ITC', '9 & 14 Tax Paid', '10-13 Next FY', '15-16 Other', '17 HSN Outward', '18 HSN Inward',
-         'GSTR-9C', 'Checks', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Check_8A', 'Map', 'Masters']
+         'GSTR-9C', 'Checks', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Check_8A', 'Revenue_Compare', 'Map', 'Masters']
 wb._sheets = [wb[n] for n in order]
 for n in order:
     wb[n].sheet_properties.tabColor = ('2C388E' if n in ('Instructions', 'Summary', 'Workpapers', 'Basic') else '7030A0' if n[0].isdigit() or n == 'GSTR-9C' else
@@ -1390,6 +1393,7 @@ jjfront.add_index(wb, 'GST annual return: GSTR-9 and GSTR-9C',
                    ('RAW_3B_PAY', 'Source data', 'GSTR-3B Table 6.1 payment of tax.'),
                    ('RAW_2B', 'Source data', 'GSTR-2B documents with their GSTR-9 key.'),
                    ('Check_8A', 'Working', 'Portal Table 8A download vs the ITC this tool counts in 8A, document by document.'),
+                   ('Revenue_Compare', 'Working', 'Sales invoice comparison (books vs GSTR-1) from Compare sales, with the reason for each difference.'),
                    ('Map', 'Reference', 'Supply type / document type → GSTR-9 key.'),
                    ('Masters', 'Reference', 'HSN, UQC and rate masters (GSTN offline tool).')],
                   'J&J GST Reco Loader')

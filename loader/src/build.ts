@@ -64,6 +64,8 @@ export interface ReconExtra {
   keywords?: Keywords;
   /** ITC reco: reversals not tied to an invoice, typed in the Loader; written to the Reversals sheet (undefined = leave the sheet as it is) */
   reversals?: { period: string; rule: string; narration: string; amt: number[] }[];
+  /** Annual return: the sales invoice comparison from Compare sales (written to Revenue_Compare) */
+  revenueCompare?: { rows: any[][]; unexplained: number } | null;
 }
 export { LOADER_VERSION } from './version';
 import { LOADER_VERSION } from './version';
@@ -685,6 +687,15 @@ export async function buildWorkbook(
         msg: `Table 8A: ${bad} document(s) differ between the portal and this tool (portal ${c.portalTot.toLocaleString('en-IN')}, tool ${c.toolTot.toLocaleString('en-IN')}). See sheet ${CHECK_8A}`,
       });
   }
+  if (extra.revenueCompare && wb.has('Revenue_Compare')) {
+    await wb.writeRows('Revenue_Compare', 6, extra.revenueCompare.rows);
+    if (extra.revenueCompare.unexplained)
+      warns.push({
+        level: 'warn',
+        file: 'Revenue_Compare',
+        msg: `Compare sales: ${extra.revenueCompare.unexplained} statement(s) (books to GSTR-1, GSTR-1 to GSTR-3B) still have a difference that is not explained. See sheet Revenue_Compare`,
+      });
+  }
   if (wb.has('Recon_Purchases')) {
     if (bp.length && raw2b.length) {
       const notes: string[] = [];
@@ -718,7 +729,7 @@ export async function buildWorkbook(
       rv.warns.forEach(m => warns.push({ level: 'warn', file: 'Reversals', msg: m }));
       const allBooks = await booksOf('Books_Purchase', extra.purchases);
       const oldRev = allBooks.filter(r => r && r[4] === 'REVERSAL');
-      if (catOf.size || rv.lines.length || oldRev.length) {
+      if (catOf.size || rv.lines.length || oldRev.length || (!itcWp && extra.reversals?.length)) {
         const all = allBooks.filter(r => !(r && r[4] === 'REVERSAL'));
         let n = 0;
         const out = all.map(r => {
@@ -737,8 +748,13 @@ export async function buildWorkbook(
           n++;
           return o;
         });
-        const revRows = itcWp ? reversalBooksRows(rv.lines) : oldRev;
-        if (n || revRows.length || oldRev.length) await wb.fillTable('Books_Purchase', 6, [...out, ...revRows], 18);
+        // the Input Reco workpaper's reversals win; else the lines typed in the Loader; else those already in the workbook
+        const typed =
+          !itcWp && extra.reversals
+            ? reversalBooksRows(extra.reversals.map(l => ({ ...l, source: 'Reversals' as const })))
+            : null;
+        const revRows = itcWp ? reversalBooksRows(rv.lines) : (typed ?? oldRev);
+        if (n || revRows.length || oldRev.length || typed) await wb.fillTable('Books_Purchase', 6, [...out, ...revRows], 18);
       }
       notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
       await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows, LEGACY, reviewer.Recon_Purchases), true);
