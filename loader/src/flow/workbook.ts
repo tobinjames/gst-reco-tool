@@ -6,6 +6,7 @@ import { LOADER_VERSION } from '../version';
 import { BUCKETS, BLOCK_LABEL, Block, INTERNAL, PORTAL_LABEL, UNMAPPED, ACC_TYPE_LABEL, bucketOf } from './types';
 import { HEAD_KEYS, HeadK, Result, bucketLabel, ymLabel } from './engine';
 import { FLOW_GUIDE } from './guide';
+import { EntryLink, TieOut } from './links';
 import { BLOCK_NAME, Year } from './year';
 import { Itc3 } from './itc3';
 
@@ -32,6 +33,9 @@ export interface FlowMeta {
   settings?: string[];
   /** notes the preparer wrote on the steps */
   notes?: [string, string][];
+  /** link of every line to its invoice / month total (links.ts); absent in old callers */
+  links?: Map<string, EntryLink>;
+  tie?: TieOut | null;
 }
 
 const HEADS_TXT: Record<HeadK, string> = { IGST: 'IGST', CGST: 'CGST', SGST: 'SGST', CESS: 'Cess', ALL: 'Not split by head' };
@@ -62,6 +66,21 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
   const moveOf = (block: string, bucket: string) => movement.get(`${block}|${code0(bucket)}`) ?? '';
   const hdr = (cols: string[]): C[] => cols.map(c => ({ v: c, s: 'hdr' }));
 
+  // link columns (appended at the right of the line sheets, so no existing column moves)
+  const LINK_H = [
+    'Link to',
+    'Link type',
+    'Linked document',
+    'Return check (2B / GSTR-1)',
+    'Register check (purchase / sales)',
+    'Link status',
+  ];
+  const linkCells = (id: string): C[] => {
+    const L = meta.links?.get(id);
+    return L
+      ? [L.info.reco || L.info.label, L.info.type, L.key, L.returnCheck, L.registerCheck, L.status]
+      : ['', '', '', '', '', ''];
+  };
   // ---- Books_Lines
   const BL_H = 4; // header row
   const books: C[][] = [
@@ -91,6 +110,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       'Narration',
       'Year_Compare movement',
       'ITC vs GSTR-2B',
+      ...LINK_H,
     ]),
   ];
   r.books.forEach((e, i) => {
@@ -122,6 +142,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       l.narration,
       e.where === 'in' && e.block ? moveOf(e.block, e.bucket) : '',
       meta.itc?.entryStatus[e.id]?.text ?? '',
+      ...linkCells(e.id),
     ]);
   });
   // ---- Portal_Lines
@@ -149,6 +170,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       'Flow row',
       'Row amount',
       'Year_Compare movement',
+      ...LINK_H,
     ]),
   ];
   r.portal.forEach((e, i) => {
@@ -177,8 +199,56 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       e.block ? bucketLabel(e.bucket) : 'Discharge of interest / fee (shown in the cash ledger)',
       e.block ? { f: sign === 1 ? `P${row}` : `-P${row}`, v: N(e.effect * sign) } : null,
       e.where === 'in' && e.block ? moveOf(e.block, e.bucket) : '',
+      ...linkCells(e.id),
     ]);
   });
+  // ---- Link_TieOut: ledgers (SUMIFS over the line sheets by link type, month and head) against GSTR-2B / GSTR-1 and the registers
+  const lt: C[][] = [
+    ...title('Tie-out: ledgers, returns and registers'),
+    hdr([
+      'Section',
+      'Month',
+      'Head',
+      'Books',
+      'Portal',
+      'GSTR-2B / GSTR-1',
+      'Register',
+      'Books − portal',
+      'Portal − return',
+      'Books − return',
+      'Return used',
+    ]),
+  ];
+  const TYPE_OF = { ITC: 'itc', Sales: 'sales', Reversal: 'reversal' } as const;
+  (meta.tie?.rows ?? []).forEach((x, i) => {
+    const row = BL_H + 1 + i;
+    const sg = x.section === 'Reversal' ? '-' : '';
+    const crit = (sh: string, mc: string, ic: string) =>
+      `${sg}SUMIFS(${sh}!$P:$P,${sh}!${sh === 'Books_Lines' ? '$Z' : '$W'}:${sh === 'Books_Lines' ? '$Z' : '$W'},"${TYPE_OF[x.section]}",${sh}!$M:$M,$C${row},${sh}!$${mc}:$${mc},$B${row},${sh}!$${ic}:$${ic},"in")`;
+    lt.push([
+      x.section,
+      ymLabel(x.month),
+      x.head,
+      { f: crit('Books_Lines', 'F', 'G'), v: x.books },
+      { f: crit('Portal_Lines', 'H', 'I'), v: x.portal },
+      x.ret,
+      x.reg,
+      { f: `D${row}-E${row}`, v: x.dBooksPortal },
+      x.ret === null ? null : { f: `E${row}-F${row}`, v: x.dPortalRet! },
+      x.ret === null ? null : { f: `D${row}-F${row}`, v: x.dBooksRet! },
+      x.section === 'ITC' ? 'GSTR-2B (period of the return)' : x.section === 'Sales' ? 'GSTR-1 (period of the return)' : '',
+    ]);
+  });
+  if (meta.tie) {
+    lt.push([]);
+    for (const n of meta.tie.notes) lt.push([{ v: n, s: 'note' }]);
+    lt.push([
+      {
+        v: 'Books and Portal are formulas over Books_Lines / Portal_Lines (Link type, month, head, In period). The return and register columns are values read from the GSTR-2B / GSTR-1 files and the registers loaded in the Loader. The register is by invoice month, so a timing difference with the return month is normal. Differences inform only.',
+        s: 'note',
+      },
+    ]);
+  }
   // ---- Balances
   const bal: C[][] = [
     ...title('Opening balances used in the flow'),
@@ -832,7 +902,14 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
           'Purpose',
           'Takes the GST ledgers in the books (ITC, output tax, cash ledger, interest / fees) and the portal Electronic Credit Ledger, Cash Ledger and Liability Register to the same flow: opening, movements, closing. Every difference is explained from the entries, journals are suggested, and the Closing sheet takes the books to the portal.',
         ],
-        ['Start here', 'Summary, then Setup_Checks (fix these first), Year_Compare, ITC_3way, Journals and Closing.'],
+        [
+          'Start here',
+          'Summary, then Setup_Checks (fix these first), Year_Compare, ITC_3way, Link_TieOut, Journals and Closing.',
+        ],
+        [
+          'Links',
+          'Every line carries a link (last six columns of Books_Lines and Portal_Lines): sales to the GSTR-1 / sales register invoice, ITC to the GSTR-2B / purchase register invoice, the rest labelled Payment of tax, Set-off, Refund, Deposit or Fee. Portal lines are checked against GSTR-2B and GSTR-1 by month and head in Link_TieOut. The existing flow row of each line is unchanged.',
+        ],
       ],
     },
     {
@@ -920,6 +997,12 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       about: 'Closing as per books + journals − each remaining difference = closing as per portal. Check must be nil.',
     },
     {
+      name: 'Link_TieOut',
+      role: 'Working',
+      about:
+        'Ledgers against GSTR-2B / GSTR-1 and the registers by month and head; the link of each line is in the last columns of Books_Lines and Portal_Lines.',
+    },
+    {
       name: 'Flow_Books',
       role: 'Working',
       about: 'Opening, movements and closing from the books only (SUMIFS over Books_Lines).',
@@ -959,6 +1042,13 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
     },
     { name: 'Journals', rows: jr, widths: [6, 11, 40, 8, 14, 14, 8, 14, 90], freeze: { row: BL_H } },
     { name: 'Closing', rows: cl, widths: [70, 14, 14, 14, 12, 14, 14, 70], freeze: { row: BL_H, col: 1 }, tab: '2C388E' },
+    {
+      name: 'Link_TieOut',
+      rows: lt,
+      widths: [11, 10, 8, 15, 15, 17, 15, 15, 15, 15, 32],
+      freeze: { row: BL_H },
+      filter: { row: BL_H, cols: 11 },
+    },
     { name: 'Flow_Books', rows: fBooks, widths: [52, 16, 16, 16, 16, 18, 18, 14], freeze: { row: 5, col: 1 }, tab: '2C388E' },
     { name: 'Flow_Portal', rows: fPortal, widths: [52, 16, 16, 16, 16, 18, 18, 14], freeze: { row: 5, col: 1 }, tab: '2C388E' },
     { name: 'Flow_Difference', rows: fDiff, widths: [70, 16, 16, 16, 16, 18, 18, 16], freeze: { row: 5, col: 1 }, tab: '2C388E' },
@@ -978,16 +1068,16 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
     {
       name: 'Books_Lines',
       rows: books,
-      widths: [10, 26, 6, 11, 8, 12, 8, 14, 14, 30, 26, 22, 7, 13, 13, 13, 6, 14, 30, 13, 40, 40, 34, 44],
+      widths: [10, 26, 6, 11, 8, 12, 8, 14, 14, 30, 26, 22, 7, 13, 13, 13, 6, 14, 30, 13, 40, 40, 34, 44, 16, 10, 22, 50, 40, 20],
       freeze: { row: BL_H, col: 1 },
-      filter: { row: BL_H, cols: 24 },
+      filter: { row: BL_H, cols: 30 },
     },
     {
       name: 'Portal_Lines',
       rows: portal,
-      widths: [10, 26, 26, 6, 11, 20, 10, 10, 8, 32, 6, 8, 7, 9, 13, 13, 6, 14, 30, 13, 34],
+      widths: [10, 26, 26, 6, 11, 20, 10, 10, 8, 32, 6, 8, 7, 9, 13, 13, 6, 14, 30, 13, 34, 16, 10, 22, 50, 40, 20],
       freeze: { row: BL_H, col: 1 },
-      filter: { row: BL_H, cols: 21 },
+      filter: { row: BL_H, cols: 27 },
     },
     { name: 'Balances', rows: bal, widths: [8, 6, 8, 34, 50, 18, 16], freeze: { row: BL_H } },
     { name: 'Audit', rows: au, widths: [18, 26, 40, 24, 24, 60], freeze: { row: BL_H } },

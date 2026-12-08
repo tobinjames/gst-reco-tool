@@ -167,6 +167,7 @@ export function helpHtml(): string {
           <li><b>Closing statement:</b> closing per books + journals = adjusted, less each remaining difference, = closing per portal, with a nil check.</li>
         </ol>
       </li>
+      <li><b>Links and Tie-out:</b> every line is linked to its source. A books purchase voucher is linked to its GSTR-2B invoice (and the purchase register when loaded); a books sales voucher to its GSTR-1 invoice (and the sales register). Portal credit-ledger and liability lines are checked against GSTR-2B and GSTR-1 by month and tax head, and ITC reversals against the credit ledger (invoice level lives in Input Reco Reversals and the GSTR-9 category). What is left is labelled Payment of tax, Set-off, Refund, Deposit or Fee. The flow row of each line is unchanged. The Tie-out tab and the Link_TieOut sheet show books, portal, return and register side by side; differences only inform.</li>
       <li><b>Cross-checks:</b> cash ledger against liability paid in cash, credit ledger against liability paid by ITC, credit ledger against GSTR-3B 4C, and liability register against 3B 6.1 (when 3B PDFs are loaded).</li>
     </ol>
     <h3>How a difference gets its reason</h3>
