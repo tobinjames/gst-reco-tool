@@ -935,6 +935,7 @@ const buildNow = async () => {
         legalName: $('legal').value.trim(),
         ...registerRows(fy),
         ...review.extra(),
+        revenueCompare: revenue.compareRows(),
         wpTol: settings.get('annual').wpTol,
       },
     );
@@ -1528,7 +1529,10 @@ const settings = new SettingsCard(
     if (t !== tab) return;
     if (t === 'flow') flow.refresh();
     else if (t === 'revenue') revenue.refresh();
-    else renderSuppliers(); // refreshes the review too
+    else {
+      renderSuppliers(); // refreshes the review too
+      if (t === 'annual') revenue.refresh();
+    }
   },
   box => {
     const h = restoredHtml();
@@ -1649,13 +1653,14 @@ const flow = new FlowTab(
 
 // ---------- revenue reconciliation tab
 const revenue = new RevenueTab(() => ({
-  files: activeFiles('revenue'),
+  // the Annual return tab shows the same comparison ("Compare sales"): its own files and matching rules, the revenue customer rules
+  files: activeFiles(tab === 'annual' ? 'annual' : 'revenue'),
   fy: $('fy').value,
   gstin: clientGstin(),
   legal: String($('legal').value || '').trim(),
-  active: tab === 'revenue',
-  salesRows: () => registerRows($('fy').value, true, 'revenue').sales,
-  match: () => settings.get('revenue').match,
+  active: tab === 'revenue' || tab === 'annual',
+  salesRows: () => registerRows($('fy').value, true, tab === 'annual' ? 'annual' : 'revenue').sales,
+  match: () => settings.get(tab === 'annual' ? 'annual' : 'revenue').match,
   cust: () => settings.get('revenue').cust,
 }));
 

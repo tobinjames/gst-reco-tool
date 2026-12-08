@@ -116,6 +116,14 @@ export const STEPS: Record<TabId, Step[]> = {
       hint: 'Every invoice in your books next to the return. Match by hand or mark RCM.',
       cards: ['rvcard'],
     },
+    {
+      id: 'sales',
+      title: 'Compare sales',
+      hint: 'Every sales invoice next to GSTR-1, as in Revenue reco. Fix a category, match by hand, or set a reason. It goes to the Revenue_Compare sheet.',
+      cards: [],
+      sub: ['rv-b2c', 'rv-items', 'rv-catsum'],
+      help: 'h-annual',
+    },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['c-build'] },
     {
       id: 'json',

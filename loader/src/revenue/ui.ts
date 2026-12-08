@@ -240,6 +240,47 @@ export class RevenueTab {
       <tr><th class="cvl">Customer list<span>optional</span></th><td colspan="13" class="cv ${cl ? 'ok' : 'opt'} wide">${cl ? `✓ ${cl} customers with GSTIN` : '– name + GSTIN of customers: helps when the books have no GSTIN'}</td></tr></table>`;
   }
 
+  /** the compared invoices as values for the Annual return workbook (sheet Revenue_Compare), in the order of Rev_Items; null until a result exists */
+  compareRows(): { rows: any[][]; unexplained: number } | null {
+    const r = this.res;
+    if (!r) return null;
+    const n2 = (v: number) => Math.round(v * 100) / 100;
+    const items = [...r.items].sort(
+      (a, b) =>
+        REASONS.findIndex(x => x.code === a.reason) - REASONS.findIndex(x => x.code === b.reason) ||
+        (a.bYm || a.gYm).localeCompare(b.bYm || b.gYm) ||
+        (a.bNo || a.gNo).localeCompare(b.bNo || b.gNo),
+    );
+    const rows = items.map(it => [
+      it.id,
+      it.status,
+      it.party,
+      it.gstin,
+      it.type,
+      it.dt,
+      it.bNo,
+      it.gNo,
+      it.bDate,
+      ymLabel(it.bYm),
+      it.gSection,
+      ymLabel(it.gYm),
+      it.hasB ? n2(it.b[0]) : 0,
+      it.hasB ? n2(it.b[1]) : 0,
+      n2(it.g[0]),
+      n2(it.g[1]),
+      it.reason === 'B2C' ? 0 : n2(it.g[0] - it.b[0]),
+      it.reason === 'B2C' ? 0 : n2(it.g[1] - it.b[1]),
+      REASON[it.reason].label,
+      ymLabel(it.kind === 'nil' ? (it.hasB ? it.cm : '') : it.b2cMonth),
+      it.remark,
+      it.basis,
+    ]);
+    const unexplained = [...r.st1, ...r.st2].filter(
+      l => l.kind === 'unexplained' && Math.abs(l.amt[0]) + Math.abs(l.amt[1]) >= 1,
+    ).length;
+    return { rows, unexplained };
+  }
+
   /** one line for the status strip on the Results step */
   summary(): { level: 'ok' | 'warn' | 'bad'; text: string } | null {
     const r = this.res;
