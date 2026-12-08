@@ -6,6 +6,7 @@ import { G1File, isGstr1, processGstr1 } from './gstr1';
 import { is2b, process2b } from './gstr2b';
 import { ThreeB } from './gstr3b';
 import { readTable } from './register';
+import { previewOf } from './detect';
 import { LedgerInfo, parseLedgerMaster } from './glpurchases';
 import { parsePortal, portalKindOf } from './flow/portal';
 import { looksLikeBooks, parseBooks } from './flow/books';
@@ -99,6 +100,8 @@ export interface InFile {
   customers?: { name: string; gstin: string }[];
   /** ledger master (ledger, group, GSTIN): says which ledgers are suppliers and gives their GSTIN, for purchases built from a GL dump */
   master?: LedgerInfo[];
+  /** first rows of a table file, for the check panel */
+  preview?: any[][];
   /** the file as dropped (kept so a workbook can carry its source files; not for workbooks) */
   raw?: Uint8Array;
   /** a workbook written by the tool: the settings, choices and source files saved in it */
@@ -228,6 +231,13 @@ export async function classify(
   const out = await classifyInner(name, isZip ? bytes : bytes.slice(), parsePdf);
   if (!isZip) {
     out.forEach(f => (f.hash = h));
+    if (/\.(xlsx|csv)$/i.test(name))
+      try {
+        const sh = (await readTable(name, bytes)).find(x => x.rows.some(r => (r || []).some(v => String(v ?? '').trim())));
+        if (sh) for (const f of out) f.preview = previewOf(sh.rows);
+      } catch {
+        /* no preview */
+      }
     for (const f of out) if (!WORKBOOK_KINDS.includes(f.kind) && f.kind !== 'Unknown') f.raw = bytes;
   }
   return out;
