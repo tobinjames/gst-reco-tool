@@ -269,6 +269,8 @@ console.log('flow: all checks passed', r.items.length, 'items');
 
 // workbook: written with cached values; scripts/flow_recalc.py recalculates it in LibreOffice and compares
 import { flowWorkbook } from '../src/flow/workbook';
+import { buildLinks } from '../src/flow/links';
+const LK = buildLinks(r, inp, { itc: i3, g1: null, salesReg: null, purReg: null });
 import { writeFileSync } from 'fs';
 const wbBytes = await flowWorkbook(r, {
   gstin: '32AAACJ1234K1Z5',
@@ -281,6 +283,8 @@ const wbBytes = await flowWorkbook(r, {
   files: [{ name: 'demo_credit_ledger.csv', kind: 'Electronic Credit Ledger', note: '' }],
   year: y,
   itc: i3,
+  links: LK.byId,
+  tie: LK.tie,
 });
 if (process.env.OUT) {
   writeFileSync(process.env.OUT, wbBytes);

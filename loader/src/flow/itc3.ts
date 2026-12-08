@@ -33,6 +33,13 @@ export interface EntryStatus {
   kind: 'matched' | 'differs' | 'booksOnly' | 'noInvoice' | 'other';
   /** short words for the screen and the workbook */
   text: string;
+  /** the invoice the line is linked to: books invoice no., the 2B invoice no., and the tax on each side */
+  bNo?: string;
+  rNo?: string;
+  bTax?: number;
+  rTax?: number;
+  /** purchase register check (only when a register is loaded): found / tax differs / not found */
+  pr?: { kind: 'ok' | 'diff' | 'miss'; text: string };
 }
 export interface Itc3 {
   books: BridgeLine[];
@@ -44,6 +51,8 @@ export interface Itc3 {
   entryStatus: Record<string, EntryStatus>;
   register?: { register: number; books: number };
   notes: string[];
+  /** GSTR-2B tax of the period by return month and head (`YYYY-MM|HEAD`) */
+  b2bMH: Map<string, number>;
 }
 const z4 = (): H4 => ({ IGST: 0, CGST: 0, SGST: 0, CESS: 0 });
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -151,6 +160,7 @@ export function itcThreeWay(
   const pool = raw2b.filter(x => x && inP(ymOfPeriod(String(x[8]))));
   const b2bTot = z4();
   const b2bByM = new Map<Ym, number>();
+  const b2bMH = new Map<string, number>(); // `${month}|${head}` → 2B tax
   for (const x of pool) {
     if (
       !['B2B', 'B2BA', 'CDNR', 'CDNRA', 'ECOM', 'ECOMA', 'IMPG', 'IMPGSEZ', 'ISD', 'ISDA'].includes(String(x[9])) ||
@@ -163,6 +173,7 @@ export function itcThreeWay(
     add(b2bTot, a);
     const m = ymOfPeriod(String(x[8]));
     b2bByM.set(m, r2((b2bByM.get(m) || 0) + t4(a)));
+    for (const h of HEADS) b2bMH.set(`${m}|${h}`, r2((b2bMH.get(`${m}|${h}`) || 0) + a[h]));
   }
   // ---- match invoices (books period vs 2B period, both sides restricted to the period)
   const rec = reconPurchases(bookRows, pool, inp.fy, ny, new Map(), new Map(), notes, match);
@@ -188,7 +199,11 @@ export function itcThreeWay(
         : st === 'In books, not in 2B'
           ? { kind: 'booksOnly', text: 'Not in 2B: do not claim yet' }
           : { kind: 'other', text: st };
-      for (const id of eids) entryStatus[id] = x;
+      x.bNo = String(row[4] || '');
+      x.rNo = String(row[5] || '');
+      x.bTax = r2(tBook);
+      x.rTax = r2(tTwoB);
+      for (const id of eids) entryStatus[id] = { ...x };
     }
     const B: H4 = { CGST: +row[9] || 0, SGST: +row[10] || 0, IGST: +row[11] || 0, CESS: +row[12] || 0 };
     const R: H4 = { CGST: +row[14] || 0, SGST: +row[15] || 0, IGST: +row[16] || 0, CESS: +row[17] || 0 };
@@ -333,7 +348,35 @@ export function itcThreeWay(
           )
       : n,
   );
-  return { books, claim, months, invoices, nonInvoice, entryStatus, register: regCheck, notes: out };
+  // ---- purchase register: each linked books invoice is looked up by invoice no. (a register is optional)
+  if (register?.length) {
+    const nk = (x: unknown) =>
+      String(x ?? '')
+        .replace(/[^a-z0-9]/gi, '')
+        .toLowerCase()
+        .replace(/^0+/, '');
+    const prTax = new Map<string, number>();
+    for (const x of register) {
+      if (!x) continue;
+      const k = nk(x[1]);
+      if (k) prTax.set(k, r2((prTax.get(k) || 0) + Math.abs((+x[13] || 0) + (+x[14] || 0) + (+x[15] || 0) + (+x[16] || 0))));
+    }
+    for (const [ref, ids] of refEntries) {
+      const t = prTax.get(nk(ref));
+      for (const id of ids) {
+        const st = entryStatus[id];
+        if (!st) continue;
+        const own = Math.abs(st.bTax ?? t4(z4()));
+        st.pr =
+          t === undefined
+            ? { kind: 'miss', text: 'Not in purchase register' }
+            : st.bTax !== undefined && Math.abs(t - st.bTax) > match.tol
+              ? { kind: 'diff', text: `In purchase register, tax differs (register ${t}, books ${r2(own)})` }
+              : { kind: 'ok', text: 'In purchase register' };
+      }
+    }
+  }
+  return { books, claim, months, invoices, nonInvoice, entryStatus, register: regCheck, notes: out, b2bMH };
 }
 const neg = (a: H4): H4 => ({ IGST: -a.IGST, CGST: -a.CGST, SGST: -a.SGST, CESS: -a.CESS });
 export { ymLabel };

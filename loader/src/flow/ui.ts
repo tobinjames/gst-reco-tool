@@ -45,6 +45,8 @@ import {
 import { AuditRow, flowWorkbook } from './workbook';
 import { BLOCK_NAME, Comp, Journal, JournalEdits, Leg, Year, legSig, yearRecon } from './year';
 import { BridgeLine, Itc3, itcThreeWay } from './itc3';
+import { EntryLink, TieOut, buildLinks } from './links';
+import { processGstr1 } from '../gstr1';
 import { process2b } from '../gstr2b';
 import { msHtml, wireMs, chipsHtml, wireFpop, filtersOpen, setFiltersOpen, filtToggleHtml, MsUi, num } from '../multiselect';
 import { esc, fyShift, inr, keepScroll, store } from '../util';
@@ -84,6 +86,8 @@ export interface Ctx {
   legal: string;
   active: boolean;
   /** purchase register rows (optional cross-check) */ register?: () => any[][] | undefined;
+  /** sales register rows (optional: sales lines are linked to its invoices) */
+  salesRegister?: () => any[][] | undefined;
   /** the tab's matching settings */
   settings?: () => Settings;
 }
@@ -125,6 +129,10 @@ export class FlowTab {
   private res: Result | null = null;
   private year: Year | null = null;
   private itc: Itc3 | null = null;
+  private links = new Map<string, EntryLink>();
+  private tie: TieOut | null = null;
+  private g1Key = '';
+  private g1raw: any[][] = [];
   private inp: Inputs | null = null;
   private ledgerNames: Record<string, string> = {};
   constructor(
@@ -197,6 +205,12 @@ export class FlowTab {
         l => l.kind === 'unexplained' && Object.values(l.amt as Record<string, number>).some(v => Math.abs(v) >= 0.5),
       ).length;
     const bad = this.res.checks.filter(c => !c.ok).length;
+    const tieN = this.tie?.differing ?? 0;
+    if (!unx && !bad && tieN)
+      return {
+        level: 'warn',
+        text: `Every difference is explained, but ${tieN} month / tax head line(s) differ from GSTR-1 or GSTR-2B. Open the Tie-out tab.`,
+      };
     if (unx || bad)
       return {
         level: 'bad',
@@ -293,6 +307,48 @@ export class FlowTab {
     }
     this.year = this.res ? yearRecon(this.res, this.inp, { has2b: raw2b.length > 0, journalEdits: this.st.jed }) : null;
     this.itc = this.res && raw2b.length ? itcThreeWay(this.res, this.inp, raw2b, reg, c.settings?.().match) : null;
+    // links: every line to its 2B / GSTR-1 invoice (books) or month and head total (portal), registers as a second check
+    const g1f = c.files.filter(f => f.kind === 'GSTR-1' && f.json);
+    const gk = g1f.map(f => f.hash || f.name).join('|') + '|' + c.fy;
+    if (gk !== this.g1Key) {
+      this.g1Key = gk;
+      try {
+        this.g1raw = g1f.length
+          ? processGstr1(
+              g1f.map(f => ({ name: f.name, json: f.json })),
+              c.fy,
+              fyShift(c.fy, 1),
+              [],
+            ).rows.map(x => [x.key, ...x.amt, ...x.info])
+          : [];
+      } catch {
+        this.g1raw = [];
+      }
+    }
+    let salesReg: any[][] | undefined;
+    try {
+      salesReg = c.salesRegister?.();
+    } catch {
+      salesReg = undefined;
+    }
+    if (this.res) {
+      const L = buildLinks(
+        this.res,
+        this.inp!,
+        {
+          itc: this.itc,
+          g1: this.g1raw.length ? this.g1raw : null,
+          salesReg: salesReg?.length ? salesReg : null,
+          purReg: reg?.length ? reg : null,
+        },
+        this.inp!.opts?.tol ?? 1,
+      );
+      this.links = L.byId;
+      this.tie = L.tie;
+    } else {
+      this.links = new Map();
+      this.tie = null;
+    }
     this.renderPortal(portal);
     this.renderBooks(books, accs, regs);
     this.renderBalances(books, portal);
@@ -301,6 +357,7 @@ export class FlowTab {
     this.renderLines();
     this.renderReasons();
     this.renderChecks();
+    this.renderTie();
     $('flBuild').disabled = !this.res;
     this.save();
   }
@@ -958,6 +1015,65 @@ export class FlowTab {
     if (clr) clr.hidden = !(chips.length || F.cat.size || F.q);
   }
 
+  /** the "Linked to" cell: type, invoice, the return check and the register check */
+  private linkCell(id: string): string {
+    const L = this.links.get(id);
+    if (!L) return '';
+    const cls = { ok: 'ok-text', diff: 'warn-warn', miss: 'warn-error', none: 'muted', res: 'muted' }[L.kind];
+    return `<span class="tag">${esc(L.info.label)}</span> <span class="${cls}" style="font-size:11.5px">${esc(L.status)}</span>${L.key ? `<div style="font-size:11.5px">${esc(L.key)}</div>` : ''}${L.returnCheck ? `<div class="muted" style="font-size:11.5px">${esc(L.returnCheck)}</div>` : ''}${L.registerCheck ? `<div class="muted" style="font-size:11.5px">${esc(L.registerCheck)}</div>` : ''}`;
+  }
+
+  private renderTie() {
+    const box = document.getElementById('flTie');
+    if (!box) return;
+    const t = this.tie;
+    if (!t || !this.res) {
+      box.innerHTML = '<p class="muted">Add the portal ledgers and the books GST ledgers first.</p>';
+      return;
+    }
+    const c = t.counts;
+    const cell = (v: number | null) => (v === null ? '<td class="r muted">–</td>' : `<td class="r">${fmt(v)}</td>`);
+    const dif = (v: number | null) =>
+      v === null
+        ? '<td class="r muted">–</td>'
+        : `<td class="r ${Math.abs(v) > 1 ? 'warn-warn' : 'ok-text'}">${Math.abs(v) > 1 ? fmt(v) : '✓'}</td>`;
+    const blocks: [string, string, string, string][] = [
+      ['ITC', 'ITC availed: books ledger, credit ledger and GSTR-2B', 'GSTR-2B', 'Purchase register'],
+      ['Sales', 'Output tax: books ledger, liability register and GSTR-1', 'GSTR-1', 'Sales register'],
+      [
+        'Reversal',
+        'ITC reversed: books ledger against the credit ledger (invoice level: Input Reco Reversals and GSTR-9 category)',
+        '',
+        '',
+      ],
+    ];
+    const body = blocks
+      .map(([sec, title, retN, regN]) => {
+        const rows = t.rows.filter(x => x.section === sec);
+        if (!rows.length) return '';
+        const showOnlyDiff = this.open.has('tie:diff');
+        const shown = showOnlyDiff
+          ? rows.filter(x => (x.dPortalRet !== null && Math.abs(x.dPortalRet) > 1) || Math.abs(x.dBooksPortal) > 1)
+          : rows;
+        return `<p class="grp">${esc(title)}</p><div class="tablewrap"><table class="fl"><tr><th>Month</th><th>Head</th><th class="r">Books</th><th class="r">Portal</th>${retN ? `<th class="r">${retN}</th>` : ''}${regN ? `<th class="r">${regN}</th>` : ''}<th class="r">Books − portal</th>${retN ? `<th class="r">Portal − ${retN}</th><th class="r">Books − ${retN}</th>` : ''}</tr>${
+          shown
+            .map(
+              x =>
+                `<tr><td>${ymLabel(x.month)}</td><td>${x.head}</td>${cell(x.books)}${cell(x.portal)}${retN ? cell(x.ret) : ''}${regN ? cell(x.reg) : ''}${dif(x.dBooksPortal)}${retN ? dif(x.dPortalRet) + dif(x.dBooksRet) : ''}</tr>`,
+            )
+            .join('') || '<tr><td colspan="9" class="muted">Nothing differs.</td></tr>'
+        }</table></div>`;
+      })
+      .join('');
+    box.innerHTML = `<p>${c.linked} line(s) linked to an invoice or agreeing with the return · ${c.differs} with a difference · ${c.notFound} not found or not classified · ${c.residual} payment, set-off, refund, deposit or fee lines (no reco).</p>
+      ${t.notes.map(n => `<p class="warn-warn">${esc(n)}</p>`).join('')}
+      <p><button class="small ${this.open.has('tie:diff') ? '' : 'ghost'}" id="flTieDiff">${this.open.has('tie:diff') ? 'Showing only differences' : 'Show only differences'}</button></p>${body || '<p class="muted">No sales or ITC entries in the period.</p>'}`;
+    $('flTieDiff').onclick = () => {
+      this.open.has('tie:diff') ? this.open.delete('tie:diff') : this.open.add('tie:diff');
+      this.renderTie();
+    };
+  }
+
   private drawLines() {
     this.drawLineChips();
     keepScroll(() => this.drawLinesNow());
@@ -978,12 +1094,18 @@ export class FlowTab {
       un: all.filter(e => e.bucket === UNMAPPED).length,
       chg: all.filter(changed).length,
       auto: all.filter(e => !changed(e) && e.bucket !== UNMAPPED).length,
+      'lk:ok': all.filter(e => this.links.get(e.id)?.kind === 'ok').length,
+      'lk:diff': all.filter(e => this.links.get(e.id)?.kind === 'diff').length,
+      'lk:miss': all.filter(e => this.links.get(e.id)?.kind === 'miss').length,
     };
     const chips: [string, string][] = [
       ['all', 'All'],
       ['un', 'Needs a flow row'],
       ['chg', 'Changed by you'],
       ['auto', 'Worked out by the Loader'],
+      ['lk:ok', 'Linked to an invoice'],
+      ['lk:diff', 'Link: tax differs'],
+      ['lk:miss', 'Not found in 2B / GSTR-1'],
     ];
     $('flLChips').innerHTML = chips
       .map(
@@ -1024,6 +1146,7 @@ export class FlowTab {
         if (mn !== null && Math.abs(v) < mn - 0.005) return false;
         if (mx !== null && Math.abs(v) > mx + 0.005) return false;
       }
+      if (F.status.startsWith('lk:') && this.links.get(e.id)?.kind !== F.status.slice(3)) return false;
       if (F.status === 'un' && e.bucket !== UNMAPPED) return false;
       if (F.status === 'chg' && !changed(e)) return false;
       if (F.status === 'auto' && (changed(e) || e.bucket === UNMAPPED)) return false;
@@ -1045,10 +1168,10 @@ export class FlowTab {
         <td class="nw">${esc(l.date)}</td><td>${esc(l.vchType)} ${esc(l.vchNo)}</td><td>${esc(l.party) || '<span class="muted">(no party)</span>'}${l.narration ? `<div class="muted" style="font-size:12px">${esc(l.narration.slice(0, 90))}</div>` : ''}</td>
         <td>${esc(l.account)}</td><td>${e.head}</td><td class="r">${fmt(val(e))}</td>
         <td><span class="muted">${esc(bucketLabel(e.auto))}</span><div class="muted" style="font-size:11.5px">${esc(by ? 'worked out before your change' : e.rule)}</div></td>
-        <td>${by ? `<span class="tag ok-tag">${esc(bucketLabel(e.bucket))}</span><div class="muted" style="font-size:11.5px">changed by you${o?.remark ? `: ${esc(o.remark)}` : ''}</div>` : e.bucket === UNMAPPED ? '<span class="tag" style="color:var(--err);background:var(--err-bg)">Not classified</span>' : `<span class="tag">${esc(bucketLabel(e.bucket))}</span>`}</td></tr>`;
+        <td>${by ? `<span class="tag ok-tag">${esc(bucketLabel(e.bucket))}</span><div class="muted" style="font-size:11.5px">changed by you${o?.remark ? `: ${esc(o.remark)}` : ''}</div>` : e.bucket === UNMAPPED ? '<span class="tag" style="color:var(--err);background:var(--err-bg)">Not classified</span>' : `<span class="tag">${esc(bucketLabel(e.bucket))}</span>`}</td><td>${this.linkCell(e.id)}</td></tr>`;
     };
     $('flLTbl').innerHTML =
-      `<div class="tablewrap" style="max-height:560px;overflow:auto"><table class="fl"><tr><th><input type="checkbox" id="flLAll" ${allSel ? 'checked' : ''} aria-label="Select all shown lines"/></th><th>Date</th><th>Voucher</th><th>Party and narration</th><th>Account</th><th>Head</th><th class="r">Amount</th><th>Worked out</th><th>Flow row now</th></tr>${shown.map(rowH).join('') || '<tr><td colspan="9" class="muted">No lines match these filters.</td></tr>'}</table></div>
+      `<div class="tablewrap" style="max-height:560px;overflow:auto"><table class="fl"><tr><th><input type="checkbox" id="flLAll" ${allSel ? 'checked' : ''} aria-label="Select all shown lines"/></th><th>Date</th><th>Voucher</th><th>Party and narration</th><th>Account</th><th>Head</th><th class="r">Amount</th><th>Worked out</th><th>Flow row now</th><th>Linked to</th></tr>${shown.map(rowH).join('') || '<tr><td colspan="10" class="muted">No lines match these filters.</td></tr>'}</table></div>
       <p class="muted" style="margin:6px 0">${list.length} line${list.length === 1 ? '' : 's'} · total ${fmt(r2(list.reduce((s, e) => s + val(e), 0)))}${list.length > shown.length ? ` · <button class="link" id="flLMore">show ${Math.min(200, list.length - shown.length)} more</button>` : ''}</p>`;
     const more = document.getElementById('flLMore');
     if (more)
@@ -1182,26 +1305,12 @@ export class FlowTab {
       ),
       prev = monthsOf(`${+this.inp!.fy.slice(0, 4) - 1}-${this.inp!.fy.slice(2, 4)}`).slice(-3);
     const periodOpts = [...prev, ...months, ...nextMonths];
-    // ITC availed: where the line stands against GSTR-2B (matched invoice by invoice, as in section 3)
-    const TWOB_CLS = {
-      matched: 'ok-text',
-      differs: 'warn-warn',
-      booksOnly: 'warn-error',
-      noInvoice: 'warn-warn',
-      other: 'muted',
-    };
-    const twoB = (e: BEntry) => {
-      const x = this.itc?.entryStatus[e.id];
-      return x
-        ? `<div class="${TWOB_CLS[x.kind]}" style="font-size:11.5px">${x.kind === 'matched' ? '✓ ' : ''}${esc(x.text)}</div>`
-        : '';
-    };
     const bookRow = (e: BEntry) => {
       const ov = this.st.ov[e.id],
         editing = this.editing === e.id,
         l = e.line;
       const val = (bucketOf(e.bucket)?.sign ?? 1) * e.effect;
-      let h = `<tr><td>${esc(l.date)}</td><td>${esc(l.vchType)} ${esc(l.vchNo)}</td><td>${esc(l.party)}</td><td>${esc(l.account)}</td><td>${e.head}</td><td class="r">${fmt(val)}</td><td>${esc(bucketLabel(e.bucket))}<div class="muted" style="font-size:11.5px">${ov ? 'changed by you' : esc(e.rule)}${e.month !== ymOfDate(l.date) ? ` · compared with ${ymLabel(e.month)}` : ''}</div>${twoB(e)}</td>
+      let h = `<tr><td>${esc(l.date)}</td><td>${esc(l.vchType)} ${esc(l.vchNo)}</td><td>${esc(l.party)}</td><td>${esc(l.account)}</td><td>${e.head}</td><td class="r">${fmt(val)}</td><td>${esc(bucketLabel(e.bucket))}<div class="muted" style="font-size:11.5px">${ov ? 'changed by you' : esc(e.rule)}${e.month !== ymOfDate(l.date) ? ` · compared with ${ymLabel(e.month)}` : ''}</div></td><td>${this.linkCell(e.id)}</td>
         <td class="act"><button class="link" data-edit="${esc(e.id)}">${editing ? 'close' : 'change'}</button></td></tr>`;
       if (editing) {
         const allowed = allowedBuckets(e.accType);
@@ -1222,14 +1331,14 @@ export class FlowTab {
       const pl = r.portal.filter(
         p => p.where === 'in' && p.block && p.month === m && c.buckets.includes(keyOf(p.block, p.bucket)),
       );
-      return `<div class="item-in">${bl.length ? `<p class="grp">Books lines</p><div class="tablewrap"><table class="fl"><tr><th>Date</th><th>Voucher</th><th>Party / particulars</th><th>Account</th><th>Head</th><th class="r">Amount</th><th>Flow row</th><th></th></tr>${bl.slice(0, 200).map(bookRow).join('')}</table></div>${bl.length > 200 ? `<p class="muted">First 200 of ${bl.length}; all of them are in Books_Lines.</p>` : ''}` : '<p class="muted">No books lines in this month.</p>'}
+      return `<div class="item-in">${bl.length ? `<p class="grp">Books lines</p><div class="tablewrap"><table class="fl"><tr><th>Date</th><th>Voucher</th><th>Party / particulars</th><th>Account</th><th>Head</th><th class="r">Amount</th><th>Flow row</th><th>Linked to</th><th></th></tr>${bl.slice(0, 200).map(bookRow).join('')}</table></div>${bl.length > 200 ? `<p class="muted">First 200 of ${bl.length}; all of them are in Books_Lines.</p>` : ''}` : '<p class="muted">No books lines in this month.</p>'}
         ${
           pl.length
-            ? `<p class="grp">Portal lines</p><div class="tablewrap"><table class="fl"><tr><th>Ledger</th><th>Date</th><th>Reference</th><th>Description</th><th>Head</th><th>Part</th><th class="r">Amount</th></tr>${pl
+            ? `<p class="grp">Portal lines</p><div class="tablewrap"><table class="fl"><tr><th>Ledger</th><th>Date</th><th>Reference</th><th>Description</th><th>Head</th><th>Part</th><th class="r">Amount</th><th>Linked to</th></tr>${pl
                 .slice(0, 200)
                 .map(
                   p =>
-                    `<tr><td>${PORTAL_LABEL[p.kind]}</td><td>${esc(p.date)}</td><td>${esc(p.ref)}</td><td>${esc(p.desc)}${p.used && p.used !== '-' ? ` (${esc(p.used)})` : ''}</td><td>${p.head}</td><td>${p.comp}</td><td class="r">${fmt(p.amount)}</td></tr>`,
+                    `<tr><td>${PORTAL_LABEL[p.kind]}</td><td>${esc(p.date)}</td><td>${esc(p.ref)}</td><td>${esc(p.desc)}${p.used && p.used !== '-' ? ` (${esc(p.used)})` : ''}</td><td>${p.head}</td><td>${p.comp}</td><td class="r">${fmt(p.amount)}</td><td>${this.linkCell(p.id)}</td></tr>`,
                 )
                 .join('')}</table></div>`
             : '<p class="muted">No portal lines in this month.</p>'
@@ -1804,6 +1913,8 @@ export class FlowTab {
         notes: collectNotes('flow', c.gstin, c.fy),
         year: this.year,
         itc: this.itc,
+        links: this.links,
+        tie: this.tie,
         settings: c.settings ? describe('flow', c.settings()) : undefined,
         files: c.files
           .filter(f => ['Portal ledger', 'Books ledger', 'GSTR-3B'].includes(f.kind))
