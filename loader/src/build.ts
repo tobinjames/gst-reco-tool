@@ -729,7 +729,7 @@ export async function buildWorkbook(
       rv.warns.forEach(m => warns.push({ level: 'warn', file: 'Reversals', msg: m }));
       const allBooks = await booksOf('Books_Purchase', extra.purchases);
       const oldRev = allBooks.filter(r => r && r[4] === 'REVERSAL');
-      if (catOf.size || rv.lines.length || oldRev.length) {
+      if (catOf.size || rv.lines.length || oldRev.length || (!itcWp && extra.reversals?.length)) {
         const all = allBooks.filter(r => !(r && r[4] === 'REVERSAL'));
         let n = 0;
         const out = all.map(r => {
@@ -748,8 +748,13 @@ export async function buildWorkbook(
           n++;
           return o;
         });
-        const revRows = itcWp ? reversalBooksRows(rv.lines) : oldRev;
-        if (n || revRows.length || oldRev.length) await wb.fillTable('Books_Purchase', 6, [...out, ...revRows], 18);
+        // the Input Reco workpaper's reversals win; else the lines typed in the Loader; else those already in the workbook
+        const typed =
+          !itcWp && extra.reversals
+            ? reversalBooksRows(extra.reversals.map(l => ({ ...l, source: 'Reversals' as const })))
+            : null;
+        const revRows = itcWp ? reversalBooksRows(rv.lines) : (typed ?? oldRev);
+        if (n || revRows.length || oldRev.length || typed) await wb.fillTable('Books_Purchase', 6, [...out, ...revRows], 18);
       }
       notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
       await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows, LEGACY, reviewer.Recon_Purchases), true);

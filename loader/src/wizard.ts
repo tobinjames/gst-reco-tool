@@ -84,7 +84,7 @@ export const STEPS: Record<TabId, Step[]> = {
       id: 'compare',
       title: 'Compare invoices',
       hint: 'Every invoice in your books next to the return. Match by hand or mark RCM.',
-      cards: ['rvcard'],
+      cards: ['rvcard', 'revcard'],
     },
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['c-build'] },
   ],
@@ -114,7 +114,7 @@ export const STEPS: Record<TabId, Step[]> = {
       id: 'compare',
       title: 'Compare invoices',
       hint: 'Every invoice in your books next to the return. Match by hand or mark RCM.',
-      cards: ['rvcard'],
+      cards: ['rvcard', 'revcard'],
     },
     {
       id: 'sales',
