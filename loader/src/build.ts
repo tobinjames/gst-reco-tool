@@ -64,6 +64,8 @@ export interface ReconExtra {
   keywords?: Keywords;
   /** ITC reco: reversals not tied to an invoice, typed in the Loader; written to the Reversals sheet (undefined = leave the sheet as it is) */
   reversals?: { period: string; rule: string; narration: string; amt: number[] }[];
+  /** Annual return: the sales invoice comparison from Compare sales (written to Revenue_Compare) */
+  revenueCompare?: { rows: any[][]; unexplained: number } | null;
 }
 export { LOADER_VERSION } from './version';
 import { LOADER_VERSION } from './version';
@@ -683,6 +685,15 @@ export async function buildWorkbook(
         level: 'warn',
         file: f8a[0].name,
         msg: `Table 8A: ${bad} document(s) differ between the portal and this tool (portal ${c.portalTot.toLocaleString('en-IN')}, tool ${c.toolTot.toLocaleString('en-IN')}). See sheet ${CHECK_8A}`,
+      });
+  }
+  if (extra.revenueCompare && wb.has('Revenue_Compare')) {
+    await wb.writeRows('Revenue_Compare', 6, extra.revenueCompare.rows);
+    if (extra.revenueCompare.unexplained)
+      warns.push({
+        level: 'warn',
+        file: 'Revenue_Compare',
+        msg: `Compare sales: ${extra.revenueCompare.unexplained} statement(s) (books to GSTR-1, GSTR-1 to GSTR-3B) still have a difference that is not explained. See sheet Revenue_Compare`,
       });
   }
   if (wb.has('Recon_Purchases')) {
