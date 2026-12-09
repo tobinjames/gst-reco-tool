@@ -64,6 +64,8 @@
    "twoBOnly": [378, 378, 0, 0],
    "valueDiff": [0, 0, 0, 0]
   },
-  "warnings": []
+  "warnings": [
+   "info: No GSTR-3B loaded: the GSTR-3B check on GSTR9_Bridge stays empty (drop the GSTR-3B PDFs of the year to fill it)"
+  ]
  }
 }

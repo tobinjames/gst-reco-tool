@@ -96,9 +96,29 @@ export function layoutOf(rows: any[][]): Layout | null {
           ref: at('reference number'),
         },
       };
-    const d = at('date', 'voucher date', 'txn date', 'transaction date'),
-      dr = H.findIndex(h => /^(debit|dr)( amount)?$/.test(h)),
-      cr = H.findIndex(h => /^(credit|cr)( amount)?$/.test(h));
+    const d = at('date', 'voucher date', 'txn date', 'transaction date', 'posting date'),
+      dr = H.findIndex(h => /^(debit|dr)( amount)?( inr| rs| ₹)?$/.test(h)),
+      cr = H.findIndex(h => /^(credit|cr)( amount)?( inr| rs| ₹)?$/.test(h));
+    // ERPNext / Frappe style General Ledger (Posting Date, Account, Debit (INR), Credit (INR), Voucher Type, Voucher No...): every line names its own account
+    const acc = at('account', 'account name', 'gl account');
+    if (d >= 0 && dr >= 0 && cr >= 0 && acc >= 0 && at('voucher type', 'vch type', 'transaction type') >= 0)
+      return {
+        fmt: 'zoho-gl',
+        header: i,
+        col: {
+          account: acc,
+          debit: dr,
+          credit: cr,
+          vchType: at('voucher type', 'vch type', 'transaction type'),
+          vkey: at('voucher no', 'vch no', 'voucher number'),
+          date: d,
+          vchNo: at('voucher no', 'vch no', 'voucher number'),
+          party: at('party', 'against account'),
+          narration: at('remarks', 'narration', 'notes'),
+          group: at('account type'),
+          ref: at('supplier invoice no', 'bill no', 'reference number'),
+        },
+      };
     const part = at('particulars', 'account', 'transaction details', 'details', 'description', 'ledger');
     if (d >= 0 && dr >= 0 && cr >= 0 && part >= 0 && !H.some(h => /taxable|invoice value|hsn/.test(h)))
       return {
@@ -291,7 +311,7 @@ export function guessAccount(n: string): AccGuess {
   if (/\brefund\b/i.test(n)) return { type: 'refund_recv', head: head || 'ALL' };
   if (/\b(rcm|reverse charge)\b/i.test(n) && /\b(payable|output|liability)\b/i.test(n))
     return { type: 'rcm_payable', head: head || '' };
-  if (/\b(input|itc|receivable|credit)\b/i.test(n)) return { type: 'input', head: head || '' };
+  if (/\b(input|itc|credit)\b|rec[ei]{1,2}vable/i.test(n)) return { type: 'input', head: head || '' };
   if (/\boutput\b/i.test(n)) return { type: 'output', head: head || '' };
   if (/\b(payable|liability)\b/i.test(n)) return { type: head ? 'output' : 'payable', head: head || 'ALL' };
   return { type: head ? 'output' : 'ignore', head: head || '' };

@@ -5,14 +5,17 @@ import { step } from './progress';
 import { G1File, isGstr1, processGstr1 } from './gstr1';
 import { is2b, process2b } from './gstr2b';
 import { ThreeB } from './gstr3b';
-import { readTable } from './register';
+import { SALES_TYPE_CODES, readTable } from './register';
+import { previewOf } from './detect';
+import { LedgerInfo, parseLedgerMaster } from './glpurchases';
 import { parsePortal, portalKindOf } from './flow/portal';
 import { looksLikeBooks, parseBooks } from './flow/books';
 import { parseCustomerList } from './revenue/customers';
 import { BookFile, PORTAL_LABEL, PortalLedger } from './flow/types';
 import { isPortal9, processPortal9 } from './portal9';
+import { CHECK_8A, compare8A, isPortal8A, processPortal8A } from './check8a';
 import { RawRow, Warn, fyOfDate, fyOfPeriod, fyShift, r2 } from './util';
-import { Reader, Workbook, colLetter as colLetterOf } from './xlsx';
+import { Reader, V, Workbook, colLetter as colLetterOf } from './xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from './integrity';
 import {
   B2,
@@ -29,7 +32,20 @@ import {
   reviewerCells,
   type Reviewer,
 } from './reconsheets';
-import { DEFAULT_MATCH, KeepApart, eligMarkOf, Manual, MatchOptions, describeMatch, reconPurchases, reconSales } from './recon';
+import { readReversals, reversalBooksRows } from './reversals';
+import { Category, CatChoices, Keywords, booksColumns } from './gstr9cat';
+import {
+  DEFAULT_MATCH,
+  KeepApart,
+  eligMarkOf,
+  urdKeys,
+  Manual,
+  MatchOptions,
+  describeMatch,
+  normNo,
+  reconPurchases,
+  reconSales,
+} from './recon';
 
 /** what the user decided in the Loader's Review step: manual matches (Match codes) and documents kept apart (code X) */
 export interface Decisions {
@@ -37,12 +53,20 @@ export interface Decisions {
   keepApart: KeepApart;
   /** purchases only: books invoices marked as reverse charge (Match code "RCM") */
   rcm?: Set<string>;
+  /** purchases only: the user's GSTR-9 category choices (nature / treatment) by books or 2B document id */
+  cat?: CatChoices;
 }
 export interface ReconExtra {
   match?: MatchOptions;
   /** Annual return: differences below this many rupees are OK on the Workpapers sheet */
   wpTol?: number;
   decisions?: { purchases?: Decisions; sales?: Decisions };
+  /** ITC reco: vendor-name keywords that default an item to blocked u/s 17(5) / ineligible */
+  keywords?: Keywords;
+  /** ITC reco: reversals not tied to an invoice, typed in the Loader; written to the Reversals sheet (undefined = leave the sheet as it is) */
+  reversals?: { period: string; rule: string; narration: string; amt: number[] }[];
+  /** Annual return: the sales invoice comparison from Compare sales (written to Revenue_Compare) */
+  revenueCompare?: { rows: any[][]; unexplained: number } | null;
 }
 export { LOADER_VERSION } from './version';
 import { LOADER_VERSION } from './version';
@@ -53,6 +77,7 @@ export type Kind =
   | 'GSTR-2B'
   | 'GSTR-3B'
   | 'GSTR-9 (portal)'
+  | 'GSTR-9 8A (portal)'
   | 'Workbook'
   | 'Register'
   | 'Portal ledger'
@@ -76,6 +101,10 @@ export interface InFile {
   books?: BookFile;
   /** customer list (name + GSTIN), for the revenue reco */
   customers?: { name: string; gstin: string }[];
+  /** ledger master (ledger, group, GSTIN): says which ledgers are suppliers and gives their GSTIN, for purchases built from a GL dump */
+  master?: LedgerInfo[];
+  /** first rows of a table file, for the check panel */
+  preview?: any[][];
   /** the file as dropped (kept so a workbook can carry its source files; not for workbooks) */
   raw?: Uint8Array;
   /** a workbook written by the tool: the settings, choices and source files saved in it */
@@ -102,6 +131,15 @@ export const FILE_TYPE_LABEL: Record<FileType, string> = {
   customers: 'Customer list',
   portal: 'Portal ledger (cash / credit / liability)',
 };
+const listNote = (cl: { name: string; gstin: string }[] | null, ms: LedgerInfo[] | null) =>
+  [
+    cl ? `${cl.length} parties with GSTIN (names customers in the revenue reco)` : '',
+    ms
+      ? `ledger master: ${ms.length} ledgers, ${ms.filter(x => x.gstin).length} with GSTIN (supplier groups and GSTIN for purchases built from a GL dump)`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 const bytesOf = (f: InFile) => f.raw || f.bytes;
 /** can the user choose the type of this file? (Excel / CSV tables the tool read, not returns or workbooks) */
 export const typeChoosable = (f: InFile) =>
@@ -117,6 +155,7 @@ export async function convertFile(f: InFile, to: FileType): Promise<string | nul
     delete f.portal;
     delete f.books;
     delete f.customers;
+    delete f.master;
     f.fy = undefined;
     f.gstin = undefined;
   };
@@ -150,13 +189,15 @@ export async function convertFile(f: InFile, to: FileType): Promise<string | nul
     }
     if (to === 'customers') {
       for (const sh of sheets) {
-        const cl = parseCustomerList(sh.rows);
-        if (cl) {
+        const cl = parseCustomerList(sh.rows),
+          ms = parseLedgerMaster(sh.rows);
+        if (cl || ms) {
           reset();
           f.kind = 'Customer list';
           f.bytes = bytes;
-          f.customers = cl;
-          f.note = `${cl.length} customers with GSTIN (chosen by you)`;
+          f.customers = cl ?? [];
+          f.master = ms ?? undefined;
+          f.note = listNote(cl, ms) + ' (chosen by you)';
           return null;
         }
       }
@@ -188,22 +229,33 @@ export async function classify(
   parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
 ): Promise<InFile[]> {
   // hash and copy first: pdf.js may take over (detach) the buffer it is given, and every PDF would then hash as empty
-  const isZip = name.toLowerCase().endsWith('.zip');
+  const isZip = realName(name).toLowerCase().endsWith('.zip');
   const h = isZip ? '' : await sha1(bytes);
   const out = await classifyInner(name, isZip ? bytes : bytes.slice(), parsePdf);
   if (!isZip) {
     out.forEach(f => (f.hash = h));
+    if (/\.(xlsx|csv)$/i.test(realName(name)))
+      try {
+        const sh = (await readTable(name, bytes)).find(x => x.rows.some(r => (r || []).some(v => String(v ?? '').trim())));
+        if (sh) for (const f of out) f.preview = previewOf(sh.rows);
+      } catch {
+        /* no preview */
+      }
     for (const f of out) if (!WORKBOOK_KINDS.includes(f.kind) && f.kind !== 'Unknown') f.raw = bytes;
   }
   return out;
 }
+
+/** the tool renames a file whose name is already taken to "name.json (GSTR-1 06/2025)" and saves that name in the workpaper:
+ * the type of a file comes from the real name, without that tag, so a restored file is not "an unsupported file type" */
+export const realName = (name: string) => (/\.[a-z0-9]{2,5}\s\([^()]*\)$/i.test(name) ? name.replace(/\s\([^()]*\)$/, '') : name);
 
 async function classifyInner(
   name: string,
   bytes: Uint8Array,
   parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
 ): Promise<InFile[]> {
-  const lower = name.toLowerCase();
+  const lower = realName(name).toLowerCase();
   if (lower.endsWith('.zip')) {
     const z = await JSZip.loadAsync(bytes);
     const out: InFile[] = [];
@@ -285,17 +337,10 @@ async function classifyInner(
         }
       }
       for (const sh of sheets) {
-        const cl = parseCustomerList(sh.rows);
-        if (cl)
-          return [
-            {
-              name,
-              kind: 'Customer list',
-              bytes,
-              customers: cl,
-              note: `${cl.length} customers with GSTIN (used to name customers in the revenue reco)`,
-            },
-          ];
+        const cl = parseCustomerList(sh.rows),
+          ms = parseLedgerMaster(sh.rows);
+        if (cl || ms)
+          return [{ name, kind: 'Customer list', bytes, customers: cl ?? [], master: ms ?? undefined, note: listNote(cl, ms) }];
       }
       for (const sh of sheets)
         if (looksLikeBooks(sh.rows)) {
@@ -349,13 +394,17 @@ async function classifyInner(
       const p = processPortal9(j);
       return [{ name, kind: 'GSTR-9 (portal)', json: j, gstin: p.gstin, fy: p.fy }];
     }
+    if (isPortal8A(j)) {
+      const p = processPortal8A(j);
+      return [{ name, kind: 'GSTR-9 8A (portal)', json: j, gstin: p.gstin, fy: p.fy }];
+    }
     if (isGstr1(j))
       return [{ name, kind: 'GSTR-1', json: j, gstin: j.gstin, period: String(j.fp), fy: fyOfPeriod(String(j.fp)) }];
     return [
       {
         name,
         kind: 'Unknown',
-        note: 'This JSON is not GSTR-1, GSTR-2B or GSTR-9. Check that you downloaded the right return from the GST portal',
+        note: 'This JSON is not GSTR-1, GSTR-2B, GSTR-9 or the GSTR-9 Table 8A download. Check that you downloaded the right return from the GST portal',
       },
     ];
   }
@@ -365,6 +414,48 @@ async function classifyInner(
 }
 
 const p9Present = (fs: InFile[]) => fs.some(f => f.kind === 'GSTR-9 (portal)');
+/** Books_Sales is rebuilt from the register saved in the workpaper, which would undo a Supply Type the user changed by hand in
+ * the workbook (exempt to export, B2B to B2C ...). A type in the workbook that differs from the register's reading is kept. */
+export async function keepEditedTypes(sales: any[][], baseRd: Reader | null, warns: Warn[]): Promise<any[][]> {
+  if (!baseRd || !baseRd.has('Books_Sales')) return sales;
+  let old: any[][];
+  try {
+    old = await readRows(baseRd, 'Books_Sales', 6);
+  } catch {
+    return sales;
+  }
+  const key = (r: any[]) =>
+    [String(r[1] ?? '').trim(), String(r[6] ?? ''), ...[11, 12, 13, 14, 15].map(i => Math.round((Number(r[i]) || 0) * 100))].join(
+      '|',
+    );
+  const byKey = new Map<string, string[]>();
+  for (const r of old) {
+    const t = String(r?.[5] ?? '')
+      .trim()
+      .toUpperCase();
+    if (!r || !t || !SALES_TYPE_CODES.includes(t) || !String(r[1] ?? '').trim()) continue;
+    const k = key(r);
+    byKey.set(k, [...(byKey.get(k) ?? []), t]);
+  }
+  const changed = new Set<string>();
+  const out = sales.map(r => {
+    const q = byKey.get(key(r));
+    const t = q?.shift();
+    if (!t || t === String(r[5] ?? '').toUpperCase()) return r;
+    changed.add(String(r[1]));
+    const n = r.slice();
+    n[5] = t;
+    return n;
+  });
+  if (changed.size)
+    warns.push({
+      level: 'warn',
+      file: '',
+      msg: `Books_Sales: ${changed.size} invoice(s) have a Supply Type you changed in the workbook, which is kept instead of the register's reading (${[...changed].slice(0, 5).join(', ')}${changed.size > 5 ? ', ...' : ''})`,
+    });
+  return out;
+}
+
 const row = (r: RawRow) => [r.key || null, ...r.amt, ...r.info];
 
 export interface BuildResult {
@@ -500,8 +591,23 @@ export async function buildWorkbook(
   for (const f of tb) {
     const t = f.threeB!;
     for (const p of t.problems) warns.push({ level: 'warn', file: f.name, msg: p });
+    // next FY April-October: Table 4 only, as NY4A1..NY4B2, for the checks on Tables 12 / 13 (ICAI TG on GSTR-9, Nov 2026,
+    // pp.92-94: 4A of those returns for Table 13, 4B for Table 12; returns filed up to 30 November)
+    if (fyOfPeriod(t.period) === ny && +t.period.slice(0, 2) >= 4 && +t.period.slice(0, 2) <= 10) {
+      if (seen3b.has(t.period)) continue;
+      seen3b.set(t.period, f.name);
+      const m = /^(\d{2})[/.-](\d{2})[/.-](\d{4})$/.exec(t.arnDate.trim());
+      if (m && `${m[3]}${m[2]}${m[1]}` > `${ny.slice(0, 4)}1130`)
+        warns.push({
+          level: 'warn',
+          file: f.name,
+          msg: `3B ${t.period} was filed on ${t.arnDate}, after 30 November ${ny.slice(0, 4)}: credit of ${fy} taken in it is time-barred (section 16(4)); it is still counted in the Table 12 / 13 checks`,
+        });
+      rows3b.push(...t.rows.filter(r => /^4[ABD]/.test(r.key)).map(r => row({ ...r, key: 'NY' + r.key })));
+      continue;
+    }
     if (fyOfPeriod(t.period) !== fy) {
-      warns.push({ level: 'info', file: f.name, msg: `3B ${t.period} is not in FY ${fy}; skipped` });
+      warns.push({ level: 'info', file: f.name, msg: `3B ${t.period} is not in FY ${fy} or April-October ${ny}; skipped` });
       continue;
     }
     if (seen3b.has(t.period)) {
@@ -521,6 +627,19 @@ export async function buildWorkbook(
       level: 'error',
       file: '',
       msg: `GSTR-3B ${fy} missing for: ${missing3b.map(m => m.slice(0, 2) + '/' + m.slice(2)).join(', ')} (QRMP filers: only quarter-end months are expected)`,
+    });
+  const nyLoaded3b = [...seen3b.keys()].filter(p => fyOfPeriod(p) === ny);
+  if (tb.length && nyLoaded3b.length < 7)
+    warns.push({
+      level: 'info',
+      file: '',
+      msg: nyLoaded3b.length
+        ? `GSTR-3B ${ny} (Apr–Oct, for the Table 12 / 13 checks) missing for: ${[4, 5, 6, 7, 8, 9, 10]
+            .map(m => String(m).padStart(2, '0') + ny.slice(0, 4))
+            .filter(m => !seen3b.has(m))
+            .map(m => m.slice(0, 2) + '/' + m.slice(2))
+            .join(', ')} (QRMP filers: only quarter-end months are expected)`
+        : `No GSTR-3B of ${ny} (April–October) loaded: the checks of Tables 12 and 13 against the next year's GSTR-3B stay empty`,
     });
   if (!keep(tb.length)) {
     await wb.writeRows('RAW_3B', 6, rows3b);
@@ -573,6 +692,8 @@ export async function buildWorkbook(
   await wb.setCells('Basic', basic);
 
   // ---- registers (mapped in the Loader) → Books sheets
+  if (extra.sales)
+    extra = { ...extra, sales: await keepEditedTypes(extra.sales, base ? await Reader.open(base.bytes!) : null, warns) };
   if (extra.sales) await wb.fillTable('Books_Sales', 6, extra.sales, 16);
   if (extra.purchases) await wb.fillTable('Books_Purchase', 6, extra.purchases, 18);
 
@@ -581,17 +702,49 @@ export async function buildWorkbook(
   await fixReconLayout(wb, baseRd);
   const rawOf = async (sh: string) => written[sh] ?? (baseRd && baseRd.has(sh) ? await readRows(baseRd, sh, 6) : []);
   const booksOf = async (sh: string, given?: any[][]) => given ?? (baseRd && baseRd.has(sh) ? await readRows(baseRd, sh, 6) : []);
-  const { remarks, manual, keepApart, rcm, reviewer } = await reconStateFor(baseRd, files, 'annual');
+  const { remarks, manual, keepApart, rcm, reviewer, cat } = await reconStateFor(baseRd, files, 'annual');
   const mo = extra.match ?? DEFAULT_MATCH;
   const recon: any = {};
   const bp = (await booksOf('Books_Purchase', extra.purchases)).filter(
-    r => r && [12, 13, 14, 15, 16].some(i => typeof r[i] === 'number' && r[i] !== 0),
+    r => r && r[4] !== 'REVERSAL' && [12, 13, 14, 15, 16].some(i => typeof r[i] === 'number' && r[i] !== 0),
   );
   const bs = (await booksOf('Books_Sales', extra.sales)).filter(
     r => r && [11, 12, 13, 14, 15].some(i => typeof r[i] === 'number' && r[i] !== 0),
   );
   const raw2b = await rawOf('RAW_2B'),
     raw1 = await rawOf('RAW_GSTR1');
+  // Table 8A download from the portal: document-by-document check against what this tool counts in 8A
+  const f8a = files.filter(f => f.kind === 'GSTR-9 8A (portal)');
+  if (f8a.length && wb.has(CHECK_8A)) {
+    if (f8a.length > 1) warns.push({ level: 'warn', file: '', msg: 'More than one Table 8A download; using the first' });
+    const p8 = processPortal8A(f8a[0].json);
+    if (p8.fy && p8.fy !== fy)
+      warns.push({ level: 'error', file: f8a[0].name, msg: `Table 8A download is for FY ${p8.fy}, workbook FY is ${fy}` });
+    if (!raw2b.length)
+      warns.push({
+        level: 'warn',
+        file: f8a[0].name,
+        msg: 'No GSTR-2B loaded, so nothing to compare the Table 8A download with',
+      });
+    const c = compare8A(p8.docs, raw2b);
+    await wb.writeRows(CHECK_8A, 6, c.rows);
+    const bad = c.counts['Differs'] + c.counts['Only in portal 8A'] + c.counts['Only in tool 8A'];
+    if (bad)
+      warns.push({
+        level: 'warn',
+        file: f8a[0].name,
+        msg: `Table 8A: ${bad} document(s) differ between the portal and this tool (portal ${c.portalTot.toLocaleString('en-IN')}, tool ${c.toolTot.toLocaleString('en-IN')}). See sheet ${CHECK_8A}`,
+      });
+  }
+  if (extra.revenueCompare && wb.has('Revenue_Compare')) {
+    await wb.writeRows('Revenue_Compare', 6, extra.revenueCompare.rows);
+    if (extra.revenueCompare.unexplained)
+      warns.push({
+        level: 'warn',
+        file: 'Revenue_Compare',
+        msg: `Compare sales: ${extra.revenueCompare.unexplained} statement(s) (books to GSTR-1, GSTR-1 to GSTR-3B) still have a difference that is not explained. See sheet Revenue_Compare`,
+      });
+  }
   if (wb.has('Recon_Purchases')) {
     if (bp.length && raw2b.length) {
       const notes: string[] = [];
@@ -608,7 +761,50 @@ export async function buildWorkbook(
         mo,
         dp?.keepApart ?? keepApart.Recon_Purchases,
         dp?.rcm ?? rcm,
+        dp?.cat ?? cat,
+        extra.keywords,
       );
+      // GSTR-9 category (Input Reco): the nature and treatment of each document become the Supply Type / ITC Type / ITC Status
+      // of its Books_Purchase lines, which the annual workbook turns into the Table 6 / 7 / 8 keys
+      const catOf = new Map<string, Category>();
+      for (const r of pr.rows as any[]) {
+        const c = r.cat as Category | undefined,
+          id = String(r[28] ?? '').split('~')[0];
+        if (c && id.startsWith('B|')) catOf.set(id, c);
+      }
+      // reversals not tied to an invoice (Input Reco workpaper: Reversals and Rule42 sheets) become REVERSAL lines
+      const itcWp = files.find(f => f.kind === 'Workbook' && f.note === 'ITC reconciliation workbook' && f.bytes);
+      const rv = itcWp ? await readReversals(await Reader.open(itcWp.bytes!)) : { lines: [], warns: [] };
+      rv.warns.forEach(m => warns.push({ level: 'warn', file: 'Reversals', msg: m }));
+      const allBooks = await booksOf('Books_Purchase', extra.purchases);
+      const oldRev = allBooks.filter(r => r && r[4] === 'REVERSAL');
+      if (catOf.size || rv.lines.length || oldRev.length || (!itcWp && extra.reversals?.length)) {
+        const all = allBooks.filter(r => !(r && r[4] === 'REVERSAL'));
+        let n = 0;
+        const out = all.map(r => {
+          if (!r) return r;
+          const neg = [12, 13, 14, 15, 16].reduce((a, i) => a + (+r[i] || 0), 0) < 0;
+          const c = catOf.get(
+            `B|${String(r[3] ?? '')
+              .trim()
+              .toUpperCase()}|${normNo(r[1])}${neg ? '|CN' : ''}`,
+          );
+          if (!c) return r;
+          const k = booksColumns(c, ny),
+            o = [...r];
+          [o[4], o[5], o[6]] = [k.supply, k.itcType, k.status];
+          if (k.claimFy) o[7] = k.claimFy;
+          n++;
+          return o;
+        });
+        // the Input Reco workpaper's reversals win; else the lines typed in the Loader; else those already in the workbook
+        const typed =
+          !itcWp && extra.reversals
+            ? reversalBooksRows(extra.reversals.map(l => ({ ...l, source: 'Reversals' as const })))
+            : null;
+        const revRows = itcWp ? reversalBooksRows(rv.lines) : (typed ?? oldRev);
+        if (n || revRows.length || oldRev.length || typed) await wb.fillTable('Books_Purchase', 6, [...out, ...revRows], 18);
+      }
       notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
       await wb.writeRows('Recon_Purchases', 16, withHelpers(pr.rows, LEGACY, reviewer.Recon_Purchases), true);
       await wb.setCells('Recon_Purchases', helperHeaderCells(LEGACY));
@@ -717,6 +913,7 @@ async function reconStateFor(baseRd: Reader | null, files: InFile[], mode: 'itc'
     st.keepApart.Recon_Purchases = o.keepApart.Recon_Purchases;
   }
   if (!st.rcm.size) st.rcm = o.rcm;
+  if (!st.cat.size) st.cat = o.cat;
   for (const sh of Object.keys(o.reviewer)) if (!st.reviewer[sh].size) st.reviewer[sh] = o.reviewer[sh];
   return st;
 }
@@ -727,6 +924,7 @@ export async function readReconState(baseRd: Reader | null) {
   const manual: Record<string, Manual> = { Recon_Purchases: new Map(), Recon_Sales: new Map() };
   const keepApart: Record<string, KeepApart> = { Recon_Purchases: new Set(), Recon_Sales: new Set() };
   const rcm = new Set<string>();
+  const cat: CatChoices = new Map();
   const reviewer: Record<string, Reviewer> = { Recon_Purchases: new Map(), Recon_Sales: new Map() };
   const L = await layoutOf(baseRd);
   if (baseRd)
@@ -738,6 +936,9 @@ export async function readReconState(baseRd: Reader | null) {
       const co = sh === 'Recon_Purchases' ? L.co : 0;
       const hdrCode = String((await baseRd.get(sh, colLetterOf(codeCol + co) + (sh === 'Recon_Purchases' ? L.ph : 15))).v ?? '');
       if (hdrCode !== 'Match code') continue; // workbook from an older template: no manual matching columns
+      const hasCat =
+        sh === 'Recon_Purchases' && String((await baseRd.get(sh, colLetterOf(40 + co) + L.ph)).v ?? '') === 'GSTR-9 nature';
+      const hasPos = hasCat && String((await baseRd.get(sh, colLetterOf(52 + co) + L.ph)).v ?? '') === 'Correct position';
       for (const r of await readRows(baseRd, sh, start, co)) {
         const id = String(r[idCol - 1] ?? ''),
           code = String(r[codeCol - 1] ?? '')
@@ -753,12 +954,26 @@ export async function readReconState(baseRd: Reader | null) {
         const rc = sh === 'Recon_Purchases' ? 37 : 23;
         if (String(r[rc] ?? '').trim() || String(r[rc + 1] ?? '').trim())
           reviewer[sh].set(id, [String(r[rc] ?? '').trim(), String(r[rc + 1] ?? '').trim()]);
+        if (sh === 'Recon_Purchases' && hasCat) {
+          // GSTR-9 category: a value that differs from what the Loader suggested (columns AP, AQ) is the user's choice
+          const first = id.split('~').find(Boolean) ?? '';
+          const t = (i: number) => String(r[i] ?? '').trim();
+          const ch: { nature?: string; treatment?: string; position?: string } = {};
+          if (t(39) && t(39) !== t(41)) ch.nature = t(39);
+          if (t(40) && t(40) !== t(42)) ch.treatment = t(40);
+          // correct position (AZ, added Dec 2026; absent in older workpapers): yours when it differs from the suggestion in BA
+          if (hasPos && t(51) && t(51) !== t(52)) ch.position = t(51);
+          if (first && (ch.nature || ch.treatment || ch.position)) cat.set(first, ch);
+        }
         if (sh === 'Recon_Purchases') {
-          const em = eligMarkOf(String(r[23] ?? '').trim());
+          const em = code === 'URD' || code === 'URDN' ? '' : eligMarkOf(String(r[23] ?? '').trim());
           if (em) for (const part of id.split(/[~,]/)) if (part.startsWith('B|')) rcm.add(`${em}:${part}`);
         }
         if (code === 'X') {
           for (const part of id.split(/[~,]/)) if (part) keepApart[sh].add(part);
+        } else if ((code === 'URD' || code === 'URDN') && sh === 'Recon_Purchases') {
+          // supplier tagged as unregistered (Dec 2026): the tag is read back from every row of the supplier
+          for (const k of urdKeys(String(r[2] ?? ''), String(r[3] ?? ''))) rcm.add(`${code}:${k}`);
         } else if (code === 'RCM' && sh === 'Recon_Purchases') {
           for (const part of id.split(/[~,]/)) if (part.startsWith('B|')) rcm.add(part);
         } else if (code) {
@@ -776,10 +991,21 @@ export async function readReconState(baseRd: Reader | null) {
     for (const r of await readRows(baseRd, 'Recon_Suppliers', L.s, L.co))
       if (r[0] && r[rc]) remarks.set('S|' + r[0], String(r[rc]));
   }
-  return { remarks, manual, keepApart, rcm, reviewer };
+  return { remarks, manual, keepApart, rcm, reviewer, cat };
 }
 
 // ================================================================ monthly mode: ITC reconciliation workbook
+/** GSTR9_Bridge (B2 layout): row of the first of the twelve month rows */
+export const BRIDGE_MONTH_ROW = 52;
+/** Rule42 (B2 layout): row of the first of the twelve month rows of section A */
+export const RULE42_MONTH_ROW = 9;
+/** ITC_Summary (B2 layout): row of the first of the twelve month rows; C6 head shown, C7 interest rate, C8 interest runs up to */
+export const SUMMARY_MONTH_ROW = 42;
+/** the twelve months of an FY as MM/YYYY, April first */
+export const bridgeMonths = (fy: string) =>
+  [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(
+    m => `${String(m).padStart(2, '0')}/${m >= 4 ? fy.slice(0, 4) : +fy.slice(0, 4) + 1}`,
+  );
 export interface ItcResult {
   bytes: Uint8Array;
   warns: Warn[];
@@ -823,6 +1049,87 @@ export async function buildItc(
     );
     if (baseL !== B2 && raw2b.length) await wb.writeRows('RAW_2B', 6, raw2b, true); // the base is only read: carry its 2B across
   }
+  // GSTR-3B (Table 4, for the GSTR-9 category check on GSTR9_Bridge) and the months of the year on that sheet
+  const tb = files.filter(f => f.kind === 'GSTR-3B' && f.threeB);
+  if (wb.has('RAW_3B') && tb.length) {
+    const seen = new Set<string>(),
+      rows3b: any[][] = [];
+    for (const f of tb) {
+      const t = f.threeB!;
+      for (const p of t.problems) warns.push({ level: 'warn', file: f.name, msg: p });
+      if (fyOfPeriod(t.period) !== fy || seen.has(t.period)) continue;
+      seen.add(t.period);
+      rows3b.push(...t.rows.map(row));
+    }
+    await wb.writeRows('RAW_3B', 6, rows3b, true);
+    const miss = bridgeMonths(fy).filter(m => !seen.has(m.slice(0, 2) + m.slice(3)));
+    if (miss.length)
+      warns.push({
+        level: 'info',
+        file: '',
+        msg: `GSTR-3B not loaded for ${miss.join(', ')}: the GSTR-3B check on GSTR9_Bridge is incomplete for those months`,
+      });
+  } else if (wb.has('RAW_3B') && !baseRd?.has('RAW_3B'))
+    warns.push({
+      level: 'info',
+      file: '',
+      msg: 'No GSTR-3B loaded: the GSTR-3B check on GSTR9_Bridge stays empty (drop the GSTR-3B PDFs of the year to fill it)',
+    });
+  if (wb.has('GSTR9_Bridge')) {
+    const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const cells: Record<string, V> = {};
+    bridgeMonths(fy).forEach((m, i) => {
+      cells[`B${BRIDGE_MONTH_ROW + i}`] = `${MN[+m.slice(0, 2) - 1]} ${m.slice(3)}`;
+      cells[`C${BRIDGE_MONTH_ROW + i}`] = m;
+    });
+    await wb.setCells('GSTR9_Bridge', cells);
+  }
+  if (wb.has('ITC_Summary')) {
+    // month labels; the head, interest rate and date you set carry over from the saved workpaper (default: 18% to 31 March after the year)
+    const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const cells: Record<string, V> = {};
+    bridgeMonths(fy).forEach((m, i) => {
+      cells[`B${SUMMARY_MONTH_ROW + i}`] = `${MN[+m.slice(0, 2) - 1]} ${m.slice(3)}`;
+      cells[`C${SUMMARY_MONTH_ROW + i}`] = m;
+    });
+    const old = async (ref: string) =>
+      baseRd?.has('ITC_Summary') && (await layoutOf(baseRd)) === B2 ? (await baseRd.get('ITC_Summary', ref)).v : undefined;
+    const head = await old('C6'),
+      rate = await old('C7'),
+      asof = await old('C8');
+    cells.C6 = typeof head === 'string' && head ? head : 'All';
+    cells.C7 = typeof rate === 'number' && rate > 0 ? rate : 0.18;
+    // Excel date serial of 31 March after the year (days since 1899-12-30)
+    cells.C8 =
+      typeof asof === 'number' && asof > 40000
+        ? asof
+        : Math.round((Date.UTC(+fy.slice(0, 4) + 1, 2, 31) - Date.UTC(1899, 11, 30)) / 86400000);
+    await wb.setCells('ITC_Summary', cells);
+  }
+  if (wb.has('Rule42')) {
+    const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const cells: Record<string, V> = {};
+    bridgeMonths(fy).forEach((m, i) => {
+      cells[`B${RULE42_MONTH_ROW + i}`] = `${MN[+m.slice(0, 2) - 1]} ${m.slice(3)}`;
+      cells[`C${RULE42_MONTH_ROW + i}`] = m;
+    });
+    await wb.setCells('Rule42', cells);
+  }
+  if (wb.has('Reversals') && extra.reversals) {
+    // Reversals sheet (B2 layout): rows 8..107, B month, C rule, D narration, E..H CGST, SGST, IGST, cess
+    const cells: Record<string, V> = {};
+    for (let i = 0; i < 100; i++) {
+      const l = extra.reversals[i],
+        r = 8 + i;
+      cells[`B${r}`] = l?.period ?? null;
+      cells[`C${r}`] = l?.rule ?? null;
+      cells[`D${r}`] = l?.narration || null;
+      ['E', 'F', 'G', 'H'].forEach((c, k) => (cells[`${c}${r}`] = l && l.amt[k] ? l.amt[k] : null));
+    }
+    if (extra.reversals.length > 100)
+      warns.push({ level: 'warn', file: 'Reversals', msg: 'More than 100 reversal lines: only the first 100 were written' });
+    await wb.setCells('Reversals', cells);
+  }
   // books
   const bookRows = extra.purchases ?? (baseRd ? await readRows(baseRd, 'Books_Purchase', baseL.b, baseL.co) : []);
   if (extra.purchases || (baseL !== B2 && bookRows.length)) await wb.fillTable('Books_Purchase', L.b, bookRows, 18, L.co);
@@ -832,7 +1139,7 @@ export async function buildItc(
   const position: Record<string, number[]> = {};
   let recon: any;
   if (raw2b.length && bp.length) {
-    const { remarks, manual, keepApart, rcm, reviewer } = await readReconState(baseRd);
+    const { remarks, manual, keepApart, rcm, reviewer, cat } = await readReconState(baseRd);
     const notes: string[] = [];
     const mo = extra.match ?? DEFAULT_MATCH,
       dp = extra.decisions?.purchases;
@@ -848,6 +1155,8 @@ export async function buildItc(
       mo,
       dp?.keepApart ?? keepApart.Recon_Purchases,
       dp?.rcm ?? rcm,
+      dp?.cat ?? cat,
+      extra.keywords,
     );
     await wb.setCells('Recon_Purchases', { [L.note]: `Tax = CGST + SGST + IGST + cess. ${describeMatch(mo)}` });
     notes.forEach(m => warns.push({ level: 'warn', file: 'Recon_Purchases', msg: m }));
@@ -963,8 +1272,14 @@ export async function reconPreview(
   const nonzero = (rows: any[][], cols: number[]) =>
     rows.filter(r => r && cols.some(i => typeof r[i] === 'number' && r[i] !== 0));
   const bp = nonzero(extra.purchases ?? (await fromBase('Books_Purchase')), [12, 13, 14, 15, 16]);
-  const bs = mode === 'annual' ? nonzero(extra.sales ?? (await fromBase('Books_Sales')), [11, 12, 13, 14, 15]) : [];
-  const { remarks, manual, keepApart, rcm } = await reconStateFor(baseRd, files, mode);
+  const bs =
+    mode === 'annual'
+      ? nonzero(
+          extra.sales ? await keepEditedTypes(extra.sales, baseRd, warns) : await fromBase('Books_Sales'),
+          [11, 12, 13, 14, 15],
+        )
+      : [];
+  const { remarks, manual, keepApart, rcm, cat } = await reconStateFor(baseRd, files, mode);
   const mo = extra.match ?? DEFAULT_MATCH;
   const notes: string[] = [];
   const out: {
@@ -975,7 +1290,7 @@ export async function reconPreview(
   } = {
     notes,
     saved: {
-      purchases: { manual: manual.Recon_Purchases, keepApart: keepApart.Recon_Purchases, rcm },
+      purchases: { manual: manual.Recon_Purchases, keepApart: keepApart.Recon_Purchases, rcm, cat },
       sales: { manual: manual.Recon_Sales, keepApart: keepApart.Recon_Sales },
     },
   };
@@ -992,6 +1307,8 @@ export async function reconPreview(
       mo,
       d?.keepApart ?? keepApart.Recon_Purchases,
       d?.rcm ?? rcm,
+      d?.cat ?? cat,
+      extra.keywords,
     );
   }
   if (bs.length && raw1.length) {

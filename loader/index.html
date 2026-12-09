@@ -170,6 +170,111 @@
       #rvcard .rv-sel,
       #rvCBar,
       #flLBar,
+      .b2c-grid {
+        display: grid;
+        grid-template-columns: 210px 1fr;
+        gap: 14px;
+      }
+      .b2c-m {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 9px;
+        border-radius: 7px;
+        cursor: pointer;
+      }
+      .b2c-m:hover {
+        background: #eef0fa;
+      }
+      .b2c-m.on {
+        background: #e3e7fb;
+        font-weight: 600;
+      }
+      .b2c-m .pill {
+        font-size: 12px;
+        border-radius: 10px;
+        padding: 1px 8px;
+      }
+      .b2c-m .pill.bad {
+        background: #fdecea;
+        color: #c0392b;
+      }
+      .b2c-m .pill.ok {
+        background: #e6f4ea;
+        color: #1e8449;
+      }
+      .rv-compact td,
+      .rv-compact th {
+        padding: 3px 8px;
+        font-size: 13px;
+        line-height: 1.25;
+      }
+      .rv-compact .nw {
+        white-space: nowrap;
+      }
+      .rv-compact .tag {
+        display: inline-block;
+        font-size: 11.5px;
+        padding: 1px 8px;
+        border-radius: 10px;
+        background: #eef0fa;
+        color: #2c388e;
+        white-space: nowrap;
+      }
+      .rv-compact .tag-ok {
+        background: #e6f4ea;
+        color: #1e8449;
+      }
+      .rv-compact .tag-warn {
+        background: #fff4dc;
+        color: #8a5a00;
+      }
+      .rv-compact .tag-user {
+        outline: 1.5px solid #2c388e;
+      }
+      .rv-edit select,
+      .rv-edit input {
+        font-size: 13px;
+        padding: 5px 8px;
+        min-width: 0;
+      }
+      .b2c-compact td,
+      .b2c-compact th {
+        padding: 3px 8px;
+        font-size: 13px;
+      }
+      .b2c-f {
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .b2c-tally {
+        display: flex;
+        gap: 22px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        margin-bottom: 10px;
+      }
+      .b2c-tally.bad {
+        background: #fdecea;
+      }
+      .b2c-tally.ok {
+        background: #e6f4ea;
+      }
+      .b2c-tally b {
+        font-size: 18px;
+      }
+      .b2c-two {
+        display: grid;
+        grid-template-columns: 1fr 1.5fr;
+        gap: 14px;
+      }
+      .b2c-grid .sug {
+        background: #fff8e1;
+        border: 1px solid #f3d98b;
+        border-radius: 8px;
+        padding: 9px 12px;
+        margin-bottom: 10px;
+      }
       #rvItems > .rv-sel {
         position: sticky;
         bottom: 72px;
@@ -178,6 +283,17 @@
       #rvCBar .rv-sel,
       #flLBar .rv-sel {
         position: static;
+      }
+      /* Compare bar: a grid put the summary, actions and GSTR-9 row in separate cells, so use one wrapping flex row per block */
+      #rvcard .rv-sel {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      #rvcard .rv-sel > .acts {
+        flex: 1 1 100%;
       }
       /* hero */
       .hero {
@@ -347,6 +463,45 @@
         background: var(--tint);
         padding: 2px 8px;
         border-radius: 999px;
+      }
+      .tag.you {
+        background: var(--brand);
+        color: #fff;
+      }
+      .tag.look {
+        background: #fff4d6;
+        color: #8a5a00;
+      }
+      td.catc {
+        min-width: 190px;
+        font-size: 12px;
+      }
+      .revtbl input,
+      .revtbl select {
+        width: 100%;
+        min-width: 70px;
+        padding: 4px 6px;
+        font-size: 12px;
+      }
+      .revtbl input.r {
+        text-align: right;
+      }
+      .revtbl tr.warnrow td {
+        background: var(--tint);
+      }
+      .catbar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .catbar .tg {
+        color: #fff;
+      }
+      .catbar select {
+        max-width: 230px;
+        padding: 4px 6px;
+        font-size: 12px;
       }
       /* form controls */
       .row {
@@ -585,6 +740,89 @@
       td.cvc.part {
         color: var(--err);
         font-weight: 600;
+      }
+      /* Check the GL dump */
+      .glc .gl-tabs {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin: 8px 0;
+      }
+      .glc .gl-tab {
+        color: var(--brand);
+        box-shadow: none;
+        border: 1px solid var(--line-2);
+        background: #fff;
+        border-radius: 8px;
+        padding: 6px 12px;
+        font: inherit;
+        cursor: pointer;
+      }
+      .glc .gl-tab:hover {
+        background: var(--brand-100);
+      }
+      .glc .gl-tab.on {
+        background: var(--brand);
+        color: #fff;
+        border-color: var(--brand);
+      }
+      .glc .gl-n {
+        font-size: 11px;
+        opacity: 0.8;
+        margin-left: 4px;
+      }
+      .glc .gl-bar {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin: 8px 0;
+      }
+      .glc .gl-bar input,
+      .glc .gl-bar select {
+        font: inherit;
+        padding: 4px 8px;
+        border: 1px solid var(--line-2);
+        border-radius: 6px;
+      }
+      .glc table.cov {
+        width: 100%;
+      }
+      .glc td .pill {
+        display: inline-block;
+      }
+      .glc .pill {
+        padding: 2px 9px;
+        font-size: 12px;
+        white-space: normal;
+      }
+      .glc .pill.warn {
+        color: var(--warn);
+        background: var(--warn-bg);
+      }
+      .glc .pill.bad {
+        color: var(--err);
+        background: var(--err-bg);
+      }
+      .glc .pill.grey {
+        color: var(--muted);
+        background: #eef0f6;
+      }
+      .glc tr.gl-on td {
+        background: var(--brand-100);
+      }
+      .glc tr.gl-tot td,
+      .glc .gl-strong {
+        font-weight: 600;
+      }
+      .glc tr.gl-grp td {
+        background: #f3f4fa;
+      }
+      .glc .gl-list {
+        margin-top: 14px;
+        padding: 10px;
+        border: 1px solid var(--line-2);
+        border-radius: 8px;
       }
       .gaps {
         margin-top: 12px;
@@ -1358,8 +1596,20 @@
       }
       .rv-sel .acts {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         align-items: center;
+        flex: 1 1 100%;
+        min-width: 0;
+      }
+      .rv-sel .acts select {
+        flex: 1 1 150px;
+        min-width: 0;
+        max-width: 240px;
+      }
+      .rv-sel .acts input {
+        flex: 1 1 160px;
+        max-width: 260px;
       }
       .rv-sel button.link {
         color: #dfe3ff;
@@ -1442,6 +1692,10 @@
       }
       .st-other,
       .st-manual {
+        background: var(--tint);
+        color: var(--brand);
+      }
+      .st-unregistered {
         background: var(--tint);
         color: var(--brand);
       }
@@ -2366,6 +2620,48 @@
         color: var(--strong);
         text-align: right;
       }
+      .d9tabs {
+        display: flex;
+        gap: 4px;
+        margin: 10px 0;
+        flex-wrap: wrap;
+      }
+      .d9tab {
+        background: #fff;
+        color: var(--strong);
+        border: 1px solid #d8dbe8;
+        border-radius: 99px;
+        padding: 4px 14px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .d9tab.on {
+        background: #2c388e;
+        color: #fff;
+        border-color: #2c388e;
+      }
+      .d9n {
+        background: #fde9e7;
+        color: #b3261e;
+        border-radius: 99px;
+        padding: 0 7px;
+        font-size: 11px;
+        margin-left: 4px;
+      }
+      .d9tab.on .d9n {
+        background: #fff;
+      }
+      table.d9 {
+        width: 100%;
+        font-size: 13px;
+      }
+      table.d9 tr.d9tot td {
+        font-weight: 700;
+        background: #f3f4fb;
+      }
+      .d9view[hidden] {
+        display: none;
+      }
       ul.dash-list {
         list-style: none;
         margin: 6px 0 10px;
@@ -2877,6 +3173,26 @@
             </p>
             <div class="gitems">
               <div class="gitem wide">
+                <h4>No purchase register? GL dump and ledger master <span class="gfor">ITC reco</span></h4>
+                <ol>
+                  <li>
+                    Drop the full voucher / GL dump of the year (one row per ledger line, with voucher type, date, ledger and
+                    amount). Every voucher that debits an input CGST / SGST / IGST ledger becomes a purchase invoice (a debit note
+                    when the tax is credited); sales vouchers are left out.
+                  </li>
+                  <li>
+                    Also drop the <b>ledger master</b>: Gateway of Tally →
+                    <b>Display More Reports → List of Accounts → Ledgers</b>, or export the ledger list with its
+                    <b>Under</b> group and <b>GSTIN/UIN</b> columns (<b>Ctrl+E</b> → Excel). It tells the Loader which ledgers are
+                    suppliers (Sundry Creditors) and gives their GSTIN.
+                  </li>
+                  <li>
+                    The GL has no supplier invoice number, so matching with 2B goes by supplier GSTIN, amount and date. Without
+                    the ledger master it goes by supplier name.
+                  </li>
+                </ol>
+              </div>
+              <div class="gitem wide">
                 <h4>1 · Purchase register, columnar <span class="gfor">ITC reco · Annual</span></h4>
                 <ol>
                   <li>Gateway of Tally → <b>Display More Reports → Account Books → Purchase Register</b>.</li>
@@ -3058,6 +3374,7 @@
             for the nearest <b>Download</b> or <b>Export</b>.
           </p>
         </details>
+        <div id="confirm" style="margin-top: 14px"></div>
         <details id="filelist" style="margin-top: 18px">
           <summary class="eyebrow" style="cursor: pointer">Files added</summary>
           <div id="files" style="margin-top: 10px"></div>
@@ -3129,6 +3446,16 @@
         </p>
         <div id="rv"></div>
       </section>
+      <section class="card" id="revcard" data-tabs="itc annual" style="display: none">
+        <h2><span class="num">4b</span> Reversals of ITC</h2>
+        <p class="muted">
+          Reversals that are not tied to one invoice (rule 38, rule 43, a true-up under section 17(5) and the like). One line per
+          month and rule. They go to the Reversals sheet, to GSTR-3B 4B on the GSTR9_Bridge sheet and to Table 7 of the annual
+          return. The rule 42 calculator is on its own sheet in the workbook. A reversal of a whole invoice is set on the invoice
+          (treatment), not here.
+        </p>
+        <div id="revbox"></div>
+      </section>
       <section class="card" id="c-build" data-tabs="itc annual">
         <h2><span class="num">5</span> Build workbook</h2>
         <div class="row"><button id="build" disabled>Build workbook</button><span id="status" class="muted"></span></div>
@@ -3192,12 +3519,21 @@
         </p>
         <div id="flReasons"></div>
       </section>
+      <section class="card" data-tabs="flow" id="fl-tie">
+        <h2><span class="num">9</span> Tie-out: ledgers, returns and registers</h2>
+        <p class="muted">
+          Every sales and ITC line is linked to its invoice: ITC to GSTR-2B (and the purchase register), sales to GSTR-1 (and the
+          sales register). The portal ledgers are checked against GSTR-2B and GSTR-1 by month and tax head. Payments, set-offs,
+          refunds, deposits and fees are what is left. Differences only inform: they do not stop anything.
+        </p>
+        <div id="flTie"></div>
+      </section>
       <section class="card" data-tabs="flow" id="fl-checks">
-        <h2><span class="num">9</span> Cross-checks</h2>
+        <h2><span class="num">10</span> Cross-checks</h2>
         <div id="flChecks"></div>
       </section>
       <section class="card" data-tabs="flow" id="fl-build">
-        <h2><span class="num">10</span> Build workbook</h2>
+        <h2><span class="num">11</span> Build workbook</h2>
         <div class="row">
           <button id="flBuild" disabled>Build GST flow workbook</button><span id="flStatus" class="muted"></span>
         </div>
@@ -3223,24 +3559,24 @@
         <h2><span class="num">6</span> Reconciliation: GSTR-1 to GSTR-3B</h2>
         <div id="rvSt2"></div>
       </section>
-      <section class="card" data-tabs="revenue" id="rv-catsum">
+      <section class="card" data-tabs="revenue annual" id="rv-catsum">
         <h2><span class="num">7</span> Category-wise summary</h2>
         <p class="muted">
-          Books sales by category, after your changes under Check categories: number of invoices, taxable value and tax, and the
-          same month by month. Credit notes reduce their category.
+          Books sales by category, after your category changes in Compare & match: number of invoices, taxable value and tax, and
+          the same month by month. Credit notes reduce their category.
         </p>
         <div id="rvCatSum"></div>
       </section>
-      <section class="card" data-tabs="revenue" id="rv-cats">
-        <h2><span class="num">7</span> Books invoices: check the category</h2>
+      <section class="card" data-tabs="revenue annual" id="rv-b2c">
+        <h2><span class="num">8a</span> B2C and nil / exempt by month</h2>
         <p class="muted">
-          Each books invoice shows the category the Loader worked out (B2B, B2C, export, SEZ, exempt, nil, non-GST or not a
-          supply) and why. If one is wrong, tick it (or many) and set the right category with a remark. The reconciliation and the
-          workbook update straight away, and your changes are saved in the workpaper.
+          GSTR-1 B2CS and Table 8 have no invoices, so these sales are compared month by month. Pick B2C or Nil / exempt, then a
+          month, to see the GSTR-1 rows and the books invoices counted in it. Move an invoice to another month, or mark it not
+          reported, until the month ties.
         </p>
-        <div id="rvCats"></div>
+        <div id="rvB2c"></div>
       </section>
-      <section class="card" data-tabs="revenue" id="rv-items">
+      <section class="card" data-tabs="revenue annual" id="rv-items">
         <h2><span class="num">8</span> Compare, match and reasons</h2>
         <p class="muted">
           Every invoice, credit note, B2CS and Table 8 row with its books and GSTR-1 side. Filter by customer, type, month, date
