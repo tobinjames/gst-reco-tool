@@ -48,14 +48,37 @@ Rows are April to March. Columns are the inputs (GSTR-1, GSTR-2B, GSTR-3B, purch
 
 A month picker sits at the top of Purchases and Sales; "Year" is one of its choices.
 
-## 4. Files
+## 4. Files: one named slot per kind of file
 
-- There is one file inbox for the case. Drop files anywhere, at any time.
-- Each file is recognised (kind, GSTIN, months) and graded. A file the tool is unsure about waits for the user to confirm its kind; nothing unsure is used silently.
-- A file of another GSTIN is refused with the reason.
-- **Portal returns and ledgers are permanent** (GSTR-1, 2B, 3B, portal ledgers): a second copy of the same month is refused, an amendment month is added.
-- **Books files are replaceable** (registers, GL dumps, customer or ledger lists): a newer file of the same kind replaces the older one, the older one is kept in the case's history, and the user is told how many items changed.
-- Every section uses every file that applies to it. Leaving a file out is a deliberate "exclude" with a reason, shown on the Files screen.
+Rule: **the user tells the tool what each file is by putting it in the slot with that name.** The tool never guesses a file's kind. This removes the "read as..." confusion and the type pickers of today.
+
+**Slots** (the Files screen shows them in two groups, each with "how to export this" from the existing guides):
+
+| Group | Slot | Accepts | One file covers |
+| --- | --- | --- | --- |
+| GST portal | GSTR-1 | JSON or ZIP | one month or quarter |
+| GST portal | GSTR-2B | JSON | one month |
+| GST portal | GSTR-3B | PDF | one month or quarter |
+| GST portal | Electronic credit ledger | Excel or CSV | the period downloaded |
+| GST portal | Electronic cash ledger | Excel or CSV | the period downloaded |
+| GST portal | Liability register | Excel or CSV | the period downloaded |
+| GST portal | GSTR-9 auto-drafted / Table 8A | JSON | the year |
+| Books | Purchase register | Excel or CSV | any period |
+| Books | Sales register | Excel or CSV | any period |
+| Books | GL dump / day book | Excel or CSV | any period |
+| Books | Customer list / ledger master | Excel or CSV | not period-bound |
+
+Rules for every slot:
+
+1. A file is accepted only if its content fits the slot. A GSTR-2B JSON put in the GSTR-1 slot is refused with "This is a GSTR-2B file. Put it in the GSTR-2B slot." The tool checks; it never moves a file to another slot.
+2. A file of another GSTIN, or outside the case year, is refused with the reason.
+3. The months a file covers are read from its content and shown in the slot and on the Overview grid.
+4. **Portal slots are permanent**: a second file for a month already filled is refused, unless the user chooses "Replace" and gives a reason (kept in history).
+5. **Books slots are replaceable**: a newer file replaces the older one after showing how many items change; the older file stays in history.
+6. A file can be excluded with a reason instead of deleted; it stays listed and greyed.
+7. Each section marks only the slots it needs as required; the Overview shows which sections each empty slot blocks.
+
+**With a client folder** (section 7): the tool creates one subfolder per slot (`GSTR-1`, `GSTR-2B`, `GSTR-3B`, `Credit ledger`, `Cash ledger`, `Liability register`, `GSTR-9`, `Purchase register`, `Sales register`, `GL dump`, `Masters`). A file saved into a subfolder is that slot's file, and the same checks run when the case is opened. Files lying loose in the client folder are listed as "not in a slot" and are not used.
 
 ## 5. Set-up (once per client, used everywhere)
 
@@ -98,7 +121,7 @@ A decision is anything a person chooses: a manual match, keeping two items apart
 Files in hand: 12 GSTR-2B JSON, 12 GSTR-1 JSON, 12 GSTR-3B PDF, purchase register, sales register.
 
 1. Start a new case: GSTIN and FY 2025-26.
-2. Drop all files at once. Files screen: 39 files recognised, months filled in the grid. If the registers are a layout new to this client, Set-up asks for the column mapping once.
+2. Put the files in their slots (or into the matching subfolders of the client folder): 12 in GSTR-2B, 12 in GSTR-1, 12 in GSTR-3B, one each in Purchase register and Sales register. The months fill in the grid. If the registers are a layout new to this client, Set-up asks for the column mapping once.
 3. Overview: Purchases and Sales show "needs a look" with counts per month.
 4. Purchases, April: summary (ITC as per 2B, books, claimable), 6 exceptions. Work them: confirm two suggested matches, mark one supplier unregistered, note three for the client. Mark April reviewed. Move to May with the month picker.
 5. Sales, the same way.
@@ -116,7 +139,7 @@ Files in hand: 12 GSTR-2B JSON, 12 GSTR-1 JSON, 12 GSTR-3B PDF, purchase registe
 | Today | New |
 | --- | --- |
 | Start screen with four task cards; tabs Input Reco, GST ledger flow, Revenue reco, Annual return | Start screen: open or start a case. Sections in a fixed menu inside the case |
-| "Add files" step on each tab, files per tab | One Files inbox per case |
+| "Add files" step on each tab; files recognised by guessing, with a type picker to correct it | One Files screen per case with a named slot per kind of file; the tool checks, never guesses |
 | "Client & year" step on each tab | Case creation and Set-up, once |
 | "Settings" step on each tab, saved per tab in the browser | One set of matching rules in Set-up, stored in the case |
 | Review matches, Compare invoices, sub-tabs per tab | Summary, Exceptions, All items, the same in every section |

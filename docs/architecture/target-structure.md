@@ -12,7 +12,7 @@ Status: draft 9 Dec 2026, companion to `docs/product/how-the-app-works.md` (what
 | Results built when the user presses Build or moves a step | Results **derived** from the case by pure functions, recomputed when inputs change, cached by input hash |
 | Each tab's UI file builds its own screens with string HTML | Each section implements one **section contract**; one generic shell draws status, summary, exceptions and items |
 | Annual return re-reads other tabs' saved workbooks | Annual return reads the other sections' results from the same case |
-| Files re-dropped every session | Files read from a remembered **client folder** (Chrome/Edge folder access), or embedded in the case file when the case is sent to someone |
+| Files dropped anywhere and their kind guessed (`detect.ts`, type pickers) | Each file put in a **named slot** by the user and checked against it; read from a remembered client folder with one subfolder per slot |
 
 ## 2. Layers and the dependency rule
 
@@ -62,7 +62,7 @@ interface Case {
   history: Event[];          // file added / replaced / excluded, set-up changed
 }
 interface FileRef {
-  id: string; name: string; kind: FileKind; periods: string[];
+  id: string; name: string; slot: SlotId; periods: string[];  // slot chosen by the user, never guessed
   hash: string;              // content hash; detects a changed or missing file
   where: 'folder' | 'embedded';
   status: 'confirmed' | 'needs-confirmation' | 'excluded' | 'replaced';
@@ -111,7 +111,8 @@ The shell draws the status line, summary, exceptions queue, items table and "Mar
 
 ## 7. Files, saving and tabs
 
-- **Client folder**: the user picks the client's folder once; the app keeps the folder handle in IndexedDB and reads new files from it on the next open (Chrome asks once to allow). Files found there are recognised like dropped files.
+- **Slots**: one `SlotDef` per kind of file (id, label, accepted formats, period rule, permanent or replaceable, sections that need it, export guide). `engine/parse` checks that a file fits its slot and reports its months; it never decides the kind. Today's detection (`detect.ts`, `guessRegKind`) is kept only to write the "this looks like X, put it in the X slot" message.
+- **Client folder**: the user picks the client's folder once; the app creates one subfolder per slot, keeps the folder handle in IndexedDB and reads each subfolder as that slot on the next open (Chrome asks once to allow). Loose files are listed as "not in a slot" and ignored.
 - **Case file**: `<GSTIN>_<FY>_Case.xlsx` in that folder. Cover sheet for people, hidden `_JJCase` sheet with the `Case` JSON. "Save" writes it in place through the file handle; other browsers fall back to download.
 - **Send to someone**: "Export case with files" embeds the source files (hidden `_JJFiles`, as today) so the reviewer can open it without the folder.
 - **Drafts**: IndexedDB per case, written every minute; offered on reopen.
