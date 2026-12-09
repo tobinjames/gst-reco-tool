@@ -1,7 +1,7 @@
 {
   "about": "Lint ratchet baseline: warnings per rule and per file. A count may go down, never up. Update with: npm run lint -- --update",
   "totals": {
-    "@typescript-eslint/no-explicit-any": 479,
+    "@typescript-eslint/no-explicit-any": 478,
     "@typescript-eslint/no-floating-promises": 8,
     "@typescript-eslint/no-unsafe-assignment": 324,
     "@typescript-eslint/no-unused-vars": 6
@@ -17,7 +17,7 @@
       "src/build/itc.ts": 11,
       "src/build/preview.ts": 3,
       "src/build/readstate.ts": 4,
-      "src/check8a.ts": 8,
+      "src/check8a.ts": 7,
       "src/dash9.ts": 2,
       "src/detect.ts": 7,
       "src/flow/books.ts": 7,
