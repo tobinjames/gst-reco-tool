@@ -129,3 +129,26 @@ test('sales: the sales register against GSTR-1, a decision, saved in the case fi
   const saved = (await readCaseFile(new Uint8Array(readFileSync((await dl.path())!))))!.case;
   expect(saved.decisions.map(d => [d.section, d.kind])).toEqual([['sales', 'keep-apart']]);
 });
+
+test('ledgers: portal ledgers against the books ledger from the flow demo files', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const dir = new URL('../../src/app/demo/flow/', import.meta.url);
+  await page.setInputFiles(
+    '#csAdd',
+    readdirSync(dir)
+      .filter(f => /ledger\.csv|liability_register|tally_gl_dump/.test(f))
+      .map(f => new URL(f, dir).pathname),
+  );
+  const slot = page.locator('select[data-slot]').first();
+  await slot.waitFor({ timeout: 30_000 });
+  await slot.selectOption('gl-dump');
+  await page.click('[data-go=ledgers]');
+  const tile = (label: string) => page.locator('.cs-tile', { hasText: label });
+  await expect(tile('Reconciling items').locator('b')).toHaveText('14', { timeout: 30_000 });
+  await expect(tile('Cross-checks failed').locator('b')).toBeVisible();
+  await expect(page.locator('.cs-status')).toContainText('need a look');
+  await expect(page.locator('select[data-act]')).toHaveCount(0); // no row actions yet: line changes stay on the old page
+  await tile('Not explained').click();
+  await expect(page.locator('.cs-list').last().locator('tr').nth(1)).toBeVisible();
+});
