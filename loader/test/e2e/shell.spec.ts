@@ -152,3 +152,36 @@ test('ledgers: portal ledgers against the books ledger from the flow demo files'
   await tile('Not explained').click();
   await expect(page.locator('.cs-list').last().locator('tr').nth(1)).toBeVisible();
 });
+
+test('annual: the GSTR-9 workbook built from the other sections of the case, summary shown, workbook downloadable', async ({
+  page,
+}) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const itc = new URL('../../src/app/demo/itc/', import.meta.url);
+  const rev = new URL('../../src/app/demo/revenue/', import.meta.url);
+  await page.setInputFiles('#csAdd', [
+    ...readdirSync(itc)
+      .filter(f => /demo_2b_|purchase_register/.test(f))
+      .map(f => new URL(f, itc).pathname),
+    ...readdirSync(rev)
+      .filter(f => /gstr1_|sales_register/.test(f))
+      .map(f => new URL(f, rev).pathname),
+  ]);
+  const slots = page.locator('select[data-slot]');
+  await slots.first().waitFor({ timeout: 30_000 });
+  // the two registers each wait for their slot; the table redraws after every choice
+  for (const [name, slot] of [
+    ['purchase_register', 'purchase-register'],
+    ['sales_register', 'sales-register'],
+  ] as const)
+    await page.locator('tr', { hasText: name }).locator('select[data-slot]').selectOption(slot);
+  await page.click('[data-go=annual]');
+  const tile = (label: string) => page.locator('.cs-tile', { hasText: label });
+  await expect(tile('Checks that pass').locator('b')).toBeVisible({ timeout: 60_000 });
+  await expect(tile('Checks to clear').locator('b')).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-dl="0"]')]);
+  expect(dl.suggestedFilename()).toBe('GSTR9_27AABCS1234F1Z5_2025-26.xlsx');
+  const bytes = readFileSync((await dl.path())!);
+  expect(bytes.subarray(0, 2).toString()).toBe('PK'); // an xlsx is a zip
+});
