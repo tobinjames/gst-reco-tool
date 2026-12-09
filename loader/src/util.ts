@@ -197,3 +197,22 @@ export const inrDash = (v: number) => (Math.abs(v) < 0.005 ? '–' : inr(v));
 export const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** the same in lower case, for reading month names out of dates and file names */
 export const MON3_LOWER = MON3.map(m => m.toLowerCase());
+/** a GSTIN: 2-digit state, PAN, entity number, registration number, 14th character (Z in practice; GSTN also allows 1-9 and A-J), check character */
+export const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z][Z1-9A-J][0-9A-Z]$/;
+/** "dd-mm-yyyy" -> "yyyy-mm" ('' when it is not that) */
+export const ymOfDate = (d: string): string => {
+  const m = String(d).match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  return m ? `${m[3]}-${m[2]}` : '';
+};
+/** "Jan-26", "January 2026", "012026", "01/2026" -> "2026-01" ('' when it is none of these) */
+export function ymOfPeriod(v: unknown): string {
+  const s = low(v);
+  let m = s.match(/^([a-z]{3})[a-z]*[-/ ']*(\d{2}|\d{4})$/);
+  if (m) {
+    const mi = MON3_LOWER.indexOf(m[1]);
+    if (mi >= 0) return `${m[2].length === 2 ? '20' + m[2] : m[2]}-${String(mi + 1).padStart(2, '0')}`;
+  }
+  m = s.match(/^(\d{2})[-/]?(\d{4})$/);
+  if (m && +m[1] >= 1 && +m[1] <= 12) return `${m[2]}-${m[1]}`;
+  return '';
+}

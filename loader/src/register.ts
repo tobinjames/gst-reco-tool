@@ -1,7 +1,7 @@
 // Sales / purchase register import: read any .xlsx / .csv export, map its columns, normalise to Books_Sales / Books_Purchase rows
 import { Reader, rc } from './xlsx';
 import { toDate } from './recon';
-import { clean, fyOfDate, serial, MON3_LOWER } from './util';
+import { clean, fyOfDate, serial, MON3_LOWER, GSTIN_RE } from './util';
 
 /** a cell of a register: what the Excel / CSV reader gives (formulas and rich objects are read as empty) */
 export type Cell = string | number | boolean | null | undefined;
@@ -478,7 +478,6 @@ const amt = (v: unknown) => {
   return neg ? -Math.abs(x) : x;
 };
 // GSTN REGEX_1 (normal, composition, ISD): the 14th character is usually Z, but GSTN also allows 1-9 and A-J
-const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z][Z1-9A-J][0-9A-Z]$/;
 /** day/month order of a date column written as text: 'mdy' only when some second part is above 12 and no first part is */
 export function dateOrder(values: Cell[]): 'dmy' | 'mdy' {
   let dFirst = false,

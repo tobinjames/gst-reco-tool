@@ -4,7 +4,7 @@
 // An optional ledger master (ledger, group, GSTIN) says which ledgers are suppliers and gives their GSTIN.
 import { AccHead, AccType, BookFile, BookLine, Head } from './flow/types';
 import { accountsOf, contraOf, guessAccount, headOfName, isGstName } from './flow/books';
-import { alnumKey, r2 } from './util';
+import { alnumKey, r2, GSTIN_RE } from './util';
 
 export interface LedgerInfo {
   name: string;
@@ -378,7 +378,6 @@ export function parseLedgerMaster(rows: any[][]): LedgerInfo[] | null {
       .replace(/[^a-z0-9/ ]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-  const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/;
   for (let i = 0; i < Math.min(15, rows.length); i++) {
     const H = (rows[i] || []).map(k);
     const nm = H.findIndex(h =>
