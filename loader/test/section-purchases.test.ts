@@ -151,13 +151,20 @@ const periods = [
 ];
 full = addFiles(
   full,
-  periods.map(p => ({ name: `2b_${p}.json`, source: 'portal', periods: [p], hash: 'h' + p, where: 'folder' as const })),
+  periods.map(p => ({
+    name: `2b_${p}.json`,
+    kind: 'GSTR-2B',
+    source: 'portal',
+    periods: [p],
+    hash: 'h' + p,
+    where: 'folder' as const,
+  })),
   'tobin',
   T,
 );
 full = addFiles(
   full,
-  [{ name: 'purchases.xlsx', source: 'purchase-register', periods: [], hash: 'hp', where: 'folder' }],
+  [{ name: 'purchases.xlsx', kind: 'GSTR-2B', source: 'purchase-register', periods: [], hash: 'hp', where: 'folder' }],
   'tobin',
   T,
 );
