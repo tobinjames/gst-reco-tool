@@ -4,7 +4,7 @@
     "@typescript-eslint/no-explicit-any": 487,
     "@typescript-eslint/no-floating-promises": 8,
     "@typescript-eslint/no-unsafe-assignment": 324,
-    "@typescript-eslint/no-unused-vars": 10
+    "@typescript-eslint/no-unused-vars": 6
   },
   "counts": {
     "@typescript-eslint/no-explicit-any": {
@@ -126,10 +126,6 @@
       "test/zoho.test.ts": 3
     },
     "@typescript-eslint/no-unused-vars": {
-      "src/build/annual.ts": 1,
-      "src/build/classify.ts": 1,
-      "src/build/preview.ts": 1,
-      "src/build/readstate.ts": 1,
       "src/integrity.ts": 1,
       "src/main.ts": 1,
       "src/revenue/ui.ts": 1,

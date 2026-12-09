@@ -15,7 +15,7 @@ import { PORTAL_LABEL } from '../flow/types';
 import { isPortal9, processPortal9 } from '../portal9';
 import { isPortal8A, processPortal8A } from '../check8a';
 import { fyOfDate, fyOfPeriod, sha1 } from '../util';
-import { Reader, Workbook } from '../xlsx';
+import { Reader } from '../xlsx';
 import type { InFile, Kind } from '../types/files';
 
 /** expand zips, parse JSON, detect kind. pdfs are parsed by the caller (pdf.js differs in browser / node) */
