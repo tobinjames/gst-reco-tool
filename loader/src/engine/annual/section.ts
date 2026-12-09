@@ -4,6 +4,7 @@
 import type { Exception, Figure, Table } from '../../types/section';
 import type { InFile } from '../../types/files';
 import type { ReconExtra } from '../../types/build';
+import { deriveStatement, revenueCompare, type SalesInputs } from '../sales/section';
 import { buildWorkbook, type BuildResult } from './build/annual';
 import { readDash9, SRC_LABEL, type Dash9, type D9Issue } from './dash9';
 
@@ -18,6 +19,8 @@ export interface AnnualInputs {
   sales: unknown[][];
   purchases: unknown[][];
   extra: ReconExtra & { wpTol: number };
+  /** what the sales statements are worked from, so the Revenue_Compare sheet can be filled (the Sales section's own inputs) */
+  revenue?: Pick<SalesInputs, 'fy' | 'match' | 'decisions' | 'revenue'>;
 }
 export interface AnnualItem {
   key: string;
@@ -36,12 +39,14 @@ export interface AnnualResult {
 export const annualHash = (i: AnnualInputs) => JSON.stringify(i.key);
 
 export async function deriveAnnual(inp: AnnualInputs): Promise<AnnualResult> {
+  const st = inp.revenue ? deriveStatement(inp.revenue).statement : undefined;
   const b = await buildWorkbook(inp.template, inp.files, inp.fy, {
     gstin: inp.gstin,
     legalName: inp.legalName,
     sales: inp.sales as never,
     purchases: inp.purchases as never,
     ...inp.extra,
+    revenueCompare: st ? (revenueCompare(st) as never) : inp.extra.revenueCompare,
   });
   const dash = await readDash9(b.bytes);
   const rows: AnnualItem[] = dash.rows.map(r => ({
