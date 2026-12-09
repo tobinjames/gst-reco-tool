@@ -14,7 +14,7 @@ import { parseCustomerList } from './revenue/customers';
 import { PORTAL_LABEL } from './flow/types';
 import { isPortal9, processPortal9 } from './portal9';
 import { CHECK_8A, compare8A, isPortal8A, processPortal8A } from './check8a';
-import { RawRow, Warn, fyOfDate, fyOfPeriod, fyShift, r2, sha1 } from './util';
+import { Warn, fyOfDate, fyOfPeriod, fyShift, r2, sha1 } from './util';
 import { Reader, V, Workbook, colLetter as colLetterOf } from './xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from './integrity';
 import {
@@ -54,6 +54,7 @@ export type { InFile, Kind } from './types/files';
 import type { InFile, Kind } from './types/files';
 import { Decisions, ReconExtra } from './types/build';
 export type { Decisions, ReconExtra } from './types/build';
+import { row } from './build/shared';
 
 /** expand zips, parse JSON, detect kind. pdfs are parsed by the caller (pdf.js differs in browser / node) */
 
@@ -391,8 +392,6 @@ export async function keepEditedTypes(sales: any[][], baseRd: Reader | null, war
     });
   return out;
 }
-
-const row = (r: RawRow) => [r.key || null, ...r.amt, ...r.info];
 
 export interface BuildResult {
   bytes: Uint8Array;
