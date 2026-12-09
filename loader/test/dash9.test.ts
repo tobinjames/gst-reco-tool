@@ -63,7 +63,7 @@ const d = await readDash9(bytes);
 assert.equal(d.gstin, '32AAACJ1234K1Z5');
 assert.equal(d.fy, '2025-26');
 assert.equal(d.ok, 1);
-assert.equal(d.uncalculated, 0);
+assert.equal(d.unavailable, 0);
 assert.deepEqual(
   d.issues.map(i => [i.level, i.area]),
   [
@@ -85,4 +85,56 @@ assert.equal(areaOf('Purchases in 2B, not in books - tax'), 'ITC');
 assert.equal(areaOf('Invalid HSN codes in Table 17'), 'Other');
 // not a GSTR-9 workbook
 await assert.rejects(readDash9(await writeBook([{ name: 'X', rows: [['a']] }])), /not the GSTR-9 workbook/);
+
+// a workbook that has not been through Excel: no cached values, the tool works the figures out from the formulas
+const r4a = M['4A'][1];
+const ex: C[][] = [];
+put(ex, 'B' + r4a, 'Supplies to un-registered persons (B2C)');
+put(ex, 'D' + r4a, 'Returns');
+put(ex, 'J' + r4a, { f: `SUMIFS('RAW_GSTR1'!$B:$B,'RAW_GSTR1'!$A:$A,"4A")` });
+put(ex, 'K' + r4a, { f: `SUMIFS('RAW_GSTR1'!$C:$C,'RAW_GSTR1'!$A:$A,"4A")` });
+put(ex, 'O' + r4a, { f: `SUMIFS('Books_Sales'!$S:$S,'Books_Sales'!$Q:$Q,"4A")` });
+put(ex, 'Y' + r4a, { f: `IF($D${r4a}="Portal",E${r4a},IF($D${r4a}="Books",O${r4a},J${r4a}))+T${r4a}` });
+put(ex, 'Z' + r4a, { f: `IF($D${r4a}="Portal",F${r4a},IF($D${r4a}="Books",P${r4a},K${r4a}))+U${r4a}` });
+const g1: C[][] = [['Key', 'Taxable']];
+put(g1, 'A6', '4A');
+put(g1, 'B6', 400);
+put(g1, 'C6', 36);
+put(g1, 'A7', '4A');
+put(g1, 'B7', 600);
+put(g1, 'C7', 54);
+put(g1, 'A8', '4B');
+put(g1, 'B8', 999);
+const bs: C[][] = [];
+put(bs, 'Q6', { f: 'IF(F6="B2C","4A","?")' });
+put(bs, 'F6', 'B2C');
+put(bs, 'S6', { f: 'IF(Q6="",0,N(L6)*R6)' });
+put(bs, 'L6', 1100);
+put(bs, 'R6', { f: 'IFERROR(INDEX(Map!$D:$D,MATCH(F6,Map!$A:$A,0)),1)' });
+const mp: C[][] = [];
+put(mp, 'A6', 'B2C');
+put(mp, 'D6', 1);
+const exChecks: C[][] = [];
+put(exChecks, 'B6', 'Table 9 payable vs 4N tax - Integrated');
+put(exChecks, 'C6', { f: `ABS('${M['4A'][0]}'!Z${r4a}-90)` });
+put(exChecks, 'D6', { f: 'IF(ABS(C6)<1,"OK","Check")' });
+const exBasic: C[][] = [];
+put(exBasic, 'C6', '32AAACJ1234K1Z5');
+put(exBasic, 'C7', '2025-26');
+const exBytes = await writeBook([
+  { name: 'Basic', rows: exBasic },
+  { name: M['4A'][0], rows: ex },
+  { name: 'RAW_GSTR1', rows: g1 },
+  { name: 'Books_Sales', rows: bs },
+  { name: 'Map', rows: mp },
+  { name: 'Checks', rows: exChecks },
+]);
+const e = await readDash9(exBytes);
+assert.equal(e.fromFormulas, true);
+const e4a = e.rows.find(r => r.key === '4A')!;
+assert.deepEqual(e4a.vals.returns, { tx: 1000, tax: 90 });
+assert.deepEqual(e4a.vals.final, { tx: 1000, tax: 90 });
+assert.deepEqual(e4a.vals.books, { tx: 1100, tax: 0 });
+assert.equal(e.ok, 1, 'the Checks status formula is worked out too');
+assert.ok(dash9Html(e).includes('not been through Excel'));
 console.log('dash9 ok');

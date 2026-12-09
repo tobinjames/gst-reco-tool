@@ -956,7 +956,14 @@ const buildNow = async () => {
     const w = [...res.warns].sort(
       (a, b) => ['error', 'warn', 'info'].indexOf(a.level) - ['error', 'warn', 'info'].indexOf(b.level),
     );
-    $('result').innerHTML = `<p><b>Downloaded ${esc(name)}</b> · <a href="${url}" download="${esc(name)}">download again</a>.
+    let early = '';
+    try {
+      early = dash9Html(await readDash9(res.bytes));
+    } catch (e: any) {
+      early = `<p class="warn-warn">The GSTR-9 summary could not be shown: ${esc(e.message)}</p>`;
+    }
+    $('result').innerHTML =
+      `${early}<p><b>Downloaded ${esc(name)}</b> · <a href="${url}" download="${esc(name)}">download again</a>.
       Open it in Excel and review the Checks sheet.</p>
       ${res.recon?.purchases || res.recon?.sales ? `<p>Reconciliation: ${res.recon.purchases ? `<b>purchases vs 2B</b> ${res.recon.purchases.matched} matched, ${res.recon.purchases.booksOnly} in books only, ${res.recon.purchases.twoBOnly} in 2B only, ${res.recon.purchases.valueDiff} value differences (Recon_Purchases, Recon_Suppliers)` : ''}${res.recon.purchases && res.recon.sales ? ' · ' : ''}${res.recon.sales ? `<b>sales vs GSTR-1</b> ${res.recon.sales.matched} matched, ${res.recon.sales.booksOnly} in books only, ${res.recon.sales.g1Only} in GSTR-1 only, ${res.recon.sales.valueDiff} value differences (Recon_Sales, Recon_Sales_Monthly)` : ''}.</p>` : ''}
       <div class="grid2"><div><table><tr><th>Loaded</th><th class="r">Count</th></tr>${Object.entries(res.counts)
@@ -968,6 +975,7 @@ const buildNow = async () => {
         .map(([k, v]) => `<tr><td>${k}</td><td class="r">${v.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td></tr>`)
         .join('')}</table></div></div>
       ${w.length ? `<h3 style="font-size:14px;margin:16px 0 0">Messages (${w.length})</h3><ul class="warns">${w.map(x => `<li class="warn-${x.level}">${x.file ? `<b>${esc(x.file)}:</b> ` : ''}${esc(x.msg)}</li>`).join('')}</ul>` : '<p class="muted">No warnings.</p>'}`;
+    if (early.includes('d9wrap')) wireDash9($('result'));
     $('status').textContent = '';
   } catch (e: any) {
     $('status').innerHTML = `<span class="warn-error">${esc(e.message)}</span>`;
@@ -998,17 +1006,18 @@ const fmtN = inr;
 
 async function gen(file: File) {
   const el = $('gen');
+  let dash9 = '';
   el.innerHTML = '<span class="muted">Reading workbook…</span>';
   try {
     const tpl = new Uint8Array(await (await fetch(templateUrl)).arrayBuffer());
     const wbBytes = new Uint8Array(await file.arrayBuffer());
-    const r = await generate9(wbBytes, tpl);
-    let dash9 = '';
     try {
       dash9 = dash9Html(await readDash9(wbBytes));
-    } catch {
-      /* the summary is a view only: the JSON below does not depend on it */
+    } catch (e: any) {
+      // the summary is a view only: the JSON below does not depend on it
+      dash9 = `<p class="warn-warn">The GSTR-9 summary could not be shown: ${esc(e.message)}</p>`;
     }
+    const r = await generate9(wbBytes, tpl);
     const errors = r.msgs.filter(m => m.level === 'error'),
       others = r.msgs.filter(m => m.level !== 'error');
     const name = `${r.gstin || 'GSTIN'}_${r.fy}_GSTR9_upload.json`;
@@ -1054,14 +1063,16 @@ async function gen(file: File) {
         <li>Upload tab › choose this JSON › Upload. Wait for the status to show <b>Processed</b> (or download the error report if it shows Processed with Error).</li>
         <li>Back on the GSTR-9 tile, <b>Prepare Online</b> › Preview draft GSTR-9 (PDF) and compare it with the workbook.</li>
         <li>Uploading only saves a draft. Compute liabilities, pay any late fee, and file with DSC / EVC when the preview matches.</li></ol>`;
-    if (dash9) wireDash9(el);
+    if (dash9.includes('d9wrap')) wireDash9(el);
     const ack = document.getElementById('ack') as HTMLInputElement | null;
     if (ack)
       ack.onchange = () => {
         (document.getElementById('dlwrap') as HTMLElement).style.display = ack.checked ? 'block' : 'none';
       };
   } catch (e: any) {
-    el.innerHTML = `<span class="warn-error">${esc(e.message)}</span>`;
+    // the summary is still useful when the JSON cannot be made (it shows what is wrong)
+    el.innerHTML = `${dash9}<p class="warn-error">${esc(e.message)}</p>`;
+    if (dash9.includes('d9wrap')) wireDash9(el);
   }
 }
 
