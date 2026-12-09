@@ -4,7 +4,7 @@
     "@typescript-eslint/no-explicit-any": 487,
     "@typescript-eslint/no-floating-promises": 8,
     "@typescript-eslint/no-unsafe-assignment": 324,
-    "@typescript-eslint/no-unused-vars": 12
+    "@typescript-eslint/no-unused-vars": 10
   },
   "counts": {
     "@typescript-eslint/no-explicit-any": {
@@ -12,7 +12,7 @@
       "scripts/e2e.ts": 1,
       "scripts/t3b.ts": 2,
       "src/annualwp.ts": 5,
-      "src/build.ts": 14,
+      "src/build/annual.ts": 14,
       "src/build/classify.ts": 3,
       "src/build/itc.ts": 11,
       "src/build/preview.ts": 3,
@@ -80,7 +80,7 @@
       "src/revenue/ui.ts": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "src/build.ts": 10,
+      "src/build/annual.ts": 10,
       "src/build/classify.ts": 11,
       "src/build/itc.ts": 5,
       "src/build/preview.ts": 2,
@@ -126,7 +126,7 @@
       "test/zoho.test.ts": 3
     },
     "@typescript-eslint/no-unused-vars": {
-      "src/build.ts": 3,
+      "src/build/annual.ts": 1,
       "src/build/classify.ts": 1,
       "src/build/preview.ts": 1,
       "src/build/readstate.ts": 1,
