@@ -520,23 +520,25 @@ const serial = (d: string) => {
   return m ? Math.round((Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000) : null;
 };
 
+/** the Supply Type codes of Books_Sales */
+export const SALES_TYPE_CODES = [
+  'B2B',
+  'B2C',
+  'EXP-WP',
+  'EXP-WOP',
+  'SEZ-WP',
+  'SEZ-WOP',
+  'DEEMED',
+  'ADVANCE',
+  'RCM-SUPPLY',
+  'ECO-9(5)',
+  'EXEMPT',
+  'NIL',
+  'NON-GST',
+];
 function salesType(raw: string, gstin: string, pos: string, tax: number, dflt: string) {
   const s = raw.toLowerCase();
-  const codes = [
-    'B2B',
-    'B2C',
-    'EXP-WP',
-    'EXP-WOP',
-    'SEZ-WP',
-    'SEZ-WOP',
-    'DEEMED',
-    'ADVANCE',
-    'RCM-SUPPLY',
-    'ECO-9(5)',
-    'EXEMPT',
-    'NIL',
-    'NON-GST',
-  ];
+  const codes = SALES_TYPE_CODES;
   if (codes.includes(raw.toUpperCase())) return raw.toUpperCase();
   if (s) {
     if (s.includes('export') || s.includes('overseas')) return tax ? 'EXP-WP' : 'EXP-WOP';
