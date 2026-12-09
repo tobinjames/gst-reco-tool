@@ -1,7 +1,10 @@
 // Browser test of the new case shell (?ui=case) on the built page: start a case, add the demo GSTN files (recognised by content),
 // see the month grid, save the case file, open it again, and a second tab on the same case is read-only.
 import { expect, test, type Page } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { readCaseFile } from '../../src/io/casefile';
 
 const PAGE = new URL('../../dist/index.html', import.meta.url).href + '?ui=case';
@@ -184,4 +187,19 @@ test('annual: the GSTR-9 workbook built from the other sections of the case, sum
   expect(dl.suggestedFilename()).toBe('GSTR9_27AABCS1234F1Z5_2025-26.xlsx');
   const bytes = readFileSync((await dl.path())!);
   expect(bytes.subarray(0, 2).toString()).toBe('PK'); // an xlsx is a zip
+
+  // the real workflow: open the workbook and save it in a spreadsheet program (LibreOffice stands in for Excel), drop it back, get the JSON
+  if (existsSync('/usr/bin/soffice')) {
+    const d = mkdtempSync(join(tmpdir(), 'jjshell-'));
+    writeFileSync(join(d, 'in.xlsx'), bytes);
+    spawnSync('soffice', ['--headless', '--convert-to', 'xlsx', '--outdir', join(d, 'out'), join(d, 'in.xlsx')], {
+      timeout: 180_000,
+    });
+    await page.setInputFiles('[data-tool=json]', join(d, 'out', 'in.xlsx'));
+    await expect(page.locator('#csToolOut')).toContainText('GSTR-9 upload JSON', { timeout: 60_000 });
+    const [j] = await Promise.all([page.waitForEvent('download'), page.click('[data-json-dl]')]);
+    expect(j.suggestedFilename()).toMatch(/_GSTR9_upload\.json$/);
+    const json = JSON.parse(readFileSync((await j.path())!, 'utf8')) as { gstin: string };
+    expect(json.gstin).toBe('27AABCS1234F1Z5');
+  }
 });

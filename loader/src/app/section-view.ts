@@ -29,6 +29,8 @@ export interface SectionDef<Inp, R extends { items: { key: string; month: string
   keyKinds: string[];
   /** files the person can download from the results (for example the workbook that was built) */
   downloads?: (c: Case, r: R) => Download[];
+  /** files the person can drop in to get something out of them (the Annual return makes its upload JSON from the workbook saved in Excel) */
+  tools?: { id: string; label: string; accept: string }[];
 }
 export interface Download {
   label: string;
@@ -105,7 +107,10 @@ export function sectionHtml<Inp, R extends { items: { key: string; month: string
   const dls = (def.downloads?.(c, r) ?? [])
     .map((d, i) => `<button class="ghost cs-dl" data-dl="${i}">${esc(d.label)}</button>`)
     .join(' ');
-  return `${head}${dls ? `<p>${dls}</p>` : ''}<div class="cs-tiles">${tiles}</div>${excHtml}
+  const tools = (def.tools ?? [])
+    .map(t => `<label>${esc(t.label)} <input type="file" data-tool="${esc(t.id)}" accept="${esc(t.accept)}"></label>`)
+    .join('');
+  return `${head}${dls ? `<p>${dls}</p>` : ''}${tools ? `<div class="cs-drop">${tools}<div id="csToolOut"></div></div>` : ''}<div class="cs-tiles">${tiles}</div>${excHtml}
   <h3>Items ${filt}</h3><input id="pcSearch" placeholder="Search supplier, invoice no…" value="${esc(ui.search)}">
   <table class="cs-list"><tr>${tbl.columns.map(c => `<th>${esc(c.label)}</th>`).join('')}${def.actions.length ? '<th>Decision</th>' : ''}</tr>${rows.join('') || `<tr><td colspan="${tbl.columns.length + 1}" class="muted">No items.</td></tr>`}</table>
   ${shown.length > ui.limit ? `<button id="pcMore" class="ghost">Show more (${shown.length - ui.limit} left)</button>` : ''}${decList}`;
