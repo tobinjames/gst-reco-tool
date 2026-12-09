@@ -4,6 +4,7 @@
 // The statements are sums of those items by reason, so they always tie: books + reasons = GSTR-1.
 // Months: books by invoice date, GSTR-1 / 3B by return period. Shifts between months of the same year cancel out in the
 // year statement and show only in the month-wise view.
+import { isQuarterly, quarterEndYm, quarterLabel } from '../quarters';
 import { DEFAULT_MATCH, KeepApart, Manual, MatchOptions, normNo, reconSales, toDate } from '../recon';
 import type { ThreeB } from '../gstr3b';
 import { REV_CLASS_LABEL, RevClass } from './ledgers';
@@ -294,6 +295,11 @@ export interface MonthRow {
   nilBooks: [number, number];
   nilG1: [number, number];
 }
+/** a comparison period: one month, or one quarter for a quarterly (QRMP) filer (ym = its last month) */
+export interface PeriodRow extends MonthRow {
+  label: string;
+  yms: Ym[];
+}
 export interface StLine {
   code: string;
   label: string;
@@ -312,6 +318,10 @@ export interface RevResult {
   /** books documents of the year with their category (for the manual category step) */
   docs: BookDoc[];
   months: MonthRow[];
+  /** quarterly (QRMP) filer: comparisons are made per quarter */
+  quarterly: boolean;
+  /** the months, or the quarters when quarterly: what the on-screen comparison and the GSTR-1 → 3B statement run on */
+  periods: PeriodRow[];
   books: { revenue: [number, number]; excluded: [number, number]; turnover: [number, number] };
   g1Turnover: [number, number];
   tbTotal: [number, number];
@@ -830,8 +840,36 @@ export function runRevenue(inp: RevInputs): RevResult {
   const tbTotal = mrows.reduce((a, m) => (m.tb ? add2(a, m.tb) : a), z2());
 
   // ---- statement 2: GSTR-1 → 3B, year level (months with 3B loaded); month-to-month shifts cancel out
-  const withTb = mrows.filter(m => m.tbt);
-  const noTb = mrows.filter(m => !m.tbt && (Math.abs(m.g1[0]) > 0.004 || TABLES.some(t => Math.abs(m.g1t[t][0]) > 0.004)));
+  const quarterly = isQuarterly(inp.threeB.filter(t => months.includes(ymOfPeriod(t.period))));
+  const sum2 = (rs: MonthRow[], f: (m: MonthRow) => [number, number]) => rs.reduce((a, m) => add2(a, f(m)), z2());
+  const periods: PeriodRow[] = quarterly
+    ? [...new Set(months.map(quarterEndYm))].map(qe => {
+        const rs = mrows.filter(m => quarterEndYm(m.ym) === qe);
+        const tbs = rs.filter(m => m.tbt);
+        return {
+          ym: qe,
+          label: quarterLabel(qe),
+          yms: rs.map(m => m.ym),
+          books: sum2(rs, m => m.books),
+          g1: sum2(rs, m => m.g1),
+          tb: tbs.length ? sum2(tbs, m => m.tb!) : null,
+          g1t: Object.fromEntries(TABLES.map(t => [t, sum2(rs, m => m.g1t[t])])) as Record<Table, [number, number]>,
+          tbt: tbs.length
+            ? (Object.fromEntries(TABLES.map(t => [t, sum2(tbs, m => m.tbt![t])])) as Record<Table, [number, number]>)
+            : null,
+          adv: sum2(rs, m => m.adv),
+          rcm: sum2(rs, m => m.rcm),
+          b2cBooks: sum2(rs, m => m.b2cBooks),
+          b2cG1: sum2(rs, m => m.b2cG1),
+          nilBooks: sum2(rs, m => m.nilBooks),
+          nilG1: sum2(rs, m => m.nilG1),
+        };
+      })
+    : mrows.map(m => ({ ...m, label: ymLabel(m.ym), yms: [m.ym] }));
+  const pWord = quarterly ? 'quarter' : 'month';
+  const withTb = periods.filter(m => m.tbt);
+  const plab = new Map(periods.map(p => [p.ym, p.label]));
+  const noTb = periods.filter(m => !m.tbt && (Math.abs(m.g1[0]) > 0.004 || TABLES.some(t => Math.abs(m.g1t[t][0]) > 0.004)));
   const st2: StLine[] = [{ code: 'g1', label: 'Turnover as per GSTR-1', action: '', amt: g1Turnover, count: 0, kind: 'start' }];
   const yAdv = mrows.reduce((a, m) => add2(a, m.adv), z2());
   const yRcm = mrows.reduce((a, m) => add2(a, m.rcm), z2());
@@ -887,7 +925,7 @@ export function runRevenue(inp: RevInputs): RevResult {
     );
     st2.push({
       code: 'notb',
-      label: `Less: GSTR-1 of months with no 3B loaded (${noTb.map(m => ymLabel(m.ym)).join(', ')})`,
+      label: `Less: GSTR-1 of ${pWord}s with no 3B loaded (${noTb.map(m => m.label).join(', ')})`,
       action: 'Add those GSTR-3B PDFs to compare them',
       amt: [r2(-a[0]), r2(-a[1])],
       count: noTb.length,
@@ -922,7 +960,7 @@ export function runRevenue(inp: RevInputs): RevResult {
       amt: d,
       count: ms.length,
       kind: 'line',
-      hint: ms.map(([ym, x]) => `${ymLabel(ym)} ${x[0] >= 0 ? '+' : ''}${x[0].toFixed(2)}`).join(' · '),
+      hint: ms.map(([ym, x]) => `${plab.get(ym)} ${x[0] >= 0 ? '+' : ''}${x[0].toFixed(2)}`).join(' · '),
     });
   }
   const st2Sum = st2.slice(1).reduce((a, l) => add2(a, l.amt), z2());
@@ -937,7 +975,7 @@ export function runRevenue(inp: RevInputs): RevResult {
   });
   st2.push({
     code: 'tb',
-    label: `Turnover as per GSTR-3B (Table 3.1 and 3.1.1(ii), ${withTb.length} month(s))`,
+    label: `Turnover as per GSTR-3B (Table 3.1 and 3.1.1(ii), ${withTb.length} ${pWord}(s))`,
     action: '',
     amt: tbTotal,
     count: 0,
@@ -993,6 +1031,8 @@ export function runRevenue(inp: RevInputs): RevResult {
     items,
     docs,
     months: mrows,
+    quarterly,
+    periods,
     books: { revenue, excluded, turnover },
     g1Turnover,
     tbTotal,
