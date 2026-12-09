@@ -1,9 +1,17 @@
 // GSTR-1 / IFF / GSTR-1A JSON (portal "download JSON" of filed return) → RAW_GSTR1 rows
 import { Amt, RawRow, Warn, add, amtOf, fyOfDate, fyOfPeriod, isZero, n, neg, r2, zero } from './util';
+import type { G1Advance, G1HsnLine, G1Item, Gstr1Json } from './types/gstn1';
 
 export interface G1File {
   name: string;
-  json: any;
+  json: Gstr1Json;
+}
+
+/** an HSN line as read from the return, with where it came from */
+export interface G1Hsn extends G1HsnLine {
+  period: string;
+  tag: string;
+  file: string;
 }
 
 interface Doc {
@@ -28,14 +36,14 @@ interface Doc {
   omon?: string;
 }
 
-const sumItms = (itms: any[] | undefined, nested = true): Amt =>
-  (itms || []).reduce((a: Amt, it: any) => add(a, amtOf(nested ? (it.itm_det ?? it) : it)), zero());
-const rateOf = (itms: any[] | undefined) => {
-  const rs = Array.from(new Set((itms || []).map((it: any) => n((it.itm_det ?? it).rt))));
+const sumItms = (itms: G1Item[] | undefined, nested = true): Amt =>
+  (itms || []).reduce((a: Amt, it: G1Item) => add(a, amtOf(nested ? (it.itm_det ?? it) : it)), zero());
+const rateOf = (itms: G1Item[] | undefined) => {
+  const rs = Array.from(new Set((itms || []).map((it: G1Item) => n((it.itm_det ?? it).rt))));
   return rs.length === 1 ? rs[0] : rs.join('/');
 };
 
-export function isGstr1(j: any) {
+export function isGstr1(j: Gstr1Json | null | undefined) {
   return (
     j &&
     typeof j === 'object' &&
@@ -49,9 +57,10 @@ export function isGstr1(j: any) {
 
 /** a section as a list: GSTN format v5.0 (2026) splits AT / ATA / TXPD / TXPDA by recipient type,
  * e.g. { at_b2b: [...], at_b2c: [...], at_exp: [...], at_ecom: { at_ecomurp2b: [...], ... } } */
-const listOf = (v: any): any[] => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v).flatMap(listOf) : []);
+const listOf = (v: unknown): G1Advance[] =>
+  Array.isArray(v) ? (v as G1Advance[]) : v && typeof v === 'object' ? Object.values(v).flatMap(listOf) : [];
 
-function extract(f: G1File): { docs: Doc[]; hsn: any[] } {
+function extract(f: G1File): { docs: Doc[]; hsn: G1Hsn[] } {
   const j = f.json,
     period = String(j.fp),
     rfy = fyOfPeriod(period),
@@ -252,7 +261,7 @@ function extract(f: G1File): { docs: Doc[]; hsn: any[] } {
       amt: [r2(n(r.suppval)), 0, 0, 0, 0],
     });
 
-  const hsn: any[] = [];
+  const hsn: G1Hsn[] = [];
   const h = j.hsn || {};
   for (const [arr, tag] of [
     [h.data, ''],
@@ -270,7 +279,7 @@ function keyFor(d: Doc, cy: string, ny: string): string {
     switch (d.family) {
       case 'B2B':
         if (d.rcm === 'Y') return '5C';
-        return ({ R: '4B', SEWP: '4D', SEWOP: '5B', DE: '4E', CBW: '4B' } as any)[d.invTyp || 'R'] || '4B';
+        return ({ R: '4B', SEWP: '4D', SEWOP: '5B', DE: '4E', CBW: '4B' } as Record<string, string>)[d.invTyp || 'R'] || '4B';
       case 'B2CL':
       case 'B2CS':
         return '4A';
@@ -311,7 +320,7 @@ function keyFor(d: Doc, cy: string, ny: string): string {
 
 export function processGstr1(files: G1File[], cy: string, ny: string, warns: Warn[]) {
   const all: Doc[] = [];
-  const hsnRows: any[] = [];
+  const hsnRows: G1Hsn[] = [];
   /** documents already read per GSTIN + period: large returns come in several files with different documents, but a
    * file whose documents were already read (the same return downloaded twice) would double the turnover */
   const seen = new Map<string, Set<string>>();
@@ -334,14 +343,14 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
       sig.forEach(k => prev.add(k));
     } else seen.set(fp, sig);
     all.push(...docs);
-    if (Object.values(f.json.supecoa ?? {}).some((v: any) => Array.isArray(v) && v.length))
+    if (Object.values(f.json.supecoa ?? {}).some((v: unknown) => Array.isArray(v) && v.length))
       warns.push({
         level: 'warn',
         file: f.name,
         msg: 'GSTR-1 Table 14A (amendments of supplies through e-commerce operators) is not read yet; check it by hand',
       });
-    for (const sec of ['ecom', 'ecoma'])
-      if (f.json[sec] && Object.values(f.json[sec]).some((v: any) => Array.isArray(v) && v.length))
+    for (const sec of ['ecom', 'ecoma'] as const)
+      if (f.json[sec] && Object.values(f.json[sec]).some((v: unknown) => Array.isArray(v) && v.length))
         warns.push({
           level: 'warn',
           file: f.name,
@@ -432,7 +441,7 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
         d.dfy,
         d.party,
         d.pos,
-        d.rate as any,
+        d.rate,
         d.rcm,
         d.file + (note ? ' | ' + note : ''),
       ],

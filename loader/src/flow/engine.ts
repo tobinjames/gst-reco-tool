@@ -304,7 +304,7 @@ export function run(inp: Inputs): Result {
       const auto = bucket;
       const id = lineId(l),
         ov = inp.overrides[id] || {};
-      let head: HeadK | '' = (ov.head || acc.head) as any;
+      let head: HeadK | '' = (ov.head || acc.head) as HeadK | '';
       if (ov.bucket) {
         bucket = ov.bucket;
         rule = 'changed by user';
@@ -414,9 +414,9 @@ export function run(inp: Inputs): Result {
     return b ? r2(effect * b.sign) : effect;
   };
   const emptyStmt = (): Statement => ({
-    opening: Object.fromEntries(blocks.map(b => [b, zeroK()])) as any,
+    opening: Object.fromEntries(blocks.map(b => [b, zeroK()])) as Statement['opening'],
     rows: {},
-    closing: Object.fromEntries(blocks.map(b => [b, zeroK()])) as any,
+    closing: Object.fromEntries(blocks.map(b => [b, zeroK()])) as Statement['closing'],
   });
   const rowKey = (block: Block, bucket: string) => (bucket === INTERNAL || bucket === UNMAPPED ? `${block}:${bucket}` : bucket);
   const addRow = (st: Statement, key: string, head: HeadK, v: number) => {

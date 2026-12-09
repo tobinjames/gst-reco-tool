@@ -7,6 +7,7 @@
 import { isQuarterly, quarterEndYm, quarterLabel } from '../quarters';
 import { DEFAULT_MATCH, KeepApart, Manual, MatchOptions, normNo, reconSales, toDate } from '../recon';
 import type { ThreeB } from '../gstr3b';
+import type { Cell } from '../register';
 import { REV_CLASS_LABEL, RevClass } from './ledgers';
 import { RawRow, fyOfDate, fyOfPeriod, fyShift, r2 } from '../util';
 
@@ -237,7 +238,7 @@ export interface BookDoc {
 export interface BooksIn {
   /** Books_Sales layout rows: A date, B no, C customer, D GSTIN, E POS, F type, G doc type, H HSN, I UQC, J qty, K rate,
    * L taxable, M CGST, N SGST, O IGST, P cess; GL rows add Q ledgers, R class, S voucher type, T source rows */
-  rows: any[][];
+  rows: Cell[][];
   source: 'register' | 'gl' | 'none';
 }
 export interface RevInputs {
@@ -275,7 +276,7 @@ export function tableOfKey(key: string): Table | 'ADV' | 'RCM' | null {
 }
 const NEG = new Set(['4I', '4L', '5H', '5K']);
 const taxOf = (a: number[]) => r2(a[1] + a[2] + a[3] + a[4]);
-const nz = (v: any) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
+const nz = (v: unknown) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
 
 export interface MonthRow {
   ym: Ym;
@@ -365,7 +366,7 @@ function userOf<T>(m: Record<string, T>, id: string): T | undefined {
   return undefined;
 }
 /** plain-language reason for the category the tool read from a books row */
-function whyType(r: any[], source: string): string {
+function whyType(r: Cell[], source: string): string {
   const t = String(r[5] ?? ''),
     g = String(r[3] ?? '').trim();
   if (source === 'gl') {
@@ -388,7 +389,7 @@ function whyType(r: any[], source: string): string {
   if (t === 'NOSUPPLY') return 'Taken as not a supply';
   return 'The register marks it as ' + catLabel(t).toLowerCase() + ', or no tax is charged';
 }
-const bookId = (r: any[]) => {
+const bookId = (r: Cell[]) => {
   const dt = String(r[6] ?? '');
   return `B|${dt === 'CN' || dt === 'DN' ? 'N' : 'I'}|${normNo(r[1])}`;
 };
@@ -406,7 +407,7 @@ export function runRevenue(inp: RevInputs): RevResult {
   const allRows = inp.books.rows.filter(r => r && [11, 12, 13, 14, 15].some(i => nz(r[i]) !== 0));
   const catUser = inp.user.cat ?? {};
   // the user's category for a books document replaces the Type column (the tool's own reading is kept for the list)
-  const origOf = new Map<any[], any[]>();
+  const origOf = new Map<Cell[], Cell[]>();
   const rows = allRows
     .filter(r => fyOfDate(toDate(r[0])) === fy)
     .map(r => {
@@ -430,7 +431,7 @@ export function runRevenue(inp: RevInputs): RevResult {
   // documents (lines of one invoice added up), same grouping as reconSales
   interface BDoc {
     id: string;
-    rows: any[][];
+    rows: Cell[][];
     no: string;
     date: string;
     party: string;

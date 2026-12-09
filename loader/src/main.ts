@@ -1361,7 +1361,7 @@ function renderRegisters() {
               ['Cess', 16],
             ] as [string, number][])
         )
-          .map(([l, j]) => `${l} <b>${fmtN(n.rows.reduce((a, r) => a + (+r[j as number] || 0), 0))}</b>`)
+          .map(([l, j]) => `${l} <b>${fmtN(n.rows.reduce((a, r) => a + (+(r[j as number] ?? 0) || 0), 0))}</b>`)
           .join(' · ')}</p>
         ${unused.length ? `<p class="warn-warn" style="margin:6px 0">Amount columns not used: ${unused.map(colName).join(', ')}. If any is a purchase / expense or tax ledger, add it to Taxable value or the tax head.</p>` : ''}
         <div class="prev"><table><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr>${n.rows

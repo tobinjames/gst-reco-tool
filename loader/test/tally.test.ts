@@ -62,7 +62,7 @@ assert.deepEqual(r1.slice(1, 5), ['SST/26-27/1042', 'Sharma Steel Traders', '27A
 assert.deepEqual(r1.slice(12, 17), [102500, 9225, 9225, 0, 0]);
 assert.equal(r1[11], 18);
 assert.deepEqual(r2.slice(12, 17), [51000, 3390, 3390, 0, 0]); // two rates in one voucher
-const tot = (j: number) => Math.round(n.rows.reduce((a, r) => a + r[j], 0) * 100) / 100;
+const tot = (j: number) => Math.round(n.rows.reduce((a, r) => a + (r[j] as number), 0) * 100) / 100;
 assert.equal(tot(12), 100000 + 2500 + 40000 + 10000 + 1000 + 75550.4 + 50000 + 3200 + 20000);
 assert.equal(tot(15), 13599.07 + 3600);
 assert.equal(tot(16), 1000);
