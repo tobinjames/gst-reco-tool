@@ -4,7 +4,7 @@
 import { decisionsOf } from '../../case/decisions';
 import type { Case } from '../../case/types';
 import { CUST_HOW } from '../../engine/sales/customers';
-import { REASONS, type StLine } from '../../engine/sales/engine';
+import { CATS, REASONS, catLabel, type StLine } from '../../engine/sales/engine';
 import type { SalesResult } from '../../engine/sales/section';
 import { MON3, esc, inr } from '../../lib/util';
 
@@ -59,10 +59,24 @@ export function statementPanel(c: Case, r: SalesResult): string {
       const now = x.gstin === undefined ? 'left for you' : x.gstin === '' ? 'unregistered' : x.gstin;
       return `<tr><td><b>${esc(x.name)}</b><div class="muted">${x.docs} invoice(s)</div></td><td>${esc(now)}${x.how ? `<div class="muted">${esc(CUST_HOW[x.how as keyof typeof CUST_HOW] ?? x.how)}${x.detail ? ': ' + esc(x.detail) : ''}</div>` : ''}</td><td><select ${attr({ kind: 'customer-match', key: x.key })}>${opts}</select></td></tr>`;
     });
+  // books documents the tool did not take as ordinary B2B sales, or that the person re-categorised: where a wrong category is found
+  const catChoice = new Map(decisionsOf(c, 'sales', 'sales-category').map(d => [d.key, d.value as { t?: string }]));
+  const docs = st.docs.filter(d => d.changed || d.cat !== 'B2B').slice(0, 150);
+  const docRows = docs.map(d => {
+    const cur = catChoice.get(d.key)?.t ?? '';
+    return `<tr><td>${esc(d.no)}</td><td>${esc(d.party)}<div class="muted">${esc(d.gstin)}</div></td><td class="num">${esc(inr(d.tax))}</td>
+      <td>${esc(catLabel(d.cat))}${d.changed ? ' <span class="tag">yours</span>' : ''}<div class="muted">${esc(d.why)}</div></td>
+      <td><select ${attr({ kind: 'sales-category', key: d.key, wrap: 't' })}><option value="">The tool's category</option>${CATS.map(x => `<option value="${x.code}" ${cur === x.code ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></td></tr>`;
+  });
+  const cats = docRows.length
+    ? `<h3>Categories of books documents</h3><p class="muted">How the tool took each document that is not an ordinary B2B sale. Change it when the register's own category is wrong.</p>
+  <table class="cs-list"><tr><th>Document</th><th>Customer</th><th>Tax</th><th>Category in use</th><th>Your choice</th></tr>${docRows.join('')}</table>`
+    : '';
   return `<h2>Revenue statements</h2>
   ${st.checks.length ? st.checks.map(k => `<div class="cs-msg">${esc(k.msg)}</div>`).join('') : ''}
   ${table('Books to GSTR-1', st.st1)}${table('GSTR-1 to GSTR-3B', st.st2)}
   ${custRows.length ? `<h3>Customers without a GSTIN</h3><p class="muted">The tool names a customer from GSTR-1, your customer list and the same name elsewhere in the books. Change it here if it is wrong, or say the customer is unregistered.</p><table class="cs-list"><tr><th>Customer</th><th>GSTIN now</th><th>Your choice</th></tr>${custRows.join('')}</table>` : ''}
+  ${cats}
   <h3>Differences and their reasons</h3><p class="muted">Pick the reason for a difference when the tool's is not right. Matched documents are not listed.</p>
   <table class="cs-list"><tr><th>Customer</th><th>Invoice</th><th>Status</th><th>Tax in books</th><th>Tax in GSTR-1</th><th>Reason</th></tr>${itemRows.join('') || '<tr><td colspan="6" class="muted">No differences.</td></tr>'}</table>`;
 }
