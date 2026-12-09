@@ -128,8 +128,8 @@ export const STEPS: Record<TabId, Step[]> = {
     { id: 'build', title: 'Download', hint: 'Build the workbook and save it.', cards: ['c-build'] },
     {
       id: 'json',
-      title: 'Upload JSON',
-      hint: 'When the workbook is finished in Excel, drop it back here to get the GSTR-9 upload JSON.',
+      title: 'Summary & JSON',
+      hint: 'When the workbook is finished in Excel, drop it back here: see how GSTR-9 will be reported and what to look at, then get the upload JSON.',
       cards: ['step4'],
     },
   ],

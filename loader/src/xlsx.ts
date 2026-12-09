@@ -228,6 +228,8 @@ export class Reader {
   private sheets = new Map<string, string>();
   private ss: string[] = [];
   private cache = new Map<string, Map<string, Cell>>();
+  /** defined names (name → what it refers to, e.g. Basic!$C$8) */
+  names = new Map<string, string>();
   static async open(data: Uint8Array) {
     const r = new Reader();
     r.zip = await JSZip.loadAsync(data);
@@ -243,6 +245,10 @@ export class Reader {
       const name = m[0].match(/name="([^"]+)"/)?.[1]?.replace(/&amp;/g, '&');
       const rid = m[0].match(/r:id="([^"]+)"/)?.[1];
       if (name && rid && relMap.get(rid)) r.sheets.set(name, 'xl/' + relMap.get(rid));
+    }
+    for (const m of wbXml.matchAll(/<definedName\b([^>]*)>([\s\S]*?)<\/definedName>/g)) {
+      const nm = m[1].match(/name="([^"]+)"/)?.[1];
+      if (nm && !/localSheetId/.test(m[1])) r.names.set(nm, unesc(m[2]));
     }
     const ssf = r.zip.file('xl/sharedStrings.xml');
     if (ssf) {
