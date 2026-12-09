@@ -21,6 +21,7 @@ import {
   UNMAPPED,
   Ym,
   bucketOf,
+  BLOCKS,
 } from './types';
 import { accountsOf, guessAccount, isGstName, parseBooks } from './books';
 import { ymOfDate } from './portal';
@@ -60,7 +61,6 @@ import { collectNotes } from '../wizard';
 
 const $ = (id: string) => document.getElementById(id)! as any;
 const HK_TXT: Record<HeadK, string> = { IGST: 'IGST', CGST: 'CGST', SGST: 'SGST', CESS: 'Cess', ALL: 'Not split' };
-const BLOCKS: Block[] = ['itc', 'liab', 'cash', 'fee'];
 const ACC_TYPES = Object.keys(ACC_TYPE_LABEL) as AccType[];
 
 interface AccState extends AccMapEntry {

@@ -28,3 +28,5 @@ export const TABS = {
 } as const satisfies Record<string, { name: string; home: readonly [string, string]; help: string; demo: string }>;
 
 export type TabId = keyof typeof TABS;
+/** tab id -> display name */
+export const TAB_NAME = Object.fromEntries(Object.entries(TABS).map(([k, t]) => [k, t.name])) as Record<TabId, string>;
