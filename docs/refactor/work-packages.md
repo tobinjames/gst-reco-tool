@@ -1,5 +1,7 @@
 # Work packages
 
+> **Update 9 Dec 2026:** the UX redesign replaces WP4 and WP9 to WP12 with steps S1 and A1 to A10 in `docs/architecture/target-structure.md` section 8. Their prompts will be added here once Tobin agrees the spec and the structure. WP0 to WP3 and WP5 to WP8 stand.
+
 Each package is one branch and one pull request, done in its own Claude Code session. Paste the prompt under the heading. Rules in `CLAUDE.md` apply to all of them. "Check" means `cd loader && npm run check`.
 
 ## Order and conflicts
