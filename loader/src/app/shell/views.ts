@@ -5,6 +5,7 @@ import { MATCH_PRESETS } from '../../engine/purchases/recon';
 import { esc, MON3 } from '../../lib/util';
 import type { Case, SectionId } from '../../case/types';
 import { purchasesSection } from '../purchases/section';
+import { annualSection } from '../annual/section';
 import { ledgersSection } from '../ledgers/section';
 import { salesSection } from '../sales/section';
 
@@ -16,7 +17,7 @@ export const MENU: { id: Screen; label: string; ready: boolean }[] = [
   { id: 'purchases', label: 'Purchases', ready: true },
   { id: 'sales', label: 'Sales', ready: true },
   { id: 'ledgers', label: 'GST ledgers', ready: true },
-  { id: 'annual', label: 'Annual return', ready: false },
+  { id: 'annual', label: 'Annual return', ready: true },
 ];
 /** books slots: where a person puts a file from their accounts software */
 export const SLOTS = [
@@ -58,7 +59,7 @@ export function overviewHtml(c: Case): string {
     const have = coverage(c, k);
     return `<tr><th>${k}</th>${months.map(m => `<td class="${have.has(periodOf(m)) ? 'ok' : 'miss'}" title="${k} ${monthLabel(m)}">${have.has(periodOf(m)) ? '✓' : '–'}</td>`).join('')}</tr>`;
   });
-  const sec = ([purchasesSection, salesSection, ledgersSection] as const).map(sc => {
+  const sec = ([purchasesSection, salesSection, ledgersSection, annualSection] as const).map(sc => {
     const m = { id: sc.id, label: sc.title };
     const st = sc.status(null, c, false);
     const needs = sc.needs(c);
@@ -67,8 +68,7 @@ export function overviewHtml(c: Case): string {
   const reviewed = isReviewed(c, 'purchases') ? ' · Purchases reviewed' : '';
   return `<h2>Overview</h2><p class="muted">Files from the GST portal, by month${reviewed}.</p>
   <table class="cs-grid"><tr><th></th>${months.map(m => `<th>${monthLabel(m)}</th>`).join('')}</tr>${rows.join('')}</table>
-  <h3>Sections</h3><table class="cs-list"><tr><th>Section</th><th>Status</th><th>What is missing</th></tr>${sec.join('')}
-  <tr><td>Annual return</td><td colspan="2" class="muted">Coming in the next steps.</td></tr></table>`;
+  <h3>Sections</h3><table class="cs-list"><tr><th>Section</th><th>Status</th><th>What is missing</th></tr>${sec.join('')}</table>`;
 }
 export function filesHtml(c: Case, messages: string[] = []): string {
   const rows = c.files.map(f => {

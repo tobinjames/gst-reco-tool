@@ -18,7 +18,12 @@ import type { Case } from '../../case/types';
 import { classify } from '../../engine/annual/build/classify';
 import { GSTIN_RE } from '../../lib/util';
 import { LOADER_VERSION } from '../../lib/version';
-import { createCache } from '../../case/section';
+import { createAsyncCache, createCache } from '../../case/section';
+import templateUrl from '../../../template/GST_Annual_Return_Workbook.xlsx?inline';
+import { annualHash, deriveAnnual } from '../../engine/annual/section';
+import { loadAnnual } from '../annual/load';
+import { annualDef } from '../annual/def';
+import { annualSection, type AnnualParsed } from '../annual/section';
 import { derivePurchases } from '../../engine/purchases/section';
 import { deriveSales } from '../../engine/sales/section';
 import { deriveLedgers } from '../../engine/ledgers/section';
@@ -45,12 +50,13 @@ import { CSS, filesHtml, menuHtml, overviewHtml, setupHtml, startHtml, topBarHtm
 const PORTAL_KINDS: Kind[] = ['GSTR-1', 'GSTR-2B', 'GSTR-3B', 'GSTR-9 (portal)', 'GSTR-9 8A (portal)', 'Portal ledger'];
 const BY = 'user';
 
-type SectionKey = 'purchases' | 'sales' | 'ledgers';
+type SectionKey = 'purchases' | 'sales' | 'ledgers' | 'annual';
 type Items = { items: { key: string; month: string }[] };
 /** a section as the shell runs it: read its files, derive, draw (typed inside, plain here) */
 interface Run {
   load(c: Case): Promise<{ parsed: unknown; problems: string[]; warnings: string[] }>;
-  derive(c: Case, parsed: unknown): Items;
+  derive(c: Case, parsed: unknown): Items | Promise<Items>;
+  downloads(c: Case, r: Items | null): { label: string; name: string; bytes: Uint8Array }[];
   html(c: Case, r: Items | null, ui: SectionUi, problems: string[], warnings: string[]): string;
 }
 interface SecState {
@@ -63,30 +69,43 @@ const freshSec = (): Record<SectionKey, SecState> => ({
   purchases: { ui: initialUi(), loaded: null, loadedKey: '', result: null },
   sales: { ui: initialUi(), loaded: null, loadedKey: '', result: null },
   ledgers: { ui: initialUi(), loaded: null, loadedKey: '', result: null },
+  annual: { ui: initialUi(), loaded: null, loadedKey: '', result: null },
 });
 function makeRuns(): Record<SectionKey, Run> {
   const pc = createCache(hashOf, derivePurchases);
   const sc = createCache(hashOf, deriveSales);
   const lc = createCache(hashOf, deriveLedgers);
+  const ac = createAsyncCache(annualHash, deriveAnnual);
+  let tpl: Promise<Uint8Array> | null = null;
+  const template = () => (tpl ||= fetch(templateUrl).then(async r => new Uint8Array(await r.arrayBuffer())));
   return {
     purchases: {
       load: c => loadPurchases(c, S.bytes, S.parsed, parsePdf),
       derive: (c, p) => pc.get(purchasesSection.inputs(c, p as PurchasesParsed)).r,
       html: (c, r, ui, pr, w) => sectionHtml(purchasesDef, c, r as ReturnType<typeof derivePurchases> | null, ui, pr, w),
+      downloads: () => [],
     },
     sales: {
       load: c => loadSales(c, S.bytes, S.parsed, parsePdf),
       derive: (c, p) => sc.get(salesSection.inputs(c, p as SalesParsed)).r,
       html: (c, r, ui, pr, w) => sectionHtml(salesDef, c, r as ReturnType<typeof deriveSales> | null, ui, pr, w),
+      downloads: () => [],
     },
     ledgers: {
       load: c => loadLedgers(c, S.bytes, S.parsed, parsePdf),
       derive: (c, p) => lc.get(ledgersSection.inputs(c, p as LedgersParsed)).r,
       html: (c, r, ui, pr, w) => sectionHtml(ledgersDef, c, r as ReturnType<typeof deriveLedgers> | null, ui, pr, w),
+      downloads: () => [],
+    },
+    annual: {
+      load: c => loadAnnual(c, S.bytes, S.parsed, parsePdf, template),
+      derive: (c, p) => ac.get(annualSection.inputs(c, p as AnnualParsed)).r,
+      html: (c, r, ui, pr, w) => sectionHtml(annualDef, c, r as Awaited<ReturnType<typeof deriveAnnual>> | null, ui, pr, w),
+      downloads: (c, r) => (r ? (annualDef.downloads?.(c, r as Awaited<ReturnType<typeof deriveAnnual>>) ?? []) : []),
     },
   };
 }
-const isSection = (x: string): x is SectionKey => x === 'purchases' || x === 'sales' || x === 'ledgers';
+const isSection = (x: string): x is SectionKey => x === 'purchases' || x === 'sales' || x === 'ledgers' || x === 'annual';
 
 interface State {
   c: Case | null;
@@ -345,7 +364,12 @@ async function refreshSection(id: SectionKey) {
     st.loadedKey = key;
     st.loaded = await S.runs[id].load(c);
   }
-  st.result = st.loaded?.parsed ? S.runs[id].derive(c, st.loaded.parsed) : null;
+  try {
+    st.result = st.loaded?.parsed ? await S.runs[id].derive(c, st.loaded.parsed) : null;
+  } catch (e) {
+    st.result = null;
+    st.loaded = { parsed: null, problems: [`Could not work this out: ${(e as Error).message}`], warnings: [] };
+  }
   if (S.screen === id && S.c === c) renderBody(id);
 }
 function renderBody(id: SectionKey) {
@@ -385,6 +409,18 @@ function wireSection(el: HTMLElement, id: SectionKey) {
     sel =>
       (sel.onchange = () =>
         sel.value && change(x => decide(x, { section: id, kind: sel.value as 'keep-apart', key: sel.dataset.act! }, BY, now()))),
+  );
+  el.querySelectorAll<HTMLElement>('[data-dl]').forEach(
+    b =>
+      (b.onclick = () => {
+        const d = S.runs[id].downloads(S.c!, S.sec[id].result)[+b.dataset.dl!];
+        if (!d) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([d.bytes as BufferSource], { type: 'application/octet-stream' }));
+        a.download = d.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }),
   );
   el.querySelectorAll<HTMLElement>('[data-undo]').forEach(
     b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),
