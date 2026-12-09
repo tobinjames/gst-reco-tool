@@ -79,3 +79,15 @@ assert.ok(left, 'the demo has a customer the rules leave for the person');
   assert.equal(run().customers!.find(x => x.key === left.key)!.gstin, '');
 }
 console.log('sales-statement ok');
+
+// a category chosen for a books document
+{
+  const doc = r.statement!.docs.find(d => d.cat !== 'EXEMPT' && d.cat !== 'NIL')!;
+  const k0 = newCase({ gstin: '32AAACJ1234K1Z5', fy }, '0.21', 'tobin', T);
+  const k1 = setDecision(k0, { section: 'sales', kind: 'sales-category', key: doc.key }, { t: 'EXEMPT' }, 'tobin', T);
+  const after = deriveSales(salesSection.inputs(k1, parsed)).statement!.docs.find(d => d.key === doc.key)!;
+  assert.equal(after.cat, 'EXEMPT', 'the category chosen is the one in use');
+  assert.ok(after.changed, 'and it says it was changed');
+  const { statementPanel } = await import('../src/app/sales/panels');
+  assert.match(statementPanel(k1, deriveSales(salesSection.inputs(k1, parsed))), /Categories of books documents/);
+}
