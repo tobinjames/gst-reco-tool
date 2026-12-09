@@ -756,11 +756,30 @@ async function addFilesNow(all: File[]) {
   // the one saved in the workpaper)
   const replaced: string[] = [];
   let wpTab: Tab | null = null;
-  for (const x of got.filter(x => x.saved))
+  for (const x of got.filter(x => x.saved)) {
+    // a newer workpaper of the same tab, client and year replaces the one already loaded, with the files it brought
+    for (const old of files.filter(
+      f =>
+        f.saved &&
+        f !== x &&
+        f.saved.tab === x.saved!.tab &&
+        (f.saved.gstin || '') === (x.saved!.gstin || '') &&
+        (f.saved.fy || '') === (x.saved!.fy || '') &&
+        f.hash !== x.hash,
+    )) {
+      for (const g of files.filter(f => f.fromWp === old.name)) {
+        files.splice(files.indexOf(g), 1);
+        regState.delete(g);
+      }
+      files.splice(files.indexOf(old), 1);
+      regState.delete(old);
+      replaced.push(`${old.name} → ${x.name}`);
+    }
     if (add(x)) {
       await restoreWorkpaper(x);
       wpTab = x.saved!.tab;
     }
+  }
   for (const x of got.filter(x => !x.saved)) {
     await applyChosenType(x);
     if (!add(x)) continue;

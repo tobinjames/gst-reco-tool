@@ -579,7 +579,14 @@ export function runRevenue(inp: RevInputs): RevResult {
       src: bd.map(d => d.src).filter(Boolean)[0] || '',
     });
     // books invoices with no GSTIN from a GL dump that are not in GSTR-1 B2B: most likely in B2CS of their month
-    if (derived === 'NOT_REPORTED' && inp.books.source === 'gl' && !it.gstin && it.type === 'B2B') {
+    // (not when the user set the category by hand: B2B chosen by the user stays B2B)
+    if (
+      derived === 'NOT_REPORTED' &&
+      inp.books.source === 'gl' &&
+      !it.gstin &&
+      it.type === 'B2B' &&
+      !bd.some(d => catUser[d.key]?.t)
+    ) {
       it.b2cDefault = it.bYm;
       it.note = 'No GSTIN in the books and not found in GSTR-1 B2B / B2CL: taken as a B2C sale of its month';
     }
