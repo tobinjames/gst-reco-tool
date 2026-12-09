@@ -27,6 +27,13 @@ export interface SectionDef<Inp, R extends { items: { key: string; month: string
   actions: { kind: string; label: string }[];
   /** decision kinds whose key is an item key (so a missing item means "no longer applies") */
   keyKinds: string[];
+  /** files the person can download from the results (for example the workbook that was built) */
+  downloads?: (c: Case, r: R) => Download[];
+}
+export interface Download {
+  label: string;
+  name: string;
+  bytes: Uint8Array;
 }
 export type AnyDef = SectionDef<never, { items: { key: string; month: string }[] }>;
 export function applyFilter<T extends { status: string; gstin: string }>(
@@ -95,7 +102,10 @@ export function sectionHtml<Inp, R extends { items: { key: string; month: string
     ? `<h3>Your decisions</h3><table class="cs-list">${dec.map(d => `<tr class="${keyKinds.has(d.kind) && !keys.has(d.key) ? 'orphan' : ''}"><td>${esc(d.kind)}</td><td>${esc(d.key)}${keyKinds.has(d.kind) && !keys.has(d.key) ? ' <span class="muted">no longer applies</span>' : ''}</td><td>${esc(d.by)}</td><td><button class="link" data-undo="${esc(d.id)}">undo</button></td></tr>`).join('')}</table>`
     : '';
   const filt = ui.status || ui.gstin ? `<span class="tag">filtered <button class="link" id="pcClear">clear</button></span>` : '';
-  return `${head}<div class="cs-tiles">${tiles}</div>${excHtml}
+  const dls = (def.downloads?.(c, r) ?? [])
+    .map((d, i) => `<button class="ghost cs-dl" data-dl="${i}">${esc(d.label)}</button>`)
+    .join(' ');
+  return `${head}${dls ? `<p>${dls}</p>` : ''}<div class="cs-tiles">${tiles}</div>${excHtml}
   <h3>Items ${filt}</h3><input id="pcSearch" placeholder="Search supplier, invoice no…" value="${esc(ui.search)}">
   <table class="cs-list"><tr>${tbl.columns.map(c => `<th>${esc(c.label)}</th>`).join('')}${def.actions.length ? '<th>Decision</th>' : ''}</tr>${rows.join('') || `<tr><td colspan="${tbl.columns.length + 1}" class="muted">No items.</td></tr>`}</table>
   ${shown.length > ui.limit ? `<button id="pcMore" class="ghost">Show more (${shown.length - ui.limit} left)</button>` : ''}${decList}`;
