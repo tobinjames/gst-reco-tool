@@ -1,12 +1,11 @@
 // Portal auto-drafted GSTR-9 JSON (Prepare Offline → download) → RAW_Portal9 rows
 import PATHS from './paths.json';
-import { Amt, RawRow, n, r2 } from './util';
+import { RawRow, amtOf, n, r2 } from './util';
 
 export function isPortal9(j: any) {
   const d = j?.gstr9 ?? j?.data ?? j;
   return !!(d && (d.table4 || d.table6 || d.table8) && d.gstin);
 }
-const amtOf = (o: any): Amt => [r2(n(o?.txval)), r2(n(o?.camt)), r2(n(o?.samt)), r2(n(o?.iamt)), r2(n(o?.csamt))];
 
 export function processPortal9(j: any): { rows: RawRow[]; gstin: string; fy: string } {
   const d = j?.gstr9 ?? j?.data ?? j;

@@ -1,5 +1,5 @@
 // GSTR-2B monthly JSON → RAW_2B rows
-import { Amt, RawRow, Warn, amt2b, fyOfDate, fyOfPeriod, neg, n, r2 } from './util';
+import { Amt, RawRow, Warn, amt2b, normNo, fyOfDate, fyOfPeriod, neg, n, r2 } from './util';
 import type { Gstn2bData, Gstn2bDoc, Gstn2bFile, Gstn2bParty } from './types/gstn2b';
 
 export function is2b(j: Gstn2bFile | null | undefined) {
@@ -11,17 +11,13 @@ export function is2b(j: Gstn2bFile | null | undefined) {
 export const SUPERSEDED = 'Superseded by';
 /** a RAW_2B row as an array (A key, B-F amounts, G..S info): true when a later amendment replaced it */
 export const isSuperseded = (r: readonly unknown[] | undefined) => String(r?.[18] ?? '').startsWith(SUPERSEDED);
-const docNo = (s: unknown) =>
-  String(s ?? '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
 /** one key per document of a 2B: the amendment of a document carries the key of its original (oinum / ontnum) */
 const docSig = (d: Gstn2bData) => {
   const out = new Set<string>();
   const dd = d.docdata || {};
-  for (const s of [...(dd.b2b || []), ...(dd.ecom || [])]) for (const i of s.inv || []) out.add(`I|${s.ctin}|${docNo(i.inum)}`);
-  for (const s of dd.cdnr || []) for (const nt of s.nt || []) out.add(`N|${s.ctin}|${docNo(nt.ntnum ?? nt.nt_num)}`);
-  for (const b of dd.impg || []) out.add(`E|${docNo(b.boenum)}`);
+  for (const s of [...(dd.b2b || []), ...(dd.ecom || [])]) for (const i of s.inv || []) out.add(`I|${s.ctin}|${normNo(i.inum)}`);
+  for (const s of dd.cdnr || []) for (const nt of s.nt || []) out.add(`N|${s.ctin}|${normNo(nt.ntnum ?? nt.nt_num)}`);
+  for (const b of dd.impg || []) out.add(`E|${normNo(b.boenum)}`);
   return out;
 };
 
@@ -127,7 +123,7 @@ export function process2b(files: { name: string; json: Gstn2bFile }[], cy: strin
     ) => {
       const fam = section.replace(/A$/, '').replace(/^IMPGSEZ$/, 'IMPG');
       const kind = fam === 'CDNR' ? 'N' : fam === 'IMPG' ? 'E' : 'I';
-      const k = (n: unknown) => `${fam}|${kind === 'E' ? '' : ctin}|${kind}|${docNo(n)}`;
+      const k = (n: unknown) => `${fam}|${kind === 'E' ? '' : ctin}|${kind}|${normNo(n)}`;
       const own = k(no);
       const amended = section.endsWith('A') || (fam === 'IMPG' && orig !== undefined);
       if (amended) {
@@ -144,7 +140,7 @@ export function process2b(files: { name: string; json: Gstn2bFile }[], cy: strin
             warns.push({
               level: 'warn',
               file: f.name,
-              msg: `${section} ${no}${orig && docNo(orig) !== docNo(no) ? ` (original ${orig})` : ''} of ${ctin || 'import'}: the original document is not in the 2B files loaded, so the amended value is not counted in ${row.key} (load the 2B of the original month)`,
+              msg: `${section} ${no}${orig && normNo(orig) !== normNo(no) ? ` (original ${orig})` : ''} of ${ctin || 'import'}: the original document is not in the 2B files loaded, so the amended value is not counted in ${row.key} (load the 2B of the original month)`,
             });
           row.key = '';
           row.info[12] = `Original not loaded: not counted${row.info[12] ? '; ' + row.info[12] : ''}`;

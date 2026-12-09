@@ -147,3 +147,72 @@ export async function sha1(bytes: Uint8Array) {
     .map(b => b.toString(16).padStart(2, '0'))
     .join('');
 }
+
+// ---- small helpers that were copied into several modules (WP8): one copy each, here
+/** a document number reduced to letters and digits in upper case: "inv/26-27/0045" becomes "INV26270045" */
+export const normNo = (s: unknown) =>
+  String(s ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+/** days since 1970 of a dd-mm-yyyy date, NaN when it is not one */
+export const dayNo = (d: string) => {
+  const m = String(d).match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000 : NaN;
+};
+/** Excel date serial of a dd-mm-yyyy date, null when it is not one */
+export const serial = (d: string) => {
+  const m = d.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  return m ? Math.round((Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000) : null;
+};
+/** now as dd-mm-yyyy hh:mm, local time */
+export const nowTxt = () => {
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+/** text with every run of white space made one space, and trimmed */
+export const txt = (v: unknown) =>
+  String(v ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+/** the same, in lower case */
+export const low = (v: unknown) => txt(v).toLowerCase();
+/** a heading compared loosely: lower case, "_" "." and spaces as one space, no brackets or rupee signs */
+export const clean = (s: unknown) =>
+  String(s ?? '')
+    .toLowerCase()
+    .replace(/[\s_.]+/g, ' ')
+    .replace(/[()₹]/g, '')
+    .trim();
+/** lower case words: everything but letters and digits becomes one space */
+export const alnumKey = (s: string) =>
+  String(s || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+/** a number from a cell: numbers as they are, text with thousands commas parsed, anything else 0 */
+export const nz = (v: unknown) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
+/** an amount for a table: an en dash when it is (nearly) zero */
+export const inrDash = (v: number) => (Math.abs(v) < 0.005 ? '–' : inr(v));
+/** month names, January first */
+export const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** the same in lower case, for reading month names out of dates and file names */
+export const MON3_LOWER = MON3.map(m => m.toLowerCase());
+/** a GSTIN: 2-digit state, PAN, entity number, registration number, 14th character (Z in practice; GSTN also allows 1-9 and A-J), check character */
+export const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z][Z1-9A-J][0-9A-Z]$/;
+/** "dd-mm-yyyy" -> "yyyy-mm" ('' when it is not that) */
+export const ymOfDate = (d: string): string => {
+  const m = String(d).match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  return m ? `${m[3]}-${m[2]}` : '';
+};
+/** "Jan-26", "January 2026", "012026", "01/2026" -> "2026-01" ('' when it is none of these) */
+export function ymOfPeriod(v: unknown): string {
+  const s = low(v);
+  let m = s.match(/^([a-z]{3})[a-z]*[-/ ']*(\d{2}|\d{4})$/);
+  if (m) {
+    const mi = MON3_LOWER.indexOf(m[1]);
+    if (mi >= 0) return `${m[2].length === 2 ? '20' + m[2] : m[2]}-${String(mi + 1).padStart(2, '0')}`;
+  }
+  m = s.match(/^(\d{2})[-/]?(\d{4})$/);
+  if (m && +m[1] >= 1 && +m[1] <= 12) return `${m[2]}-${m[1]}`;
+  return '';
+}

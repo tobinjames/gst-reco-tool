@@ -1,7 +1,7 @@
 // Sales / purchase register import: read any .xlsx / .csv export, map its columns, normalise to Books_Sales / Books_Purchase rows
 import { Reader, rc } from './xlsx';
 import { toDate } from './recon';
-import { fyOfDate } from './util';
+import { clean, fyOfDate, serial, MON3_LOWER, GSTIN_RE } from './util';
 
 /** a cell of a register: what the Excel / CSV reader gives (formulas and rich objects are read as empty) */
 export type Cell = string | number | boolean | null | undefined;
@@ -335,12 +335,6 @@ export async function readTable(name: string, bytes: Uint8Array): Promise<RegShe
   return out;
 }
 
-const clean = (s: unknown) =>
-  String(s ?? '')
-    .toLowerCase()
-    .replace(/[\s_.]+/g, ' ')
-    .replace(/[()₹]/g, '')
-    .trim();
 /** header row = the row (within the first 40) that matches the most field synonyms */
 export function detectHeader(rows: Cell[][], fields: FieldDef[]) {
   let best = 0,
@@ -484,8 +478,6 @@ const amt = (v: unknown) => {
   return neg ? -Math.abs(x) : x;
 };
 // GSTN REGEX_1 (normal, composition, ISD): the 14th character is usually Z, but GSTN also allows 1-9 and A-J
-const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z][Z1-9A-J][0-9A-Z]$/;
-const MON3 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 /** day/month order of a date column written as text: 'mdy' only when some second part is above 12 and no first part is */
 export function dateOrder(values: Cell[]): 'dmy' | 'mdy' {
   let dFirst = false,
@@ -507,7 +499,7 @@ export function parseDate(v: unknown, order: 'dmy' | 'mdy' = 'dmy'): string {
   if (typeof v === 'string') {
     const m = v.trim().match(/^(\d{1,2})[-/ ]([A-Za-z]{3})[A-Za-z]*[-/ ,]*(\d{2,4})$/);
     if (m) {
-      const mi = MON3.indexOf(m[2].toLowerCase());
+      const mi = MON3_LOWER.indexOf(m[2].toLowerCase());
       const y = m[3].length === 2 ? '20' + m[3] : m[3];
       if (mi >= 0) return `${m[1].padStart(2, '0')}-${String(mi + 1).padStart(2, '0')}-${y}`;
     }
@@ -517,10 +509,6 @@ export function parseDate(v: unknown, order: 'dmy' | 'mdy' = 'dmy'): string {
   return toDate(v);
 }
 /** dd-mm-yyyy → Excel serial (so Books sheets get real dates) */
-const serial = (d: string) => {
-  const m = d.match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  return m ? Math.round((Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000) : null;
-};
 
 /** the Supply Type codes of Books_Sales */
 export const SALES_TYPE_CODES = [

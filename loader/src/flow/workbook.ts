@@ -3,12 +3,13 @@
 import { C, SheetSpec, col, serial, writeBook } from '../xlsxbook';
 import { SheetInfo, Section, heading, how, indexSheet, instructionsSheet } from '../wpfront';
 import { LOADER_VERSION } from '../version';
-import { BUCKETS, BLOCK_LABEL, Block, INTERNAL, PORTAL_LABEL, UNMAPPED, ACC_TYPE_LABEL, bucketOf } from './types';
+import { BUCKETS, BLOCK_LABEL, Block, INTERNAL, PORTAL_LABEL, UNMAPPED, ACC_TYPE_LABEL, bucketOf, BLOCKS } from './types';
 import { HEAD_KEYS, HeadK, Result, bucketLabel, ymLabel } from './engine';
 import { FLOW_GUIDE } from './guide';
 import { EntryLink, TieOut } from './links';
 import { BLOCK_NAME, Year } from './year';
 import { Itc3 } from './itc3';
+import { r2 } from '../util';
 
 export interface AuditRow {
   when: string;
@@ -39,8 +40,6 @@ export interface FlowMeta {
 }
 
 const HEADS_TXT: Record<HeadK, string> = { IGST: 'IGST', CGST: 'CGST', SGST: 'SGST', CESS: 'Cess', ALL: 'Not split by head' };
-const BLOCKS: Block[] = ['itc', 'liab', 'cash', 'fee'];
-const N = (v: number) => Math.round(v * 100) / 100;
 
 export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Array> {
   // short references for every record
@@ -137,7 +136,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       e.block,
       e.bucket,
       bucketLabel(e.bucket),
-      { f: sign === 1 ? `P${row}` : `-P${row}`, v: N(e.effect * sign) },
+      { f: sign === 1 ? `P${row}` : `-P${row}`, v: r2(e.effect * sign) },
       e.rule,
       l.narration,
       e.where === 'in' && e.block ? moveOf(e.block, e.bucket) : '',
@@ -197,7 +196,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       e.block || '',
       e.block ? e.bucket : '',
       e.block ? bucketLabel(e.bucket) : 'Discharge of interest / fee (shown in the cash ledger)',
-      e.block ? { f: sign === 1 ? `P${row}` : `-P${row}`, v: N(e.effect * sign) } : null,
+      e.block ? { f: sign === 1 ? `P${row}` : `-P${row}`, v: r2(e.effect * sign) } : null,
       e.where === 'in' && e.block ? moveOf(e.block, e.bucket) : '',
       ...linkCells(e.id),
     ]);
@@ -311,7 +310,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
         if (side === 'Difference')
           return {
             f: `Flow_Books!${col(HEAD_KEYS.indexOf(h) + 1)}${r1}-Flow_Portal!${col(HEAD_KEYS.indexOf(h) + 1)}${r1}`,
-            v: N((r.flowBooks.rows[key]?.[h] || 0) - (r.flowPortal.rows[key]?.[h] || 0)),
+            v: r2((r.flowBooks.rows[key]?.[h] || 0) - (r.flowPortal.rows[key]?.[h] || 0)),
           };
         const sh = side === 'Books' ? 'Books_Lines' : 'Portal_Lines';
         const hc = side === 'Books' ? 'M' : 'M',
@@ -320,7 +319,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
           inc = side === 'Books' ? 'G' : 'I';
         return {
           f: `SUMIFS(${sh}!$${vc}:$${vc},${sh}!$${kc}:$${kc},$H${r1},${sh}!$${hc}:$${hc},"${h}",${sh}!$${inc}:$${inc},"in")`,
-          v: N(st!.rows[key]?.[h] || 0),
+          v: r2(st!.rows[key]?.[h] || 0),
         };
       };
       if (b !== 'fee') {
@@ -332,12 +331,12 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
             side === 'Difference'
               ? ({
                   f: `Flow_Books!${col(HEAD_KEYS.indexOf(h) + 1)}${r1}-Flow_Portal!${col(HEAD_KEYS.indexOf(h) + 1)}${r1}`,
-                  v: N(r.flowBooks.opening[b][h] - r.flowPortal.opening[b][h]),
+                  v: r2(r.flowBooks.opening[b][h] - r.flowPortal.opening[b][h]),
                   s: 'numB',
                 } as C)
               : ({
                   f: `SUMIFS(Balances!$F:$F,Balances!$A:$A,"${side}",Balances!$B:$B,"${b}",Balances!$C:$C,"${h}")`,
-                  v: N(st!.opening[b][h]),
+                  v: r2(st!.opening[b][h]),
                   s: 'numB',
                 } as C),
           ),
@@ -370,7 +369,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
             ({
               f: terms(HC[i]) || '0',
               s: 'numTot',
-              v: src ? N(src.closing[b][h]) : N(r.flowBooks.closing[b][h] - r.flowPortal.closing[b][h]),
+              v: src ? r2(src.closing[b][h]) : r2(r.flowBooks.closing[b][h] - r.flowPortal.closing[b][h]),
             }) as C,
         ),
         { f: `SUM(B${r1}:F${r1})`, s: 'numTot', v: 0 },
@@ -386,7 +385,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
     rows.forEach(rw => {
       const t = rw[6] as any;
       if (t && typeof t === 'object' && t.f?.startsWith('SUM(B'))
-        t.v = N(rw.slice(1, 6).reduce((s: number, c: any) => s + (typeof c === 'object' && c ? +c.v || 0 : 0), 0));
+        t.v = r2(rw.slice(1, 6).reduce((s: number, c: any) => s + (typeof c === 'object' && c ? +c.v || 0 : 0), 0));
     });
   const fBooks = flowSheet('Books'),
     fPortal = flowSheet('Portal'),
@@ -405,7 +404,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
     Array(n)
       .fill(0)
       .map(() => ({ v: '', s: 'sec' }) as C);
-  const sum = (a: Record<string, number>, ks: readonly string[]) => N(ks.reduce((t, k) => t + (a[k] || 0), 0));
+  const sum = (a: Record<string, number>, ks: readonly string[]) => r2(ks.reduce((t, k) => t + (a[k] || 0), 0));
   // ---- Setup_Checks
   const su: C[][] = [...title('Set-up checks: fix these first'), hdr(['Level', 'Issue', 'What to do'])];
   for (const x of y.setup)
@@ -515,7 +514,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
           st = l.kind === 'start' || l.kind === 'total' ? 'numTot' : l.kind === 'check' ? 'numB' : undefined;
         i3.push([
           { v: l.label, s: st ? 'bold' : 'wrap' },
-          ...HD.map(h => ({ v: N(l.amt[h]), s: st }) as C),
+          ...HD.map(h => ({ v: r2(l.amt[h]), s: st }) as C),
           { f: `SUM(B${row}:E${row})`, v: sum(l.amt, HD), s: st },
           { v: l.action || '', s: 'wrap' },
         ]);
@@ -563,7 +562,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
         v.period,
         v.bTax || null,
         v.rTax || null,
-        { f: `I${row}-J${row}`, v: N(v.bTax - v.rTax) },
+        { f: `I${row}-J${row}`, v: r2(v.bTax - v.rTax) },
         { v: v.note, s: 'wrap' },
       ]);
     }
@@ -604,7 +603,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
           ? null
           : {
               f: l.block === 'liab' ? `F${row}-E${row}` : `E${row}-F${row}`,
-              v: N(l.block === 'liab' ? l.cr - l.dr : l.dr - l.cr),
+              v: r2(l.block === 'liab' ? l.cr - l.dr : l.dr - l.cr),
             },
         i === 0
           ? {
@@ -638,21 +637,21 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
     const rb = cl.length + 1;
     cl.push([
       { v: 'Closing as per books', s: 'bold' },
-      ...HEAD_KEYS.map((h, i) => ({ f: `Flow_Books!${HC[i]}${L.close}`, v: N(c.books[h]), s: 'numB' }) as C),
+      ...HEAD_KEYS.map((h, i) => ({ f: `Flow_Books!${HC[i]}${L.close}`, v: r2(c.books[h]), s: 'numB' }) as C),
       { f: `SUM(B${rb}:F${rb})`, v: sum(c.books, HEAD_KEYS), s: 'numB' },
     ]);
     const rj = cl.length + 1;
     cl.push([
       'Add: suggested journals (Journals)',
       ...HEAD_KEYS.map(
-        h => ({ f: `SUMIFS(Journals!$H:$H,Journals!$G:$G,"${c.block}",Journals!$D:$D,"${h}")`, v: N(c.journals[h]) }) as C,
+        h => ({ f: `SUMIFS(Journals!$H:$H,Journals!$G:$G,"${c.block}",Journals!$D:$D,"${h}")`, v: r2(c.journals[h]) }) as C,
       ),
       { f: `SUM(B${rj}:F${rj})`, v: sum(c.journals, HEAD_KEYS) },
     ]);
     const ra = cl.length + 1;
     cl.push([
       { v: 'Adjusted closing as per books', s: 'bold' },
-      ...HEAD_KEYS.map((h, i) => ({ f: `${HC[i]}${rb}+${HC[i]}${rj}`, v: N(c.adjusted[h]), s: 'numTot' }) as C),
+      ...HEAD_KEYS.map((h, i) => ({ f: `${HC[i]}${rb}+${HC[i]}${rj}`, v: r2(c.adjusted[h]), s: 'numTot' }) as C),
       { f: `SUM(B${ra}:F${ra})`, v: sum(c.adjusted, HEAD_KEYS), s: 'numTot' },
     ]);
     const lr: number[] = [];
@@ -661,7 +660,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       lr.push(row);
       cl.push([
         { v: `${l.kind === 'unexplained' ? 'NOT EXPLAINED: ' : 'Less: '}${l.label}`, s: 'wrap' },
-        ...HEAD_KEYS.map(h => N(l.amt[h]) || null),
+        ...HEAD_KEYS.map(h => r2(l.amt[h]) || null),
         { f: `SUM(B${row}:F${row})`, v: sum(l.amt, HEAD_KEYS) },
         { v: l.action, s: 'wrap' },
       ]);
@@ -669,7 +668,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
     const rp = cl.length + 1;
     cl.push([
       { v: 'Closing as per portal', s: 'bold' },
-      ...HEAD_KEYS.map((h, i) => ({ f: `Flow_Portal!${HC[i]}${L.close}`, v: N(c.portal[h]), s: 'numTot' }) as C),
+      ...HEAD_KEYS.map((h, i) => ({ f: `Flow_Portal!${HC[i]}${L.close}`, v: r2(c.portal[h]), s: 'numTot' }) as C),
       { f: `SUM(B${rp}:F${rp})`, v: sum(c.portal, HEAD_KEYS), s: 'numTot' },
     ]);
     closeAt.push({
@@ -748,14 +747,14 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
         r.months.forEach((m, i) => {
           const bc = col(3 + i * 3),
             pc = col(4 + i * 3);
-          const bv = N(
+          const bv = r2(
             r.books
               .filter(
                 e => e.where === 'in' && e.head === h && e.month === m && (e.bucket === key || `${e.block}:${e.bucket}` === key),
               )
               .reduce((s, e) => s + e.effect * (bucketOf(e.bucket)?.sign ?? 1), 0),
           );
-          const pv = N(
+          const pv = r2(
             r.portal
               .filter(e => e.where === 'in' && e.head === h && e.month === m && e.bucket === key && e.block)
               .reduce((s, e) => s + e.effect * (bucketOf(e.bucket)?.sign ?? 1), 0),
@@ -769,7 +768,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
               f: `SUMIFS(Portal_Lines!$T:$T,Portal_Lines!$R:$R,$${col(3 + r.months.length * 3)}${row},Portal_Lines!$M:$M,$C${row},Portal_Lines!$H:$H,"${monthsCol(m)}",Portal_Lines!$I:$I,"in")`,
               v: pv,
             },
-            { f: `${bc}${row}-${pc}${row}`, v: N(bv - pv), s: 'numB' },
+            { f: `${bc}${row}-${pc}${row}`, v: r2(bv - pv), s: 'numB' },
           );
         });
         cells.push(key);
@@ -807,7 +806,7 @@ export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Arra
       { f: `B${row}+C${row}`, v: sum(cc.adjusted, HEAD_KEYS), s: 'numB' },
       { f: `Closing!G${c.portal}`, v: sum(cc.portal, HEAD_KEYS) },
       c.unexplained.length
-        ? { f: c.unexplained.map(x => `Closing!G${x}`).join('+'), v: N(unx), s: Math.abs(unx) > 0.5 ? 'bad' : 'ok' }
+        ? { f: c.unexplained.map(x => `Closing!G${x}`).join('+'), v: r2(unx), s: Math.abs(unx) > 0.5 ? 'bad' : 'ok' }
         : { v: 0, s: 'ok' },
       how(
         `Closing sheet, Total column: books (row ${c.books}), journals (row ${c.journals}), portal (row ${c.portal})${c.unexplained.length ? `, not explained (row ${c.unexplained.join(', ')})` : ''}.`,

@@ -184,14 +184,8 @@ export const blockOfType = (t: AccType): Block | null =>
         : t === 'interest' || t === 'late_fee' || t === 'penalty'
           ? 'fee'
           : null;
-export const monthsOf = (fy: string): Ym[] =>
-  [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(
-    m => `${m >= 4 ? fy.slice(0, 4) : +fy.slice(0, 4) + 1}-${String(m).padStart(2, '0')}`,
-  );
-export const ymLabel = (ym: Ym) =>
-  ym
-    ? `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+ym.slice(5) - 1]}-${ym.slice(2, 4)}`
-    : '';
+import { monthsOf, ymLabel } from './types';
+export { monthsOf, ymLabel };
 export const lineId = (l: BookLine) => `B:${l.file}#${l.row}`;
 /** a books line by what it is, not where it sits in the file: the same voucher line in a corrected export has the same signature */
 export const lineSig = (l: BookLine) =>

@@ -1,6 +1,6 @@
+import { MON3 } from './util';
 // Quarterly (QRMP) filers: GSTR-1 and GSTR-3B are filed once a quarter, in the quarter's last month, while books run month by month.
 // Comparisons for such clients are made per quarter. 3B figures stay in the quarter-end month (see parse3b); nothing is split.
-const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** 'YYYY-MM' → last month of its calendar quarter (Mar, Jun, Sep, Dec) */
 export const quarterEndYm = (ym: string): string => {

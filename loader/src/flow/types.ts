@@ -1,3 +1,4 @@
+import { MON3 } from '../util';
 // GST ledger flow: shared types
 export const HEADS = ['IGST', 'CGST', 'SGST', 'CESS'] as const;
 export type Head = (typeof HEADS)[number];
@@ -98,6 +99,7 @@ export interface BookFile {
 }
 
 export type Block = 'itc' | 'liab' | 'cash' | 'fee';
+export const BLOCKS: Block[] = ['itc', 'liab', 'cash', 'fee'];
 export interface BucketDef {
   id: string;
   block: Block;
@@ -136,4 +138,11 @@ export const INTERNAL = 'internal';
 export const UNMAPPED = 'unmapped';
 
 export const zeroHeads = (): Record<Head, number> => ({ IGST: 0, CGST: 0, SGST: 0, CESS: 0 });
-export const r2 = (x: number) => Math.round(x * 100) / 100;
+export { r2 } from '../util';
+/** the twelve months of an FY as YYYY-MM, April first */
+export const monthsOf = (fy: string): Ym[] =>
+  [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(
+    m => `${m >= 4 ? fy.slice(0, 4) : +fy.slice(0, 4) + 1}-${String(m).padStart(2, '0')}`,
+  );
+/** "Apr-26" for a YYYY-MM */
+export const ymLabel = (ym: Ym) => (ym ? `${MON3[+ym.slice(5) - 1]}-${ym.slice(2, 4)}` : '');

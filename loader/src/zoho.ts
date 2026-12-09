@@ -4,13 +4,8 @@
 // invoice no. of an expense is "Reference#" (or Zoho's own Entry Number). Those are worked out here into extra columns added at the
 // right of the sheet (headed "[JJ] …"), and the field mapping is pre-filled from the real Zoho column names.
 import { Mapping } from './register';
+import { clean, r2, n } from './util';
 
-const clean = (s: any) =>
-  String(s ?? '')
-    .toLowerCase()
-    .replace(/[\s_.]+/g, ' ')
-    .replace(/[()₹]/g, '')
-    .trim();
 const AUTO = '[JJ] ';
 /** the header text of the columns this module adds (they are left out of the saved-mapping signature, so old mappings still match) */
 export const isAutoHeader = (h: any) => String(h ?? '').startsWith(AUTO);
@@ -25,12 +20,6 @@ export function zohoKind(hdr: any[]): ZohoKind | null {
   if (H.has('expense date') && H.has('expense amount') && H.has('paid through')) return 'expense';
   return null;
 }
-
-const n = (v: any) => {
-  const x = parseFloat(String(v ?? '').replace(/,/g, ''));
-  return isFinite(x) ? x : 0;
-};
-const r2 = (x: number) => Math.round(x * 100) / 100;
 
 export interface ZohoPrep {
   kind: ZohoKind;

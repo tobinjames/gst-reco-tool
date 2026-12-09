@@ -9,7 +9,9 @@ import type { MatchOptions } from '../recon';
 import { Reader } from '../xlsx';
 import { readRows } from '../integrity';
 import { msHtml, wireMs, chipsHtml, wireFpop, filtersOpen, setFiltersOpen, filtToggleHtml, MsUi, num } from '../multiselect';
-import { RawRow, Warn, esc, fyShift, inr, keepScroll, r2, store } from '../util';
+import { esc, fyShift, inr, inrDash, keepScroll, nowTxt, r2, RawRow, store, Warn } from '../util';
+
+const fmt = inrDash;
 import {
   CATS,
   Item,
@@ -52,11 +54,6 @@ import { DEFAULT_MATCH } from '../recon';
 import { collectNotes } from '../wizard';
 
 const $ = (id: string) => document.getElementById(id)! as any;
-const fmt = (v: number) => (Math.abs(v) < 0.005 ? '–' : inr(v));
-const nowTxt = () => {
-  const d = new Date();
-  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
 const PICKABLE = REASONS.filter(r => r.code !== 'MATCHED');
 
 export interface RevCtx {
@@ -245,7 +242,6 @@ export class RevenueTab {
   compareRows(): { rows: any[][]; unexplained: number } | null {
     const r = this.res;
     if (!r) return null;
-    const n2 = (v: number) => Math.round(v * 100) / 100;
     const items = [...r.items].sort(
       (a, b) =>
         REASONS.findIndex(x => x.code === a.reason) - REASONS.findIndex(x => x.code === b.reason) ||
@@ -265,12 +261,12 @@ export class RevenueTab {
       ymLabel(it.bYm),
       it.gSection,
       ymLabel(it.gYm),
-      it.hasB ? n2(it.b[0]) : 0,
-      it.hasB ? n2(it.b[1]) : 0,
-      n2(it.g[0]),
-      n2(it.g[1]),
-      it.reason === 'B2C' ? 0 : n2(it.g[0] - it.b[0]),
-      it.reason === 'B2C' ? 0 : n2(it.g[1] - it.b[1]),
+      it.hasB ? r2(it.b[0]) : 0,
+      it.hasB ? r2(it.b[1]) : 0,
+      r2(it.g[0]),
+      r2(it.g[1]),
+      it.reason === 'B2C' ? 0 : r2(it.g[0] - it.b[0]),
+      it.reason === 'B2C' ? 0 : r2(it.g[1] - it.b[1]),
       REASON[it.reason].label,
       ymLabel(it.kind === 'nil' ? (it.hasB ? it.cm : '') : it.b2cMonth),
       it.remark,
