@@ -90,7 +90,7 @@ test('purchases: summary, exceptions, a decision, undo, review, saved in the cas
   await expect(page.locator('.cs-status')).toContainText('need a look');
   // an exception drills to its items
   await tile('In books, not in 2B').click();
-  await expect(page.locator('.cs-list').last().locator('tr')).toHaveCount(2); // header + the one item
+  await expect(page.locator('.cs-list', { hasText: 'Tax in books' }).locator('tr')).toHaveCount(2); // header + the one item
   // a decision through the case: it shows in the list of decisions and the row says so; undo takes it out
   await page.locator('select[data-act]').first().selectOption('ineligible');
   await expect(page.locator('[data-undo]')).toHaveCount(1);

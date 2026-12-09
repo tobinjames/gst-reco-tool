@@ -31,6 +31,8 @@ export interface SectionDef<Inp, R extends { items: { key: string; month: string
   downloads?: (c: Case, r: R) => Download[];
   /** files the person can drop in to get something out of them (the Annual return makes its upload JSON from the workbook saved in Excel) */
   tools?: { id: string; label: string; accept: string }[];
+  /** more of the screen below the items (a section's own panels: supplier names, unregistered suppliers...) */
+  panels?: (c: Case, r: R) => string;
 }
 export interface Download {
   label: string;
@@ -113,6 +115,6 @@ export function sectionHtml<Inp, R extends { items: { key: string; month: string
   return `${head}${dls ? `<p>${dls}</p>` : ''}${tools ? `<div class="cs-drop">${tools}<div id="csToolOut"></div></div>` : ''}<div class="cs-tiles">${tiles}</div>${excHtml}
   <h3>Items ${filt}</h3><input id="pcSearch" placeholder="Search supplier, invoice no…" value="${esc(ui.search)}">
   <table class="cs-list"><tr>${tbl.columns.map(c => `<th>${esc(c.label)}</th>`).join('')}${def.actions.length ? '<th>Decision</th>' : ''}</tr>${rows.join('') || `<tr><td colspan="${tbl.columns.length + 1}" class="muted">No items.</td></tr>`}</table>
-  ${shown.length > ui.limit ? `<button id="pcMore" class="ghost">Show more (${shown.length - ui.limit} left)</button>` : ''}${decList}`;
+  ${shown.length > ui.limit ? `<button id="pcMore" class="ghost">Show more (${shown.length - ui.limit} left)</button>` : ''}${decList}${def.panels?.(c, r) ?? ''}`;
 }
 export type { ItemFilter };

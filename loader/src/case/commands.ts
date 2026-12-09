@@ -1,5 +1,6 @@
 // The only ways a Case changes. Each takes the case and returns a new one (the old one is not touched), records history, and
 // is deterministic: the caller supplies who and when.
+import { effective } from './decisions';
 import type { Case, CaseEvent, Decision, DecisionKind, FileRef, FileStatus, SectionId } from './types';
 import { CASE_FORMAT } from './format';
 
@@ -69,6 +70,14 @@ export interface NewDecision {
 export function decide(c: Case, d: NewDecision, by: string, at: string): Case {
   const dec: Decision = { id: `d${c.decisions.length + 1}`, by, at, value: null, ...d };
   return { ...c, decisions: [...c.decisions, dec] };
+}
+/** set what a screen control chose for one item: a value records a decision (the last one for the item wins); `null` takes the
+ *  decision in force back (an undo line), or does nothing when there is none. The same value again changes nothing. */
+export function setDecision(c: Case, d: Omit<NewDecision, 'value'>, value: unknown, by: string, at: string): Case {
+  const cur = effective(c.decisions).find(x => x.section === d.section && x.kind === d.kind && x.key === d.key);
+  if (value === null) return cur ? undo(c, cur.id, by, at) : c;
+  if (cur && JSON.stringify(cur.value) === JSON.stringify(value)) return c;
+  return decide(c, { ...d, value }, by, at);
 }
 /** reverse a decision (or an earlier undo, which brings the decision back) */
 export function undo(c: Case, decisionId: string, by: string, at: string): Case {

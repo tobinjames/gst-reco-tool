@@ -38,6 +38,20 @@ export function suppliersFrom2B(jsons: any[]): Map<string, Supplier2B> {
   return out;
 }
 
+/** the suppliers of the RAW_2B rows (the layout process2b gives: C ctin at 10, name at 11, document number at 13) */
+export function suppliersFromRows(rows2b: unknown[][]): Map<string, Supplier2B> {
+  const out = new Map<string, Supplier2B>();
+  for (const r of rows2b) {
+    const g = String(r[10] ?? '').toUpperCase();
+    if (!g) continue;
+    if (!out.has(g)) out.set(g, { gstin: g, name: String(r[11] ?? ''), nos: new Set() });
+    const e = out.get(g)!;
+    if (!e.name && r[11]) e.name = String(r[11]);
+    if (r[13]) e.nos.add(normNo(r[13]));
+  }
+  return out;
+}
+
 const bigrams = (s: string) => {
   const t = s.replace(/ /g, '');
   const m = new Map<string, number>();

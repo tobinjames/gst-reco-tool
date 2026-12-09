@@ -1,7 +1,9 @@
 // Purchases bound to the section contract: what it needs from the case, its inputs, and its status line.
 // The calculation, summary, exceptions and items are the pure functions in engine/purchases/section.ts.
 import { isReviewed } from '../../case/commands';
-import { toEngineDecisions } from '../../case/decisions';
+import { decisionsOf, toEngineDecisions } from '../../case/decisions';
+import { applyAliases } from '../../engine/purchases/suppliers';
+import { defaults } from '../settings';
 import type { Section } from '../../case/section';
 import { DEFAULT_KW } from '../../engine/purchases/gstr9cat';
 import { DEFAULT_MATCH, type MatchOptions, type ReconRow } from '../../engine/purchases/recon';
@@ -38,9 +40,21 @@ export const purchasesSection: Section<PurchasesInputs, PurchasesResult> = {
   },
   inputs(c, parsed) {
     const p = parsed as PurchasesParsed;
+    // confirmed supplier names fill the GSTIN into a copy of the books rows (the loaded rows stay as they were)
+    const aliases = new Map<string, string>();
+    for (const d of decisionsOf(c, 'purchases', 'supplier-alias')) aliases.set(d.key, String(d.value ?? ''));
+    const confirmed = new Map([...aliases].filter(([, g]) => g));
+    let bookRows = p.bookRows;
+    if (confirmed.size) {
+      bookRows = p.bookRows.map(r => r.slice());
+      applyAliases(bookRows, confirmed);
+    }
     return {
       fy: c.client.fy,
-      bookRows: p.bookRows,
+      bookRows,
+      rawBookRows: confirmed.size ? p.bookRows : undefined,
+      aliases,
+      nameMin: defaults('itc').supNameMin / 100,
       rows2b: p.rows2b,
       match: (c.setup.matching.itc as MatchOptions | undefined) ?? DEFAULT_MATCH,
       keywords: DEFAULT_KW,
