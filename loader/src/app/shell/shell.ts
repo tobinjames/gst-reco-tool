@@ -38,6 +38,7 @@ import { loadPurchases } from '../purchases/load';
 import { purchasesDef } from '../purchases/def';
 import { purchasesSection, type PurchasesParsed } from '../purchases/section';
 import { loadLedgers } from '../ledgers/load';
+import { rekeyLineChanges } from '../ledgers/rekey';
 import { ledgersDef } from '../ledgers/def';
 import { ledgersSection, type LedgersParsed } from '../ledgers/section';
 import { loadSales } from '../sales/load';
@@ -378,6 +379,11 @@ async function refreshSection(id: SectionKey) {
   if (key !== st.loadedKey) {
     st.loadedKey = key;
     st.loaded = await S.runs[id].load(c);
+    if (id === 'ledgers' && st.loaded.parsed && !S.readOnly) {
+      // changes to ledger lines made by an older version are keyed by row position: move them to the line's own key
+      const next = rekeyLineChanges(c, (st.loaded.parsed as LedgersParsed).books, BY, now());
+      if (next !== c) return void change(() => next);
+    }
   }
   try {
     st.result = st.loaded?.parsed ? await S.runs[id].derive(c, st.loaded.parsed) : null;

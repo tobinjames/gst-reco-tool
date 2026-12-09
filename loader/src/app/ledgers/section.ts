@@ -1,4 +1,6 @@
 // GST ledgers bound to the section contract. The calculation is engine/ledgers/section.ts (the flow engine, unchanged).
+import { lineSig } from '../../engine/ledgers/engine';
+import { isLegacyLineKey, lineKeys } from '../../engine/ledgers/linekey';
 import { isReviewed } from '../../case/commands';
 import { decisionsOf } from '../../case/decisions';
 import type { Section } from '../../case/section';
@@ -65,7 +67,17 @@ export const ledgersSection: Section<LedgersInputs, LedgersResult> = {
       else if (v) accMap[d.key] = v;
     }
     const overrides: Record<string, LineOverride> = {};
-    for (const d of decisionsOf(c, 'ledgers', 'line-change')) overrides[d.key] = d.value as LineOverride;
+    const keys = lineKeys(p.books);
+    for (const d of decisionsOf(c, 'ledgers', 'line-change')) {
+      const o = d.value as LineOverride;
+      const id = keys.idOf.get(d.key);
+      if (id) overrides[id] = o;
+      else if (isLegacyLineKey(d.key)) {
+        // not yet moved to a stable key: only trusted when the line at that position is still the one changed
+        const l = keys.lines.get(d.key);
+        if (l && (!o.sig || lineSig(l) === o.sig)) overrides[d.key] = o;
+      }
+    }
     const from = saved.from && months.includes(saved.from) ? saved.from : months[0];
     const to = saved.to && months.includes(saved.to) && saved.to >= from ? saved.to : months[11];
     return {
