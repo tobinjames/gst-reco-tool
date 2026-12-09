@@ -1,4 +1,5 @@
-# Runs on every pull request and on main: formatting, type check, lint ratchet, all tests, and the build.
+# Runs on every pull request and on main: formatting, type check, lint ratchet, all tests, and the build (job `check`),
+# then the browser smoke test (job `e2e`).
 # The built Loader (one HTML file) is attached to the run as "GST_Reco_Loader" for download.
 name: Check
 
@@ -36,3 +37,23 @@ jobs:
           name: GST_Reco_Loader
           path: loader/dist/index.html
           retention-days: 30
+
+  # Opens the built page in a real browser (Chromium), goes through every step of every tab on the demo files and checks the
+  # downloaded workbooks against the golden snapshots. Separate from `check` so a browser problem is easy to tell apart.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: loader
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: loader/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run test:e2e
