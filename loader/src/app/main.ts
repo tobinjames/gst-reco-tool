@@ -1,6 +1,5 @@
 import { assess, Assessment, CONFIDENCE_LABEL } from '../engine/parse/detect';
-import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
-import * as pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs';
+import { parsePdf } from '../io/pdf';
 import templateUrl from '../../template/GST_Annual_Return_Workbook.xlsx?inline';
 import itcTemplateUrl from '../../template/ITC_Recon_Template.xlsx?inline';
 import {
@@ -14,7 +13,6 @@ import {
   convertFile,
   typeChoosable,
 } from '../engine/annual/build';
-import { linesFromItems, parse3b } from '../engine/parse/gstr3b';
 import { esc, fyShift, inr, nowTxt, store } from '../lib/util';
 import { step, withProgress } from '../ui/progress';
 import { generate9 } from '../engine/annual/gen9';
@@ -62,9 +60,6 @@ import {
   readTable,
   unusedAmountCols,
 } from '../engine/parse/register';
-
-// run pdf.js in the page itself (no separate worker file) so the tool works when opened straight from disk
-(globalThis as any).pdfjsWorker = pdfWorker;
 
 const $ = (id: string) => document.getElementById(id)! as any;
 // "where do I get these files" guide: tabs
@@ -286,13 +281,6 @@ const wiz = new Wizard({
   },
 });
 if (WIZ) document.body.classList.add('wiz');
-
-async function parsePdf(b: Uint8Array, name: string) {
-  const doc = await pdfjs.getDocument({ data: b.slice() }).promise;
-  const pages: any[] = [];
-  for (let i = 1; i <= doc.numPages; i++) pages.push(await (await doc.getPage(i)).getTextContent());
-  return parse3b(linesFromItems(pages), name);
-}
 
 const fmtP = (p?: string) => (p && p.length === 6 ? `${p.slice(0, 2)}/${p.slice(2)}` : p || '');
 
