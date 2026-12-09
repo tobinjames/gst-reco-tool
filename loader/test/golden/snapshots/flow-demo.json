@@ -4376,7 +4376,7 @@
     "B9 | \"Prepared on\"",
     "C9 | \"09-12-2026 10:00\"",
     "B10 | \"Prepared with\"",
-    "C10 | \"J&J GST Reco Loader v0.20\"",
+    "C10 | \"J&J GST Reco Loader v<LOADER_VERSION>\"",
     "B12 | \"Contents\"",
     "B13 | \"No.\"",
     "C13 | \"Sheet (click to open)\"",
@@ -19155,7 +19155,7 @@
   },
   "state": {
    "v": 1,
-   "app": "0.20",
+   "app": "<current LOADER_VERSION>",
    "tab": "flow",
    "gstin": "32AAACJ1234K1Z5",
    "fy": "2025-26",

@@ -3210,7 +3210,7 @@
   },
   "state": {
    "v": 1,
-   "app": "0.20",
+   "app": "<current LOADER_VERSION>",
    "tab": "itc",
    "gstin": "",
    "fy": "2026-27",
