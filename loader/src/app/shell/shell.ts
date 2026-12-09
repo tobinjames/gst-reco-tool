@@ -21,10 +21,14 @@ import { LOADER_VERSION } from '../../lib/version';
 import { createCache } from '../../case/section';
 import { derivePurchases } from '../../engine/purchases/section';
 import { deriveSales } from '../../engine/sales/section';
+import { deriveLedgers } from '../../engine/ledgers/section';
 import { hashOf } from '../../lib/hash';
 import { loadPurchases } from '../purchases/load';
 import { purchasesDef } from '../purchases/def';
 import { purchasesSection, type PurchasesParsed } from '../purchases/section';
+import { loadLedgers } from '../ledgers/load';
+import { ledgersDef } from '../ledgers/def';
+import { ledgersSection, type LedgersParsed } from '../ledgers/section';
 import { loadSales } from '../sales/load';
 import { salesDef } from '../sales/def';
 import { salesSection, type SalesParsed } from '../sales/section';
@@ -41,7 +45,7 @@ import { CSS, filesHtml, menuHtml, overviewHtml, setupHtml, startHtml, topBarHtm
 const PORTAL_KINDS: Kind[] = ['GSTR-1', 'GSTR-2B', 'GSTR-3B', 'GSTR-9 (portal)', 'GSTR-9 8A (portal)', 'Portal ledger'];
 const BY = 'user';
 
-type SectionKey = 'purchases' | 'sales';
+type SectionKey = 'purchases' | 'sales' | 'ledgers';
 type Items = { items: { key: string; month: string }[] };
 /** a section as the shell runs it: read its files, derive, draw (typed inside, plain here) */
 interface Run {
@@ -58,10 +62,12 @@ interface SecState {
 const freshSec = (): Record<SectionKey, SecState> => ({
   purchases: { ui: initialUi(), loaded: null, loadedKey: '', result: null },
   sales: { ui: initialUi(), loaded: null, loadedKey: '', result: null },
+  ledgers: { ui: initialUi(), loaded: null, loadedKey: '', result: null },
 });
 function makeRuns(): Record<SectionKey, Run> {
   const pc = createCache(hashOf, derivePurchases);
   const sc = createCache(hashOf, deriveSales);
+  const lc = createCache(hashOf, deriveLedgers);
   return {
     purchases: {
       load: c => loadPurchases(c, S.bytes, S.parsed, parsePdf),
@@ -73,9 +79,14 @@ function makeRuns(): Record<SectionKey, Run> {
       derive: (c, p) => sc.get(salesSection.inputs(c, p as SalesParsed)).r,
       html: (c, r, ui, pr, w) => sectionHtml(salesDef, c, r as ReturnType<typeof deriveSales> | null, ui, pr, w),
     },
+    ledgers: {
+      load: c => loadLedgers(c, S.bytes, S.parsed, parsePdf),
+      derive: (c, p) => lc.get(ledgersSection.inputs(c, p as LedgersParsed)).r,
+      html: (c, r, ui, pr, w) => sectionHtml(ledgersDef, c, r as ReturnType<typeof deriveLedgers> | null, ui, pr, w),
+    },
   };
 }
-const isSection = (x: string): x is SectionKey => x === 'purchases' || x === 'sales';
+const isSection = (x: string): x is SectionKey => x === 'purchases' || x === 'sales' || x === 'ledgers';
 
 interface State {
   c: Case | null;
