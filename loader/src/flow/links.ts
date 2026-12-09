@@ -77,7 +77,7 @@ import { HEADS, type Head } from './types';
 import { ymLabel, type Inputs, type BEntry } from './engine';
 import type { Itc3 } from './itc3';
 import { tableOfKey } from '../revenue/engine';
-import { nz, r2 } from '../util';
+import { nz, r2, ymOfPeriod } from '../util';
 
 export type LinkKind = 'ok' | 'diff' | 'miss' | 'none' | 'res';
 export interface EntryLink {
@@ -134,7 +134,6 @@ const nk = (x: unknown) =>
     .toLowerCase()
     .replace(/^0+/, '');
 const fmt = (x: number) => x.toLocaleString('en-IN', { maximumFractionDigits: 2 });
-const ymOfPeriod = (p: string) => (/^\d{6}$/.test(p) ? `${p.slice(2)}-${p.slice(0, 2)}` : '');
 const ymOfAny = (d: any): string => {
   if (typeof d === 'number' && d > 20000) return new Date(Math.round((d - 25569) * 86400000)).toISOString().slice(0, 7);
   const s = String(d ?? '');

@@ -10,15 +10,10 @@ import type { ThreeB } from '../gstr3b';
 import type { Cell } from '../register';
 import { REV_CLASS_LABEL, RevClass } from './ledgers';
 import { monthsOf, ymLabel } from '../flow/types';
-import { fyOfDate, fyOfPeriod, fyShift, nz, r2, RawRow } from '../util';
+import { fyOfDate, fyOfPeriod, fyShift, nz, r2, RawRow, ymOfDate, ymOfPeriod } from '../util';
 
 export type Ym = string; // YYYY-MM
-export { monthsOf, ymLabel };
-export const ymOfPeriod = (p: string): Ym => (p && /^\d{6}$/.test(p) ? `${p.slice(2)}-${p.slice(0, 2)}` : '');
-export const ymOfDate = (d: string): Ym => {
-  const m = String(d).match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  return m ? `${m[3]}-${m[2]}` : '';
-};
+export { monthsOf, ymLabel, ymOfDate, ymOfPeriod };
 // ---------------------------------------------------------------- reasons
 export type ReasonCode =
   | 'NOT_REPORTED'

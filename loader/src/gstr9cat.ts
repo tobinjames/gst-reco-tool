@@ -4,7 +4,7 @@
 // The labels are the values written in Recon_Purchases and the vocabulary of the annual workbook (Books_Purchase Supply Type /
 // ITC Type / ITC Status, Map sheet), so the annual return reads the same classification.
 import CAT from './gstr9cat.json';
-const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z][Z1-9A-J][0-9A-Z]$/;
+import { GSTIN_RE } from './util';
 
 export interface Nature {
   /** GSTR-9 key (Table 6 row), as in the annual workbook's Map sheet */
