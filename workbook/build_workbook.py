@@ -78,6 +78,9 @@ def title(ws, text, sub=None):
     ws.sheet_view.showGridLines = False
 
 
+# ITC Status of credit availed and reversed (other than rule 37/37A) in this FY and reclaimed in the next FY: Table 6 + 7H + 13
+REV_NX = 'Reversed-Other, reclaimed next FY'
+
 # ---------------------------------------------------------------- raw / books sheet specs
 # sheet: (key column, [Taxable, CGST, SGST, IGST, Cess] columns)
 SRC = {
@@ -88,6 +91,7 @@ SRC = {
     'BS': ('Books_Sales', 'Q', ['S', 'T', 'U', 'V', 'W']),      # signed helper columns
     'BP': ('Books_Purchase', 'S', ['M', 'N', 'O', 'P', 'Q']),
     'BP7': ('Books_Purchase', 'T', ['M', 'N', 'O', 'P', 'Q']),  # table-7 reversal key
+    'BPS': ('Books_Purchase', 'G', ['M', 'N', 'O', 'P', 'Q']),  # by ITC Status (reversed this FY, reclaimed next FY -> Table 13)
 }
 
 
@@ -212,16 +216,17 @@ T7 = [H('7', 'Details of ITC Reversed and Ineligible ITC for the financial year'
 
 T8 = [H('8', 'Other ITC related information'),
       D('A', 'ITC as per GSTR-2B [Table 3(I) thereof]', '8A', 'X', ret=[('2B', '8A'), ('2B', '8A+8C')], books=None, locked=True,
-        path='table8.itc_2b', note='Auto-populated & non-editable on portal; returns = 2B rows tagged 8A (indicative)'),
+        path='table8.itc_2b', note='Auto-populated & non-editable on portal; returns = 2B rows tagged 8A (indicative). From FY 2025-26 a credit note shows only the ITC reduced in 3B after IMS (nil if you chose "no reduction") and an amendment only its difference: compare with the "Actual ITC amount considered for 8A" column of the portal Table 8A download (ICAI TG Nov 2026 p.83)'),
       S('B', 'ITC as per sum total of 6(B) above', '8B', [(1, '6B-ip'), (1, '6B-cg'), (1, '6B-is')], 'X'),
       D('C', 'ITC on inward supplies (other than imports and RCM, but incl. services from SEZs) of this FY availed in the next FY', '8C', 'X',
-        ret=[('2B', '8A+8C')], books=[('BP', '13')], basis='Books', path='table8.itc_inwd_supp', note='Next-FY 2B with this-FY documents (indicative) / books'),
+        ret=[('2B', '8A+8C')], books=[('BP', '8C')], basis='Books', path='table8.itc_inwd_supp',
+        note='First-time claims only (B2B / SEZ services) in next-FY 3B Apr-Oct; reclaims go to 13 only (ICAI TG Nov 2026 p.84-85)'),
       S('D', 'Difference [A - (B + C)]', '8D', [(1, '8A'), (-1, '8B'), (-1, '8C')], 'X'),
       D('E', 'ITC available but not availed', '8E', 'X', ret=None, books=[('BP', '8E')], basis='Books', path='table8.itc_nt_availd'),
       D('F', 'ITC available but ineligible', '8F', 'X', ret=None, books=[('BP', '8F')], basis='Books', path='table8.itc_nt_eleg'),
       D('G', 'IGST paid on import of goods (including supplies from SEZ)', '8G', 'X', ret=[('2B', '8G'), ('2B', '8G+8H1')], books=[('BP', '8G')], path='table8.iog_taxpaid', note='2B IMPG/IMPGSEZ of this FY'),
       S('H', 'IGST credit availed on import of goods (as per 6(E) above)', '8H', [(1, '6E-ip'), (1, '6E-cg')], 'X'),
-      D('H1', 'IGST credit availed on import of goods in the next financial year', '8H1', 'X', ret=[('2B', '8G+8H1')], books=[('BP', '8H1')], basis='Books', path='table8.iog_nxt_yr'),
+      D('H1', 'IGST credit availed on import of goods in the next financial year', '8H1', 'X', ret=[('2B', '8G+8H1')], books=[('BP', '8H1')], basis='Books', path='table8.iog_nxt_yr', note='Imports of this FY claimed in next-FY 3B Apr-Oct (also in 13)'),
       S('I', 'Difference (G - H - H1)', '8I', [(1, '8G'), (-1, '8H'), (-1, '8H1')], 'X'),
       S('J', 'ITC available but not availed on import of goods (Equal to I)', '8J', [(1, '8I')], 'X'),
       S('K', 'Total ITC to be lapsed in current financial year (E + F + J)', '8K', [(1, '8E'), (1, '8F'), (1, '8J')], 'X')]
@@ -230,7 +235,9 @@ T10 = [H('10-13', 'Particulars of the transactions for the FY declared in return
        D('10', 'Supplies / tax declared through Invoices / Debit Notes / Amendments (+) (net of credit notes)', '10', ret=[('G1', '10')], books=[('BS', '10')], path='table10.dbn_amd', note='Next-FY GSTR-1 documents dated this FY'),
        D('11', 'Supplies / tax reduced through Credit Notes / Amendments (-)', '11', ret=[('G1', '11')], books=[('BS', '11')], path='table10.cdn_amd', note='Next-FY GSTR-1 CN / amendments of this FY'),
        D('12', 'Reversal of ITC availed during previous financial year', '12', 'X', ret=None, books=[('BP7', '12')], basis='Books', path='table10.itc_rvsl'),
-       D('13', 'ITC of the financial year availed in the next financial year', '13', 'X', ret=[('2B', '8A+8C'), ('2B', '8G+8H1')], books=[('BP', '13')], basis='Books', path='table10.itc_availd'),
+       D('13', 'ITC of the financial year availed in the next financial year', '13', 'X', ret=[('2B', '8A+8C'), ('2B', '8G+8H1')],
+       books=[('BP', '8C'), ('BP', '8H1'), ('BP', '13'), ('BPS', REV_NX)], basis='Books', path='table10.itc_availd',
+       note='8C + 8H1 + other first claims (RCM, ISD, import of services) + reclaims of reversed credit; not rule 37/37A reclaims'),
        S('', 'Total turnover (5N + 10 - 11)', 'TT', [(1, '5N'), (1, '10'), (-1, '11')], 'T')]
 
 # ---------------------------------------------------------------- GSTR-9 table sheet writer
@@ -376,7 +383,8 @@ rows = [('Legal name', None, 'Client legal name as per GST registration'),
         ('FY end date', '=DATE(VALUE(LEFT(C7,4))+1,3,31)', 'Auto'),
         ('Prepared by', None, ''),
         ('Reviewed by', None, ''),
-        ('Date of preparation', None, 'DD-MM-YYYY')]
+        ('Date of preparation', None, 'DD-MM-YYYY'),
+        ('Aggregate turnover of the preceding FY (Rs)', None, 'Sets the HSN digits checked in Table 17: above Rs 5 crore 6 digits, otherwise 4 (Notification 78/2020-CT)')]
 for i, (lab, val, hint) in enumerate(rows):
     r = 4 + i
     cell(ws, f'B{r}', lab, f_bold, fill_sub)
@@ -385,6 +393,7 @@ for i, (lab, val, hint) in enumerate(rows):
     cell(ws, f'D{r}', hint, f_sub, border=False)
 ws['C10'].number_format = ws['C11'].number_format = 'DD-MMM-YYYY'
 ws['C14'].number_format = 'DD-MMM-YYYY'
+ws['C15'].number_format = NUM
 ws['C4'] = None
 ws['C4'].value = None
 ws.column_dimensions['B'].width = 28
@@ -553,6 +562,7 @@ def g9(key, i):
 
 r = 5
 R9C = {}
+NINE_C_BOOKS = {}
 
 
 def sec(code, text, heads=None):
@@ -613,13 +623,30 @@ for i in range(1, 4):
 # table 7
 sec('7', 'Reconciliation of Taxable Turnover', ['S.No', 'Description', 'Amount', '', '', '', '', '', '', 'Remarks'])
 line('A', 'Annual turnover after adjustments (from 5P above)', [('C', f'=C{R9C["5P"]}', 'calc')], '7A')
-line('B', 'Value of Exempted, Nil Rated, Non-GST supplies, No-Supply turnover', [('C', f'={g9("5D", 0)}+{g9("5E", 0)}+{g9("5F", 0)}', 'link')], '7B')
-line('C', 'Zero rated supplies without payment of tax', [('C', f'={g9("5A", 0)}+{g9("5B", 0)}', 'link')], '7C')
-line('D', 'Supplies on which tax is to be paid by the recipient on reverse charge basis', [('C', '=' + g9('5C', 0), 'link')], '7D')
-line('D1', 'Supplies on which tax is to be paid by e-commerce operators as per section 9(5)', [('C', '=' + g9('5C1', 0), 'link')], '7D1')
+
+
+# 7B-7D1 come from the books, like 7A (ICAI TG on GSTR-9C, Nov 2026, pp.86-97: "credit side of the profit and loss account";
+# GSTR-9 5A-5F is the cross-check, on the Checks sheet). Books_Sales by Supply Type, invoices and debit notes less credit
+# notes, documents of this FY only (later dates go to GSTR-9 Tables 10 / 11). No books loaded: the GSTR-9 figure, as before.
+def bs_net(types):
+    def part(t, doc, sign):
+        crit = f"'Books_Sales'!$F:$F,\"{t}\",'Books_Sales'!$G:$G,\"{doc}\""
+        return (f"{sign}SUMIFS('Books_Sales'!$L:$L,{crit},'Books_Sales'!$A:$A,\"<=\"&FY_END)"
+                f"{sign}SUMIFS('Books_Sales'!$L:$L,{crit},'Books_Sales'!$A:$A,\"\")")
+    return ''.join(part(t, '<>CN', '+') + part(t, 'CN', '-') for t in types)
+
+
+HAS_BS = "COUNT('Books_Sales'!$L$6:$L$3005)>0"
+for c, d, types, keys in [('B', 'Value of Exempted, Nil Rated, Non-GST supplies, No-Supply turnover', ['EXEMPT', 'NIL', 'NON-GST'], ['5D', '5E', '5F']),
+                          ('C', 'Zero rated supplies without payment of tax', ['EXP-WOP', 'SEZ-WOP'], ['5A', '5B']),
+                          ('D', 'Supplies on which tax is to be paid by the recipient on reverse charge basis', ['RCM-SUPPLY'], ['5C']),
+                          ('D1', 'Supplies on which tax is to be paid by e-commerce operators as per section 9(5)', ['ECO-9(5)'], ['5C1'])]:
+    g9f = '+'.join(g9(k, 0) for k in keys)
+    line(c, d + ' [books; GSTR-9 ' + ' + '.join(keys) + ' when no books]', [('C', f'=IF({HAS_BS},{bs_net(types)[1:]},{g9f})', 'calc')], '7' + c)
+    NINE_C_BOOKS[c] = (g9f, keys)
 line('E', 'Taxable turnover as per adjustments above (A-B-C-D-D1)', [('C', '=C{0}-C{1}-C{2}-C{3}-C{4}'.format(*[R9C[k] for k in ['7A', '7B', '7C', '7D', '7D1']]), 'calc')], '7E', True)
-line('F', 'Taxable turnover as per liability declared in Annual Return (GSTR-9) [4N - 4G + 10 - 11, per ICAI TG]',
-     [('C', f'={g9("4N", 0)}-{g9("4G", 0)}+{g9("10", 0)}-{g9("11", 0)}', 'link')], '7F')
+line('F', 'Taxable turnover as per liability declared in Annual Return (GSTR-9) [(4N - 4G - 4G1) + (10 - 11), ICAI TG on 9C p.103]',
+     [('C', f'={g9("4N", 0)}-{g9("4G", 0)}-{g9("4G1", 0)}+{g9("10", 0)}-{g9("11", 0)}', 'link')], '7F')
 line('G', 'Unreconciled taxable turnover (F - E)', [('C', f'=C{R9C["7F"]}-C{R9C["7E"]}', 'calc')], '7G', True)
 sec('8', 'Reasons for Un-Reconciled difference in taxable turnover', ['S.No', 'Reason', 'Amount', '', '', '', '', '', '', 'Remarks'])
 for i in range(1, 4):
@@ -644,6 +671,7 @@ for c, lab, rt, rc in rate_rows:
         vals.append((col, '=' + f, 'calc'))
     line(c, lab, vals, '9' + c, path='table9')
 line('K1', 'Others %', [(col, None, 'input') for col in 'CDEFG'], '9K1')
+ws[f'J{r - 1}'] = 'Rates with no row of their own, e.g. 7.5% / 1.5% on residential real estate (ICAI TG p.286)'
 line('K2', 'Supplies on which e-commerce operator is required to pay tax as per section 9(5)', [(col, None, 'input') for col in 'CDEFG'], '9K2')
 for c, d in [('L', 'Interest'), ('M', 'Late Fee'), ('N', 'Penalty'), ('O', 'Others')]:
     line(c, d, [(col, None, 'input') for col in 'DEFG'], '9' + c)
@@ -672,11 +700,13 @@ for c, lab in [('A', '5%'), ('A1', '6%'), ('B', '12%'), ('C', '18%'), ('D', '28%
 sec('12', 'Reconciliation of Net Input Tax Credit (ITC)', ['S.No', 'Description', 'Amount', '', '', '', '', '', 'JSON', 'Remarks'])
 line('A', 'ITC availed as per audited Annual Financial Statement for the State / UT (for multi-GSTIN units)', [('C', None, 'input')], '12A', path='table12')
 line('B', 'ITC booked in earlier Financial Years claimed in current Financial Year', [('C', None, 'input')], '12B')
+ws[f'J{r - 1}'] = "Should equal 12C of last year's GSTR-9C (ICAI TG p.133)"
 line('C', 'ITC booked in current Financial Year to be claimed in subsequent Financial Years', [('C', None, 'input')], '12C')
 line('D', 'ITC availed as per audited financial statements or books of account (A+B-C)', [('C', f'=C{R9C["12A"]}+C{R9C["12B"]}-C{R9C["12C"]}', 'calc')], '12D', True)
 sh7, r7 = ROWMAP['7J']
 line('E', 'ITC claimed in Annual Return (GSTR-9) [7J]', [('C', '=' + '+'.join(f"'{sh7}'!{bcol('To be Filed', i)}{r7}" for i in range(1, 5)), 'link')], '12E')
 line('F', 'Un-reconciled ITC (E - D)', [('C', f'=C{R9C["12E"]}-C{R9C["12D"]}', 'calc')], '12F', True)
+ws[f'J{r - 1}'] = 'Includes earlier-year ITC claimed this year (GSTR-9 6A1), which 7J leaves out: explain in Table 13 (ICAI TG p.136). See Checks.'
 sec('13', 'Reasons for un-reconciled difference in ITC', ['S.No', 'Reason', 'Amount', '', '', '', '', '', '', 'Remarks'])
 for i in range(1, 4):
     line(f'Reason {i}', None, [('C', None, 'input')], f'13R{i}')
@@ -701,13 +731,34 @@ for i in range(1, 4):
 sec('16', 'Tax payable on un-reconciled difference in ITC (due to reasons specified in 13 and 15 above)', ['S.No', 'Description', 'Amount payable', '', '', '', '', '', 'JSON', 'Remarks'])
 for c, d in [('A', 'Central Tax'), ('B', 'State/UT Tax'), ('C', 'Integrated Tax'), ('D', 'Cess'), ('E', 'Interest'), ('F', 'Penalty')]:
     line(c, d, [('C', None, 'input')], '16' + c, path='table16')
-sec('Pt V', 'Additional liability due to non-reconciliation (paid through cash / ITC)',
+sec('Pt V', 'Additional liability due to non-reconciliation (pay by DRC-03, "Reconciliation Statement", from the cash ledger only - ICAI TG p.144)',
     ['S.No', 'Description', 'Value', 'Central Tax', 'State/UT Tax', 'Integrated Tax', 'Cess', '', 'JSON', 'Remarks'])
 for c, d in [('A', '5%'), ('A1', '6%'), ('B', '12%'), ('C', '18%'), ('D', '28%'), ('D1', '40%'), ('E', '3%'), ('F', '0.25%'), ('G', '0.10%'),
              ('G1', 'Others %'), ('G2', 'Supplies on which ECO is required to pay tax u/s 9(5)'), ('H', 'Input Tax Credit'), ('I', 'Interest'),
              ('J', 'Late Fee'), ('K', 'Penalty'), ('L', 'Any other amount paid for supplies not included in Annual Return (GSTR-9)'),
              ('M', 'Erroneous refund to be paid back'), ('N', 'Outstanding demands to be settled'), ('O', 'Other (Pl. specify)')]:
     line(c, d, [(col, None, 'input') for col in 'CDEFG'], 'PV' + c, path='add_liab')
+# Table 17 (new, Circular 246/03/2025; ICAI TG on GSTR-9C pp.7-8, FAQ 23 p.281): late fee u/s 47(2) for the complete annual return.
+# The portal computes it; this is an estimate to see it coming. GSTR-9 part: due date to GSTR-9 filing; 9C part: later of the
+# GSTR-9 filing date and the due date, to the 9C filing date. Per head (CGST and SGST each): turnover up to Rs 5 crore Rs 25 a day,
+# Rs 5-20 crore Rs 50, above Rs 20 crore Rs 100; capped at 0.02% (up to Rs 20 crore) or 0.25% of the turnover in the State, each.
+sec('17', 'Late fee payable and paid (estimate; the portal computes it) - ICAI TG on GSTR-9C pp.7-8',
+    ['S.No', 'Description', 'Amount / date', '', '', '', '', '', '', 'Remarks'])
+line('A', 'Due date of the annual return', [('C', '=DATE(VALUE(LEFT(FY_CY,4))+1,12,31)', 'calc')], '17DUE')
+line('B', 'Date GSTR-9 filed (or planned)', [('C', None, 'input')], '17D9')
+line('C', 'Date GSTR-9C filed (or planned)', [('C', None, 'input')], '17D9C')
+line('D', 'Aggregate turnover for the slab (default: 5Q; PAN level if different)', [('C', None, 'input')], '17AT')
+L17 = {k: R9C[k] for k in ['17DUE', '17D9', '17D9C', '17AT']}
+for k in ('17DUE', '17D9', '17D9C'):
+    ws[f'C{L17[k]}'].number_format = 'DD-MMM-YYYY'
+AT = f'IF(C{L17["17AT"]}="",C{R9C["5Q"]},C{L17["17AT"]})'
+RATE = f'IF({AT}<=50000000,25,IF({AT}<=200000000,50,100))'
+CAP = f'{AT}*IF({AT}<=200000000,0.0002,0.0025)'
+D9 = f'IF(C{L17["17D9"]}="",0,MAX(0,C{L17["17D9"]}-C{L17["17DUE"]}))'
+D9C = f'IF(C{L17["17D9C"]}="",0,MAX(0,C{L17["17D9C"]}-MAX(C{L17["17D9"]},C{L17["17DUE"]})))'
+line('E', 'Late fee for GSTR-9 (CGST, and the same again for SGST)', [('C', f'=MIN({RATE}*{D9},{CAP})', 'calc')], '17F9')
+line('F', 'Late fee for GSTR-9C (CGST, and the same again for SGST)', [('C', f'=MIN({RATE}*({D9}+{D9C}),{CAP})-C{R9C["17F9"]}', 'calc')], '17F9C')
+ws[f'J{r - 1}'] = 'Total of both parts capped as one annual return'
 ws.freeze_panes = 'C5'
 END9C = r
 
@@ -726,7 +777,7 @@ def tf(key, i):
 
 checks = []
 for i, head in [(1, 'Central'), (2, 'State/UT'), (3, 'Integrated'), (4, 'Cess')]:
-    checks.append((f'6J difference (I - A2) - {head} tax', f'={tf("6J", i)}', 'zero', 'Explain / correct split of ITC in Table 6'))
+    checks.append((f'6J difference (I - A2) - {head} tax', f'={tf("6J", i)}', 'zero', 'Explain / correct split of ITC in Table 6. A reversal in this FY of earlier-FY credit claimed this FY (6A1) is not reported in Table 7 and leaves a difference here (ICAI TG Nov 2026 pp.63-65, GSTN FAQ 2 of 4.12.2025); the alternative view reports it in Table 7.'))
 for i, head in [(1, 'Central'), (2, 'State/UT'), (3, 'Integrated'), (4, 'Cess')]:
     checks.append((f'8D difference [A-(B+C)] - {head} tax', f'={tf("8D", i)}', 'info', 'Positive = ITC in 2B not availed; negative = availed beyond 2B. Explain in working.'))
 for i, (head, k) in enumerate([('Integrated', '9A'), ('Central', '9B'), ('State/UT', '9C'), ('Cess', '9D')]):
@@ -738,15 +789,40 @@ checks.append(('CGST <> SGST in To be Filed rows (count of rows)',
                "=SUMPRODUCT(--(ROUND('4-5 Outward'!{0}7:{0}60,2)<>ROUND('4-5 Outward'!{1}7:{1}60,2)))+SUMPRODUCT(--(ROUND('6-8 ITC'!{0}7:{0}80,2)<>ROUND('6-8 ITC'!{1}7:{1}80,2)))".format(bcol('To be Filed', 1), bcol('To be Filed', 2)),
                'zero', 'Portal warns when Central and State tax differ'))
 checks.append(('Invalid HSN codes in Table 17', "='17 HSN Outward'!N5", 'zero', 'From FY 2025-26 the offline tool blocks JSON generation for invalid HSN'))
+HSN_REQ = "IF(N(Basic!$C$15)>50000000,6,4)"
+checks.append(('Table 17 HSN codes with fewer digits than required (count)',
+               f"=IF(Basic!$C$15=\"\",0,SUMPRODUCT(('17 HSN Outward'!$A$7:$A${6 + NROWS_HSN}<>\"\")*(LEN('17 HSN Outward'!$A$7:$A${6 + NROWS_HSN})<{HSN_REQ})))",
+               'zero', 'Enter the preceding-year turnover on Basic (C15). Above Rs 5 crore 6-digit HSN, otherwise 4 digits (B2B mandatory) - ICAI TG Nov 2026 p.13'))
 checks.append(('Invalid UQC in Table 17', "='17 HSN Outward'!O5", 'zero', 'Use UQC codes from Masters sheet'))
 checks.append(('Table 17 taxable value vs (4N - 4G - 4G1 - 4F + 5M) [indicative]',
                f"='17 HSN Outward'!E5-({tf('4N', 0)}-{tf('4G', 0)}-{tf('4G1', 0)}-{tf('4F', 0)}+{tf('5M', 0)})", 'info', 'Large gaps usually mean missing HSN rows'))
 checks.append(('Portal GSTR-9 JSON loaded (RAW_Portal9)', "=IF(COUNTIF('RAW_Portal9'!$A$6:$A$500,\"?*\")>0,0,1)", 'zero', 'Load the auto-drafted GSTR-9 JSON through the Loader before finalising'))
+checks.append(('Table 8A: documents where the portal 8A download and this tool differ (Check_8A)', "=COUNTIF('Check_8A'!$P$6:$P$20000,\"Differs\")+COUNTIF('Check_8A'!$P$6:$P$20000,\"Only in*\")", 'info', 'Load the portal Table 8A JSON to fill Check_8A; each difference is a document the portal counts differently (IMS, 2B period, section 16(4))'))
 checks.append(('9C 5R - un-reconciled gross turnover', f"='GSTR-9C'!C{R9C['5R']}", 'info', 'Explain in 9C Table 6'))
 checks.append(('9C 7G - un-reconciled taxable turnover', f"='GSTR-9C'!C{R9C['7G']}", 'info', 'Explain in 9C Table 8'))
 checks.append(('9C 9R - un-reconciled tax (total of heads)', f"=SUM('GSTR-9C'!D{R9C['9R']}:G{R9C['9R']})", 'info', 'Explain in 9C Table 10'))
 checks.append(('9C 12F - un-reconciled ITC', f"='GSTR-9C'!C{R9C['12F']}", 'info', 'Explain in 9C Table 13'))
+for c, (g9f, keys) in NINE_C_BOOKS.items():
+    checks.append((f'9C 7{c} (books) vs GSTR-9 ' + ' + '.join(keys), f"='GSTR-9C'!C{R9C['7' + c]}-({g9f})", 'info',
+                   'A difference here is a turnover difference between books and returns: explain it in 9C Table 8'))
+checks.append(('9C 12F: of which earlier-year ITC claimed this year (GSTR-9 6A1, total tax)', '=' + '+'.join(g9('6A1', i) for i in range(1, 5)), 'info',
+               'Table 7J (12E) leaves out 6A1; if the books (12B) include it, it shows in 12F. Explain it in 9C Table 13 (ICAI TG on 9C p.136)'))
+checks.append(('9C Table 14 total ITC (column 3) vs 12A',
+               f"=IF(SUM('GSTR-9C'!D{R9C['14A']}:D{R9C['14Q']})=0,0,SUM('GSTR-9C'!D{R9C['14A']}:D{R9C['14Q']})-'GSTR-9C'!C{R9C['12A']})", 'zero',
+               'Total ITC of Table 14 should equal 12A (ICAI TG on 9C p.140). Table 14 is optional; the check is off while it is empty'))
 checks.append(('9C 12C vs GSTR-9 Table 13 (total tax)', f"='GSTR-9C'!C{R9C['12C']}-(" + '+'.join(g9('13', i) for i in range(1, 5)) + ')', 'info', 'ICAI TG: 12C should equal GSTR-9 Table 13'))
+# Tables 12 / 13 against the next FY's GSTR-3B of April-October (ICAI TG Nov 2026 pp.92-94: 4B for Table 12, 4A for Table 13).
+# The next-FY 3B also carries that year's own credit, so it is a ceiling, not the figure.
+NY3B = lambda k: '+'.join(f"SUMIFS('RAW_3B'!${c}:${c},'RAW_3B'!$A:$A,\"{k}\")" for c in 'CDEF')
+HAS_NY3B = "COUNTIF('RAW_3B'!$A:$A,\"NY*\")>0"
+checks.append(('Next-FY GSTR-3B Apr-Oct, 4A ITC availed (total tax) [ceiling for Table 13]', f"={NY3B('NY4A?')}", 'info',
+               'Drop the next FY GSTR-3B PDFs for April to October to fill this'))
+checks.append(('Table 13 more than next-FY GSTR-3B 4A (Apr-Oct)', f"=IF({HAS_NY3B},MAX(0,ROUND((" + '+'.join(g9('13', i) for i in range(1, 5)) + f")-({NY3B('NY4A?')}),2)),0)",
+               'zero', 'Table 13 cannot exceed the credit taken in the next FY GSTR-3B of April to October (filed by 30 Nov)'))
+checks.append(('Next-FY GSTR-3B Apr-Oct, 4B ITC reversed (total tax) [ceiling for Table 12]', f"={NY3B('NY4B?')}", 'info',
+               'Drop the next FY GSTR-3B PDFs for April to October to fill this'))
+checks.append(('Table 12 more than next-FY GSTR-3B 4B (Apr-Oct)', f"=IF({HAS_NY3B},MAX(0,ROUND((" + '+'.join(g9('12', i) for i in range(1, 5)) + f")-({NY3B('NY4B?')}),2)),0)",
+               'zero', 'Table 12 cannot exceed the credit reversed in the next FY GSTR-3B of April to October (filed by 30 Nov)'))
 checks.append(('Purchases in books, not in 2B - tax (Recon_Purchases)', "=Recon_Purchases!F11", 'info', 'Follow up with suppliers; ITC not in 2B cannot be availed (section 16(2)(aa))'))
 checks.append(('Purchases in 2B, not in books - tax (Recon_Purchases)', "=-Recon_Purchases!F12", 'info', 'Book the invoice, or report in 8E / 8F if not availed'))
 checks.append(('Sales in books, not in GSTR-1 - taxable (Recon_Sales)', "=Recon_Sales!C10", 'info', 'Report through Table 10 / DRC-03 if tax unpaid'))
@@ -801,13 +877,20 @@ data_sheet('RAW_GSTR1', 'Filled by the loader from GSTR-1 / IFF / GSTR-1A JSONs 
 data_sheet('RAW_GSTR1_HSN', 'Filled by the loader from GSTR-1 Table 12 (HSN) - summed into 17 HSN Outward.',
            ['HSN', 'Description', 'UQC', 'Quantity', 'Taxable Value', 'Rate', 'Integrated Tax', 'Central Tax', 'State/UT Tax', 'Cess', 'Return period', 'B2B/B2C'],
            [12, 30, 8, 12, 15, 6, 14, 14, 14, 12, 11, 8])
-data_sheet('RAW_3B', 'Filled by the loader from GSTR-3B PDFs. Key = 3B table (3.1a, 3.1b, 3.1c, 3.1d, 3.1e, 3.1.1i, 3.1.1ii, 4A1-4A5, 4B1, 4B2, 4D1, 4D2, 5a, 5b).',
+data_sheet('RAW_3B', 'Filled by the loader from GSTR-3B PDFs. Key = 3B table (3.1a, 3.1b, 3.1c, 3.1d, 3.1e, 3.1.1i, 3.1.1ii, 4A1-4A5, 4B1, 4B2, 4D1, 4D2, 5a, 5b). NY4A1..NY4B2 = Table 4 of next-FY 3B April-October (checks on Tables 12 / 13 only).',
            ['Key (3B table)'] + AH + ['Return FY', 'Return period', 'ARN date', '3B label', 'Source file'], [12, 15, 14, 14, 14, 12, 10, 11, 11, 40, 24])
 data_sheet('RAW_3B_PAY', 'Filled by the loader from GSTR-3B Table 6.1 (payment of tax). Keys 9A-PAY..9D-PAY (tax payable), 9E-PAY interest, 9F-PAY late fee.',
            ['Key', 'Amount', 'Return period', 'Source file'], [12, 15, 12, 24])
 data_sheet('RAW_2B', 'Filled by the loader from GSTR-2B JSONs (this FY + next FY up to Oct/Nov) and optional 2A. Key: 8A = this-FY doc in this-FY 2B; 8A+8C = this-FY doc in next-FY 2B; 6A1 = previous-FY doc in this-FY 2B; 8G / 8G+8H1 = imports; blank = not counted.',
            ['Key'] + AH + ['Source (2B/2A)', '2B FY', '2B period', 'Section', 'Supplier GSTIN', 'Supplier name', 'Doc type', 'Doc number', 'Doc date', 'Doc FY', 'ITC available', 'RCM', 'Match with books'],
            [8, 14, 13, 13, 13, 11, 9, 9, 10, 9, 17, 28, 8, 16, 11, 9, 9, 6, 16])
+
+data_sheet('Check_8A', 'Filled by the loader when the portal GSTR-9 Table 8A download (Get 8A Details JSON) is dropped: the ITC the portal counts per document against what this tool counts in 8A (RAW_2B keys 8A / 8A+8C). Credit notes are compared by absolute value.',
+           ['Section', 'Supplier GSTIN', 'Supplier name', 'Doc type', 'Doc number', 'Doc date', 'Portal IGST', 'Portal CGST', 'Portal SGST', 'Portal Cess', 'Tool IGST', 'Tool CGST', 'Tool SGST', 'Tool Cess', 'Tool - Portal', 'Status', 'Note'],
+           [9, 18, 28, 8, 16, 11, 12, 12, 12, 10, 12, 12, 12, 10, 12, 18, 40])
+data_sheet('Revenue_Compare', 'Filled by the loader from "Compare sales" in the Annual return tab: every invoice, credit note, B2CS and Table 8 row with its books side and its GSTR-1 side, the difference and the reason (yours if you set one, else the tool\'s). Same logic and ids as Rev_Items of the Revenue reco workpaper; values only, so nothing here feeds GSTR-9. Difference = GSTR-1 less books; B2C (small) rows are compared by month, so their row difference is nil.',
+           ['Id', 'Status', 'Customer', 'GSTIN', 'Type', 'Doc type', 'Books no.', 'GSTR-1 no.', 'Books date', 'Books month', 'GSTR-1 section', 'GSTR-1 month', 'Books taxable', 'Books tax', 'GSTR-1 taxable', 'GSTR-1 tax', 'Diff taxable (GSTR-1 - books)', 'Diff tax (GSTR-1 - books)', 'Reason', 'Filing month', 'Remark', 'Match basis'],
+           [14, 16, 26, 18, 10, 8, 14, 14, 11, 9, 11, 9, 13, 12, 13, 12, 14, 14, 26, 10, 30, 22])
 
 # Books_Sales
 SALES_TYPES = ['B2B', 'B2C', 'EXP-WP', 'EXP-WOP', 'SEZ-WP', 'SEZ-WOP', 'DEEMED', 'ADVANCE', 'RCM-SUPPLY', 'ECO-9(5)', 'EXEMPT', 'NIL', 'NON-GST']
@@ -835,10 +918,10 @@ for rr in range(6, 6 + NB):
     ws[f'Q{rr}'].number_format = '@'
 
 # Books_Purchase
-PUR_TYPES = ['B2B', 'RCM-REG', 'RCM-UNREG', 'IMPG', 'IMPG-SEZ', 'IMPS', 'SEZ-SERVICES', 'ISD']
+PUR_TYPES = ['B2B', 'RCM-REG', 'RCM-UNREG', 'IMPG', 'IMPG-SEZ', 'IMPS', 'SEZ-SERVICES', 'ISD', 'REVERSAL']  # REVERSAL: a reversal line not tied to an invoice (from the ITC workpaper's Reversals / Rule42 sheets); it feeds Table 7 / 12 only
 ITC_TYPES = ['Inputs', 'Capital Goods', 'Input Services']
 ITC_STATUS = ['Availed', 'Reclaimed-Rule37/37A', 'Reclaimed-Other', 'Not availed', 'Ineligible', 'Reversed-Rule37', 'Reversed-Rule37A', 'Reversed-Rule38', 'Reversed-Rule39',
-              'Reversed-Rule42', 'Reversed-Rule43', 'Reversed-17(5)', 'Reversed-Other', 'Reversed-PY ITC (Table 12)']
+              'Reversed-Rule42', 'Reversed-Rule43', 'Reversed-17(5)', 'Reversed-Other', REV_NX, 'Reversed-PY ITC (Table 12)', 'No ITC']
 pur_f = {
     'S': ('=IF(M{r}&N{r}&O{r}&P{r}&Q{r}="","",IF(H{r}=FY_NY,"13",IF(G{r}="Not availed","8E",IF(G{r}="Ineligible","8F",IF(G{r}="Reclaimed","6H",'
           'IF(LEFT(G{r},8)="Reversed",IF(G{r}="Reversed-PY ITC (Table 12)","",'
@@ -846,14 +929,19 @@ pur_f = {
           'IF(AND(A{r}<>"",A{r}<FY_START),"6A1",IFERROR(INDEX(Map!$H:$H,MATCH(E{r}&"|"&F{r},Map!$G:$G,0)),"?"))))))))'),
     'T': '=IF(LEFT(G{r},8)<>"Reversed","",IFERROR(INDEX(Map!$K:$K,MATCH(G{r},Map!$J:$J,0)),"?"))',
 }
-ws = data_sheet('Books_Purchase', 'Paste the purchase / ITC register (cols A-R). Reversed lines feed Table 6 (as availed) AND Table 7 (key col T). Claimed in next FY -> Table 13 / 8C.',
+ws = data_sheet('Books_Purchase', 'Paste the purchase / ITC register (cols A-R). Reversed lines feed Table 6 (as availed) AND Table 7 (key col T). Claimed FY = next FY -> 8C (B2B) / 8H1 (imports) and 13; reclaims next FY -> 13 only (rule 37/37A: none).',
                 ['Doc date', 'Doc number', 'Supplier', 'Supplier GSTIN', 'Supply Type', 'ITC Type', 'ITC Status', 'ITC claimed in FY', 'HSN', 'UQC',
                  'Quantity', 'Rate', 'Taxable Value', 'Central Tax', 'State/UT Tax', 'Integrated Tax', 'Cess', 'Remarks', 'GSTR-9 Key (Table 6/8/13)', 'Table 7/12 Key'],
                 [11, 14, 24, 17, 12, 13, 22, 10, 10, 7, 10, 6, 14, 12, 12, 12, 10, 22, 12, 10],
                 input_cols='ABCDEFGHIJKLMNOPQR', formulas=pur_f, nform=NB)
 # fix: Reversed lines should feed table 6 too (as availed). Use availed mapping for them:
-pur_f['S'] = ('=IF(M{r}&N{r}&O{r}&P{r}&Q{r}="","",IF(H{r}=FY_NY,"13",IF(G{r}="Not availed","8E",IF(G{r}="Ineligible","8F",IF(G{r}="Reclaimed-Rule37/37A","6H",IF(AND(G{r}="Reclaimed-Other",A{r}<>"",A{r}<FY_START),"6A1",IF(G{r}="Reclaimed-Other","6H",'
-              'IF(G{r}="Reversed-PY ITC (Table 12)","",IF(AND(A{r}<>"",A{r}<FY_START),"6A1",IFERROR(INDEX(Map!$H:$H,MATCH(E{r}&"|"&F{r},Map!$G:$G,0)),"?"))))))))))')
+# next-FY lines (claimed FY = next FY): ICAI TG Nov 2026 pp.12, 14-15, 84-87, 94. First-time claims of B2B / SEZ services -> 8C,
+# imports -> 8H1, other first claims (RCM, ISD, import of services) -> 13 only; both 8C and 8H1 also count in 13.
+# Reclaims next FY: rule 37/37A -> neither 8C nor 13 (no key); other reclaims -> 13 only.
+NX = ('IF(G{r}="Reclaimed-Rule37/37A","",IF(G{r}="Reclaimed-Other","13",IF(OR(E{r}="IMPG",E{r}="IMPG-SEZ"),"8H1",'
+      'IF(OR(E{r}="",E{r}="B2B",E{r}="SEZ-SERVICES"),"8C","13"))))')
+pur_f['S'] = ('=IF(M{r}&N{r}&O{r}&P{r}&Q{r}="","",IF(G{r}="No ITC","",IF(H{r}=FY_NY,' + NX + ',IF(G{r}="Not availed","8E",IF(G{r}="Ineligible","8F",IF(G{r}="Reclaimed-Rule37/37A","6H",IF(AND(G{r}="Reclaimed-Other",A{r}<>"",A{r}<FY_START),"6A1",IF(G{r}="Reclaimed-Other","6H",'
+              'IF(G{r}="Reversed-PY ITC (Table 12)","",IF(AND(A{r}<>"",A{r}<FY_START),"6A1",IFERROR(INDEX(Map!$H:$H,MATCH(E{r}&"|"&F{r},Map!$G:$G,0)),"?")))))))))))')
 pur_f['T'] = '=IF(LEFT(G{r},8)<>"Reversed","",IFERROR(INDEX(Map!$K:$K,MATCH(G{r},Map!$J:$J,0)),"?"))'
 for rr in range(6, 6 + NB):
     ws[f'S{rr}'] = pur_f['S'].format(r=rr)
@@ -972,6 +1060,7 @@ for st, base in [('B2B', '6B'), ('SEZ-SERVICES', '6B'), ('RCM-UNREG', '6C'), ('R
         if base == '6E' and s == 'is':
             k = '?'
         pmap.append((f'{st}|{t}', k))
+pmap.append(('REVERSAL|Inputs', '-'))   # no Table 6 row: the reversal is Table 7 / 12 only
 for t in ITC_TYPES:
     pmap.append((f'IMPS|{t}', '6F'))
     pmap.append((f'ISD|{t}', '6G'))
@@ -979,7 +1068,7 @@ for i, (a, b) in enumerate(pmap):
     cell(ws, f'G{2 + i}', a); cell(ws, f'H{2 + i}', b)
 t7 = [('Availed', ''), ('Reclaimed-Rule37/37A', ''), ('Reclaimed-Other', ''), ('Not availed', ''), ('Ineligible', ''), ('Reversed-Rule37', '7A'), ('Reversed-Rule37A', '7A1'),
       ('Reversed-Rule38', '7A2'), ('Reversed-Rule39', '7B'), ('Reversed-Rule42', '7C'), ('Reversed-Rule43', '7D'), ('Reversed-17(5)', '7E'),
-      ('Reversed-Other', '7H'), ('Reversed-PY ITC (Table 12)', '12')]
+      ('Reversed-Other', '7H'), (REV_NX, '7H'), ('Reversed-PY ITC (Table 12)', '12'), ('No ITC', '')]
 for i, (a, b) in enumerate(t7):
     cell(ws, f'J{2 + i}', a); cell(ws, f'K{2 + i}', b)
 for i, a in enumerate(PUR_TYPES):
@@ -1166,7 +1255,7 @@ rows = [
     ('6. GSTR-9C', 'Enter audited financial statement figures (yellow). GSTR-9 figures link automatically (green).'),
     ('7. Checks', 'Clear every "Check" and explain every "Review" before generating the JSON.'),
     ('7a. Reconcile', 'After pasting the registers, save the workbook and drop it into the Loader with the returns: Recon_Purchases / Recon_Suppliers (books vs 2B) and Recon_Sales / Recon_Sales_Monthly (books vs GSTR-1) are filled. Your remarks there are kept on refresh. To match invoices manually, type the same code (e.g. M1) in the Match code column of the rows that belong together, save, and drop the workbook into the Loader again.'),
-    ('8. Generate JSON', 'Drop the saved workbook into the Loader -> GSTR-9 and GSTR-9C upload JSONs. Or paste "To be Filed" values into the GSTN offline tools.'),
+    ('8. Generate JSON', 'Drop the saved workbook into the Loader -> GSTR-9 upload JSON. GSTR-9C: type the GSTR-9C sheet into the GSTN 9C offline tool (no 9C JSON is generated).'),
     ('', ''),
     ('COLUMN BLOCKS', ''),
     ('Pre-filled (Portal)', 'From the auto-drafted GSTR-9 JSON downloaded from the portal (Prepare Offline > Generate JSON file to download).'),
@@ -1185,10 +1274,12 @@ rows = [
     ('NOTES', ''),
     ('Key column (AK)', 'Each GSTR-9 row has a fixed key used by the Loader. Do not edit keys or insert rows inside the table sheets.'),
     ('Indicative rows', '6A1, 8A, 8C and 13 from returns are indicative (based on 2B document dates). Books should drive the final figure.'),
+    ('Next-FY claims (Books_Purchase)', 'Claimed FY = next FY: B2B / SEZ services -> 8C and 13; imports -> 8H1 and 13; RCM, ISD, import of services -> 13 only. Reclaimed-Other -> 13 only; Reclaimed-Rule37/37A -> neither. Status "' + REV_NX + '" = availed and reversed this FY (Table 6 + 7H) and reclaimed next FY (13). ICAI TG Nov 2026 pp.14-15, 84-87, 94.'),
     ('Table 7I', 'Sum of A to H including 7E, as per the form and the ICAI Technical Guide. GSTN offline tool v2.2 computes it excluding 7E; 7I is not uploaded.'),
     ('ICAI guidance applied', '7F = 4N - 4G + 10 - 11; 9Q = Table 9 payable + Table 14; 12E and 14S = 7J; 8B = 6B only; 9C 12C should equal GSTR-9 Table 13; reclaims under rule 37/37A go to 6H, other reclaims of previous-FY ITC go to 6A1.'),
     ('Table 9', 'Only "Tax payable" is uploaded; paid columns are auto-populated by the portal.'),
     ('GSTR-9C FY 2025-26', 'Self-certified. Part B (auditor certificate) and DSC signing inside the offline tool do not apply; sign on the portal while filing.'),
+    ('GSTR-9C optional tables', 'For FY 2025-26, 5B to 5N and Table 14 may be left blank (Notification 05/2026-CT); adjustments not shown separately go to 5O. Table 7B-7D1 are taken from Books_Sales (GSTR-9 figures when no books). ICAI TG on GSTR-9C, Nov 2026.'),
 ]
 for i, (a, b) in enumerate(rows):
     r = 5 + i
@@ -1209,7 +1300,7 @@ for rr in range(5, 5 + len(rows)):
 
 # sheet order & tab colours
 order = ['Instructions', 'Summary', 'Workpapers', 'Basic', '4-5 Outward', '6-8 ITC', '9 & 14 Tax Paid', '10-13 Next FY', '15-16 Other', '17 HSN Outward', '18 HSN Inward',
-         'GSTR-9C', 'Checks', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Map', 'Masters']
+         'GSTR-9C', 'Checks', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Check_8A', 'Revenue_Compare', 'Map', 'Masters']
 wb._sheets = [wb[n] for n in order]
 for n in order:
     wb[n].sheet_properties.tabColor = ('2C388E' if n in ('Instructions', 'Summary', 'Workpapers', 'Basic') else '7030A0' if n[0].isdigit() or n == 'GSTR-9C' else
@@ -1262,7 +1353,7 @@ wb.properties.subject = 'GSTR-9 and GSTR-9C working papers'
 wb.properties.keywords = 'GSTR-9, GSTR-9C, James & James LLP'
 wb.properties.company = FIRM if hasattr(wb.properties, 'company') else None
 # ---------------- integrity sheet (written by the Loader; used to detect edits before JSON generation)
-TEMPLATE_VERSION = '2026.11.21-9'
+TEMPLATE_VERSION = '2026.12.07-1'
 ig = wb.create_sheet('_Integrity')
 ig['A1'] = 'Item'; ig['B1'] = 'Value'; ig['C1'] = 'Rows'
 ig['A2'] = 'template_version'; ig['B2'] = TEMPLATE_VERSION
@@ -1301,6 +1392,8 @@ jjfront.add_index(wb, 'GST annual return: GSTR-9 and GSTR-9C',
                    ('RAW_3B', 'Source data', 'GSTR-3B tables from the PDFs.'),
                    ('RAW_3B_PAY', 'Source data', 'GSTR-3B Table 6.1 payment of tax.'),
                    ('RAW_2B', 'Source data', 'GSTR-2B documents with their GSTR-9 key.'),
+                   ('Check_8A', 'Working', 'Portal Table 8A download vs the ITC this tool counts in 8A, document by document.'),
+                   ('Revenue_Compare', 'Working', 'Sales invoice comparison (books vs GSTR-1) from Compare sales, with the reason for each difference.'),
                    ('Map', 'Reference', 'Supply type / document type → GSTR-9 key.'),
                    ('Masters', 'Reference', 'HSN, UQC and rate masters (GSTN offline tool).')],
                   'J&J GST Reco Loader')

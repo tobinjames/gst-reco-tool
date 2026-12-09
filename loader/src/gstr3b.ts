@@ -50,6 +50,8 @@ export interface ThreeB {
   year: string;
   month: string;
   period: string;
+  /** the PDF showed a quarter ("Apr-Jun"): a QRMP filer's return, filed for the quarter's last month */
+  quarterly?: boolean;
   arn: string;
   arnDate: string;
   rows: RawRow[];
@@ -84,7 +86,7 @@ export function parse3b(lines: Line[], file: string): ThreeB {
     const nums = t.slice(k).map(n);
 
     if (/^Year\b/.test(text) && !res.year) res.year = t[t.length - 1];
-    else if (/^Period\b/.test(text) && !res.month) res.month = t[t.length - 1];
+    else if (/^Period\b/.test(text) && !res.month) res.month = t.slice(1).join('').replace(/\s+/g, '');
     else if (/^GSTIN of the supplier/.test(text)) res.gstin = t[t.length - 1];
     else if (/^2\(a\)\./.test(text)) res.legalName = text.replace(/^2\(a\)\.\s*Legal name of the registered person\s*/, '');
     else if (/^2\(c\)\./.test(text)) res.arn = t[t.length - 1];
@@ -203,7 +205,11 @@ export function parse3b(lines: Line[], file: string): ThreeB {
       addp('9F-PAY', fee);
     }
   }
-  const mi = MONTHS.indexOf((res.month || '').toLowerCase());
+  // monthly PDFs print the month ("June"); quarterly (QRMP) PDFs print the quarter ("Apr-Jun") and are filed for its last month,
+  // so the last month name is used. Matching on the first three letters also accepts abbreviated names.
+  const mon = ((res.month || '').match(/[A-Za-z]{3,}/g) || []).pop() || '';
+  const mi = mon.length >= 3 ? MONTHS.findIndex(m => m.startsWith(mon.toLowerCase().slice(0, 3))) : -1;
+  if (/[A-Za-z]{3,}\W+[A-Za-z]{3,}/.test(res.month || '')) res.quarterly = true;
   if (mi >= 0 && res.year) {
     const startYr = +res.year.slice(0, 4);
     const yr = mi >= 3 ? startYr : startYr + 1;

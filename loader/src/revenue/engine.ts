@@ -4,6 +4,7 @@
 // The statements are sums of those items by reason, so they always tie: books + reasons = GSTR-1.
 // Months: books by invoice date, GSTR-1 / 3B by return period. Shifts between months of the same year cancel out in the
 // year statement and show only in the month-wise view.
+import { isQuarterly, quarterEndYm, quarterLabel } from '../quarters';
 import { DEFAULT_MATCH, KeepApart, Manual, MatchOptions, normNo, reconSales, toDate } from '../recon';
 import type { ThreeB } from '../gstr3b';
 import { REV_CLASS_LABEL, RevClass } from './ledgers';
@@ -145,6 +146,8 @@ export interface UserState {
   manual?: Record<string, { b: string[]; r: string[] }>;
   /** document ids the user separated: never paired automatically */
   apart?: string[];
+  /** books nil / exempt / non-GST document id → Table 8 month it is counted in ('' = not in Table 8). Absent = its invoice month. */
+  nilm?: Record<string, Ym | ''>;
 }
 export const emptyUser = (): UserState => ({ reasons: {}, b2c: {}, cat: {} });
 
@@ -195,6 +198,12 @@ export interface Item {
   b2cDefault: Ym | '';
   /** B2CS month in use (user's, else default) */
   b2cMonth: Ym | '';
+  /** books category in use (B2B, B2C, EXEMPT ...), the one the tool worked out, and the keys of the books documents behind it ('' / [] for GSTR-1-only entries) */
+  cat: string;
+  autoCat: string;
+  docKeys: string[];
+  /** month the entry is counted in on the month screen: B2CS month (B2C), Table 8 month (nil / exempt), else '' */
+  cm: Ym | '';
   reason: ReasonCode;
   userReason: ReasonCode | '';
   remark: string;
@@ -282,6 +291,14 @@ export interface MonthRow {
   /** B2C: books entries ticked for the month's B2CS vs GSTR-1 B2CS */
   b2cBooks: [number, number];
   b2cG1: [number, number];
+  /** nil / exempt / non-GST: books entries and GSTR-1 Table 8 rows counted in the month */
+  nilBooks: [number, number];
+  nilG1: [number, number];
+}
+/** a comparison period: one month, or one quarter for a quarterly (QRMP) filer (ym = its last month) */
+export interface PeriodRow extends MonthRow {
+  label: string;
+  yms: Ym[];
 }
 export interface StLine {
   code: string;
@@ -301,6 +318,10 @@ export interface RevResult {
   /** books documents of the year with their category (for the manual category step) */
   docs: BookDoc[];
   months: MonthRow[];
+  /** quarterly (QRMP) filer: comparisons are made per quarter */
+  quarterly: boolean;
+  /** the months, or the quarters when quarterly: what the on-screen comparison and the GSTR-1 → 3B statement run on */
+  periods: PeriodRow[];
   books: { revenue: [number, number]; excluded: [number, number]; turnover: [number, number] };
   g1Turnover: [number, number];
   tbTotal: [number, number];
@@ -323,10 +344,19 @@ const tblZero = () => Object.fromEntries(TABLES.map(t => [t, z2()])) as Record<T
 function monthsWithDiff(l: Item[], code: ReasonCode) {
   const m = new Map<string, number>();
   for (const i of l) {
-    const k = code === 'B2C' ? i.b2cMonth : i.bYm || i.gYm;
+    const k = code === 'B2C' ? i.b2cMonth : i.cm || i.bYm || i.gYm;
     m.set(k, (m.get(k) ?? 0) + i.g[0] - i.b[0] + i.g[1] - i.b[1]);
   }
   return [...m.values()].filter(v => Math.abs(v) > 0.004).length;
+}
+/** "Differs in: Dec-25 (-36,250 taxable)": the B2CS months where books and GSTR-1 totals disagree */
+function monthsText(l: Item[], f: 'b2cMonth' | 'cm'): string {
+  const m = new Map<string, number>();
+  for (const i of l) m.set(i[f], r2((m.get(i[f]) ?? 0) + i.g[0] - i.b[0]));
+  const bad = [...m].filter(([k, v]) => k && Math.abs(v) > 0.004);
+  if (!bad.length) return '';
+  const n = (v: number) => v.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  return ` Differs in: ${bad.map(([k, v]) => `${ymLabel(k as Ym)} (${v < 0 ? '-' : '+'}${n(Math.abs(v))} taxable)`).join(', ')}.`;
 }
 /** a user decision for an item: by the item id, else by any of its document ids */
 function userOf<T>(m: Record<string, T>, id: string): T | undefined {
@@ -344,7 +374,11 @@ function whyType(r: any[], source: string): string {
     const from = led
       ? `Revenue ledger ${led}${cls ? ` is set as "${REV_CLASS_LABEL[cls as RevClass] ?? cls}"` : ''}`
       : 'Revenue ledger';
-    return t === 'B2B' ? `${from}. A taxable sale is taken as B2B and matched to GSTR-1 by invoice no.` : from;
+    const rv = String(r[20] ?? '');
+    return (
+      (t === 'B2B' ? `${from}. A taxable sale is taken as B2B and matched to GSTR-1 by invoice no.` : from) +
+      (rv ? ` ${rv}.` : '')
+    );
   }
   if (t === 'B2B') return g ? 'Customer has a GSTIN' : 'The register marks it as registered / B2B';
   if (t === 'B2C') return g ? 'The register marks it as unregistered / B2C' : 'No customer GSTIN and tax is charged';
@@ -474,6 +508,10 @@ export function runRevenue(inp: RevInputs): RevResult {
       hasG: false,
       b2cDefault: '',
       b2cMonth: '',
+      cm: '',
+      cat: '',
+      autoCat: '',
+      docKeys: [],
       reason: p.derived,
       userReason: '',
       remark: '',
@@ -551,7 +589,14 @@ export function runRevenue(inp: RevInputs): RevResult {
       src: bd.map(d => d.src).filter(Boolean)[0] || '',
     });
     // books invoices with no GSTIN from a GL dump that are not in GSTR-1 B2B: most likely in B2CS of their month
-    if (derived === 'NOT_REPORTED' && inp.books.source === 'gl' && !it.gstin && it.type === 'B2B') {
+    // (not when the user set the category by hand: B2B chosen by the user stays B2B)
+    if (
+      derived === 'NOT_REPORTED' &&
+      inp.books.source === 'gl' &&
+      !it.gstin &&
+      it.type === 'B2B' &&
+      !bd.some(d => catUser[d.key]?.t)
+    ) {
       it.b2cDefault = it.bYm;
       it.note = 'No GSTIN in the books and not found in GSTR-1 B2B / B2CL: taken as a B2C sale of its month';
     }
@@ -657,7 +702,17 @@ export function runRevenue(inp: RevInputs): RevResult {
     it.b2cMonth = it.kind === 'b2c' && it.hasG ? it.b2cDefault : ub !== undefined ? ub : it.b2cDefault;
     it.userReason = u?.r && u.r !== 'MATCHED' ? u.r : '';
     it.remark = u?.note ?? '';
-    it.reason = it.userReason || (it.hasB && it.b2cMonth ? 'B2C' : it.derived === 'B2C' && it.hasB ? 'NOT_REPORTED' : it.derived);
+    const nm = it.kind === 'nil' && it.hasB ? userOf(inp.user.nilm ?? {}, it.bIds.join(',')) : undefined;
+    it.cm = it.kind === 'b2c' ? it.b2cMonth : it.kind === 'nil' ? (it.hasB ? (nm ?? it.bYm) : it.gYm) : '';
+    it.reason =
+      it.userReason ||
+      (it.hasB && it.b2cMonth
+        ? 'B2C'
+        : it.derived === 'B2C' && it.hasB
+          ? 'NOT_REPORTED'
+          : nm === '' && !it.hasG
+            ? 'NOT_REPORTED'
+            : it.derived);
   }
 
   // ---- totals
@@ -691,7 +746,8 @@ export function runRevenue(inp: RevInputs): RevResult {
     st1.push({
       code: R.code,
       label: `${more ? 'Less' : 'Add'}: ${R.label}`,
-      action: R.action,
+      action:
+        R.code === 'B2C' ? R.action + monthsText(l, 'b2cMonth') : R.code === 'NIL' ? R.action + monthsText(l, 'cm') : R.action,
       amt,
       count:
         R.code === 'B2C' || R.code === 'NIL'
@@ -749,6 +805,8 @@ export function runRevenue(inp: RevInputs): RevResult {
         rcm: z2(),
         b2cBooks: z2(),
         b2cG1: z2(),
+        nilBooks: z2(),
+        nilG1: z2(),
       },
     ]),
   );
@@ -758,6 +816,11 @@ export function runRevenue(inp: RevInputs): RevResult {
     if (it.reason === 'B2C') {
       if (it.hasB && M.has(it.b2cMonth)) M.get(it.b2cMonth)!.b2cBooks = add2(M.get(it.b2cMonth)!.b2cBooks, it.b);
       if (it.hasG && M.has(it.b2cMonth)) M.get(it.b2cMonth)!.b2cG1 = add2(M.get(it.b2cMonth)!.b2cG1, it.g);
+    }
+    if (it.reason === 'NIL' && M.has(it.cm)) {
+      const m = M.get(it.cm)!;
+      if (it.hasB) m.nilBooks = add2(m.nilBooks, it.b);
+      if (it.hasG) m.nilG1 = add2(m.nilG1, it.g);
     }
   }
   for (const r of g1) {
@@ -777,8 +840,36 @@ export function runRevenue(inp: RevInputs): RevResult {
   const tbTotal = mrows.reduce((a, m) => (m.tb ? add2(a, m.tb) : a), z2());
 
   // ---- statement 2: GSTR-1 → 3B, year level (months with 3B loaded); month-to-month shifts cancel out
-  const withTb = mrows.filter(m => m.tbt);
-  const noTb = mrows.filter(m => !m.tbt && (Math.abs(m.g1[0]) > 0.004 || TABLES.some(t => Math.abs(m.g1t[t][0]) > 0.004)));
+  const quarterly = isQuarterly(inp.threeB.filter(t => months.includes(ymOfPeriod(t.period))));
+  const sum2 = (rs: MonthRow[], f: (m: MonthRow) => [number, number]) => rs.reduce((a, m) => add2(a, f(m)), z2());
+  const periods: PeriodRow[] = quarterly
+    ? [...new Set(months.map(quarterEndYm))].map(qe => {
+        const rs = mrows.filter(m => quarterEndYm(m.ym) === qe);
+        const tbs = rs.filter(m => m.tbt);
+        return {
+          ym: qe,
+          label: quarterLabel(qe),
+          yms: rs.map(m => m.ym),
+          books: sum2(rs, m => m.books),
+          g1: sum2(rs, m => m.g1),
+          tb: tbs.length ? sum2(tbs, m => m.tb!) : null,
+          g1t: Object.fromEntries(TABLES.map(t => [t, sum2(rs, m => m.g1t[t])])) as Record<Table, [number, number]>,
+          tbt: tbs.length
+            ? (Object.fromEntries(TABLES.map(t => [t, sum2(tbs, m => m.tbt![t])])) as Record<Table, [number, number]>)
+            : null,
+          adv: sum2(rs, m => m.adv),
+          rcm: sum2(rs, m => m.rcm),
+          b2cBooks: sum2(rs, m => m.b2cBooks),
+          b2cG1: sum2(rs, m => m.b2cG1),
+          nilBooks: sum2(rs, m => m.nilBooks),
+          nilG1: sum2(rs, m => m.nilG1),
+        };
+      })
+    : mrows.map(m => ({ ...m, label: ymLabel(m.ym), yms: [m.ym] }));
+  const pWord = quarterly ? 'quarter' : 'month';
+  const withTb = periods.filter(m => m.tbt);
+  const plab = new Map(periods.map(p => [p.ym, p.label]));
+  const noTb = periods.filter(m => !m.tbt && (Math.abs(m.g1[0]) > 0.004 || TABLES.some(t => Math.abs(m.g1t[t][0]) > 0.004)));
   const st2: StLine[] = [{ code: 'g1', label: 'Turnover as per GSTR-1', action: '', amt: g1Turnover, count: 0, kind: 'start' }];
   const yAdv = mrows.reduce((a, m) => add2(a, m.adv), z2());
   const yRcm = mrows.reduce((a, m) => add2(a, m.rcm), z2());
@@ -834,7 +925,7 @@ export function runRevenue(inp: RevInputs): RevResult {
     );
     st2.push({
       code: 'notb',
-      label: `Less: GSTR-1 of months with no 3B loaded (${noTb.map(m => ymLabel(m.ym)).join(', ')})`,
+      label: `Less: GSTR-1 of ${pWord}s with no 3B loaded (${noTb.map(m => m.label).join(', ')})`,
       action: 'Add those GSTR-3B PDFs to compare them',
       amt: [r2(-a[0]), r2(-a[1])],
       count: noTb.length,
@@ -869,7 +960,7 @@ export function runRevenue(inp: RevInputs): RevResult {
       amt: d,
       count: ms.length,
       kind: 'line',
-      hint: ms.map(([ym, x]) => `${ymLabel(ym)} ${x[0] >= 0 ? '+' : ''}${x[0].toFixed(2)}`).join(' · '),
+      hint: ms.map(([ym, x]) => `${plab.get(ym)} ${x[0] >= 0 ? '+' : ''}${x[0].toFixed(2)}`).join(' · '),
     });
   }
   const st2Sum = st2.slice(1).reduce((a, l) => add2(a, l.amt), z2());
@@ -884,7 +975,7 @@ export function runRevenue(inp: RevInputs): RevResult {
   });
   st2.push({
     code: 'tb',
-    label: `Turnover as per GSTR-3B (Table 3.1 and 3.1.1(ii), ${withTb.length} month(s))`,
+    label: `Turnover as per GSTR-3B (Table 3.1 and 3.1.1(ii), ${withTb.length} ${pWord}(s))`,
     action: '',
     amt: tbTotal,
     count: 0,
@@ -909,6 +1000,16 @@ export function runRevenue(inp: RevInputs): RevResult {
       msg: `No GSTR-1 of ${ny} loaded: invoices of this year reported in April–October of the next year show as not reported.`,
     });
 
+  {
+    const byId = new Map([...bdocs.values()].map(d => [d.id, d]));
+    for (const it of items) {
+      const ds = it.bIds.map(x => byId.get(x)).filter(Boolean) as { key: string; type: string; auto: string }[];
+      if (!ds.length) continue;
+      it.cat = ds[0].type;
+      it.autoCat = ds[0].auto;
+      it.docKeys = ds.map(d => d.key);
+    }
+  }
   const docs: BookDoc[] = [...bdocs.values()].map(d => ({
     key: d.key,
     no: d.no,
@@ -930,6 +1031,8 @@ export function runRevenue(inp: RevInputs): RevResult {
     items,
     docs,
     months: mrows,
+    quarterly,
+    periods,
     books: { revenue, excluded, turnover },
     g1Turnover,
     tbTotal,

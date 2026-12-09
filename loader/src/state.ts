@@ -71,12 +71,19 @@ export function tabKeys(tab: TabId, gstin: string, fy: string): string[] {
   const g = gstin || '-';
   const k = [`jjset:${tab}`, `jjign:${tab}`, ...STEPS[tab].map(s => noteKey(tab, s.id, gstin, fy))];
   if (tab === 'flow') k.push(`jjflow:acc:${g}`, `jjflow:${g}:${fy}`);
-  if (tab === 'revenue') k.push(`jjrev:${g}:${fy}`, `jjrev:cls:${g}`, `jjrev:cust:${g}`);
+  if (tab === 'itc' || tab === 'annual') k.push(`jjurd:${g.toUpperCase()}`); // unregistered-supplier tags (Input Reco, applied in the Annual tab too)
+  if (tab === 'itc') k.push(`jjflow:acc:${g}`, `jjgl:${g}`, `jjrev:cls:${g}`); // the GST accounts chosen for purchases built from a GL dump (shared with the flow tab)
+  if (tab === 'revenue') k.push(`jjflow:acc:${g}`, `jjgl:${g}`, `jjrev:${g}:${fy}`, `jjrev:cls:${g}`, `jjrev:cust:${g}`);
   return k;
 }
 /** keys whose value is a map of choices (name → choice): restoring adds to what the browser has, the workpaper winning */
 const isMerged = (k: string) =>
-  k === 'jjalias' || k === 'jjftype' || k.startsWith('jjflow:acc:') || k.startsWith('jjrev:cls:') || k.startsWith('jjrev:cust:');
+  k === 'jjalias' ||
+  k === 'jjftype' ||
+  k.startsWith('jjurd:') ||
+  k.startsWith('jjflow:acc:') ||
+  k.startsWith('jjrev:cls:') ||
+  k.startsWith('jjrev:cust:');
 
 export interface PackFile {
   name: string;
@@ -268,6 +275,14 @@ export function describeKeys(keys: Record<string, any>): string[] {
     } else if (k === 'jjalias') {
       const ok = Object.values(v || {}).filter(Boolean).length;
       if (n(v)) out.push(`${ok} supplier name(s) matched to a GSTIN${n(v) > ok ? `, ${n(v) - ok} marked "none of these"` : ''}`);
+    } else if (k.startsWith('jjurd:')) {
+      if (n(v)) out.push(`${n(v)} unregistered-supplier tag(s)`);
+    } else if (k.startsWith('jjgl:')) {
+      const c = n(v?.roles) + n(v?.types) + n(v?.vouchers);
+      if (c || v?.from || v?.to)
+        out.push(
+          `GL dump choices: ${n(v?.roles)} ledger role(s), ${n(v?.types)} voucher type(s), ${n(v?.vouchers)} voucher decision(s)${v?.from || v?.to ? ', a period' : ''}`,
+        );
     } else if (k.startsWith('jjflow:acc:')) {
       if (n(v)) out.push(`${n(v)} books account type(s) / head(s)`);
     } else if (k.startsWith('jjflow:')) {

@@ -145,19 +145,22 @@ function extract(f: G1File): { docs: Doc[]; hsn: any[] } {
     ['expa', true],
   ] as const)
     for (const p of j[sec] || [])
-      for (const inv of p.inv || [])
+      for (const inv of p.inv || []) {
+        const amt = sumItms(inv.itms, false);
         push({
           section: sec.toUpperCase(),
           family: 'EXP',
           num: inv.inum,
           date: inv.idt,
           dfy: fyOfDate(inv.idt),
-          invTyp: p.exp_typ,
+          // the offline tool's JSON can leave exp_typ out: then tax charged means WPAY, none means WOPAY
+          invTyp: p.exp_typ ?? (amt[1] + amt[2] + amt[3] + amt[4] > 0 ? 'WPAY' : 'WOPAY'),
           rate: rateOf(inv.itms),
-          amt: sumItms(inv.itms, false),
+          amt,
           amended,
           orig: inv.oinum,
         });
+      }
   for (const [sec, amended] of [
     ['cdnr', false],
     ['cdnra', true],

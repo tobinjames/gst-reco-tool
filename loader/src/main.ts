@@ -1,3 +1,4 @@
+import { assess, Assessment, CONFIDENCE_LABEL } from './detect';
 import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
 import * as pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs';
 import templateUrl from '../template/GST_Annual_Return_Workbook.xlsx?inline';
@@ -14,9 +15,10 @@ import {
   typeChoosable,
 } from './build';
 import { linesFromItems, parse3b } from './gstr3b';
-import { esc, fyShift, inr, store } from './util';
+import { esc, fyShift, inr, r2, store } from './util';
 import { step, withProgress } from './progress';
 import { generate9 } from './gen9';
+import { readDash9, dash9Html, wireDash9 } from './dash9';
 import { Review } from './review';
 import { meter, statusLine, tile } from './dash';
 import { workpaperCells, wpTabOf } from './annualwp';
@@ -35,7 +37,13 @@ import { Reader } from './xlsx';
 import { attachFullscreen } from './fullscreen';
 import { attachColResize } from './colresize';
 import { isAutoHeader, zohoPrepare, ZohoKind } from './zoho';
+import { AccMap, GlPurchases, effectiveAccMap, purchasesFromGl } from './glpurchases';
+import { mountGlControl } from './glctl-ui';
+import { glApi, glVm, readCtl } from './glshared';
+import { accountsOf, guessAccount } from './flow/books';
+import { ACC_TYPE_LABEL, AccType, BookFile } from './flow/types';
 import { applyAliases, nameKey, supplierSuggestions, suppliersFrom2B } from './suppliers';
+import { ReversalsCard } from './reversalsui';
 import {
   FieldDef,
   Mapping,
@@ -171,7 +179,7 @@ function setIgnored(f: InFile, t: Tab, on: boolean) {
 /** files of the client's GSTIN that the given tab uses (default: the current tab; null: every file, ignored ones too) */
 const activeFiles = (t: Tab | null = tab) => {
   const o = new Set(otherGstin());
-  return files.filter(f => !o.has(f) && !(t && isIgnored(f, t)));
+  return files.filter(f => !o.has(f) && !(t && isIgnored(f, t)) && !needsConfirm(f));
 };
 
 /** the "ignore in this tab" button of a file row (not on the Annual return tab, which is built from all files) */
@@ -181,6 +189,22 @@ const ignoreCell = (f: InFile) =>
       ? `<span class="tag">ignored in ${TAB_NAME[tab]}</span> <button class="link" data-ign="${files.indexOf(f)}" title="Use this file in ${TAB_NAME[tab]} again">use again</button> · `
       : `<button class="link" data-ign="${files.indexOf(f)}" title="Keep the file loaded but leave it out of ${TAB_NAME[tab]}">ignore in this tab</button> · `
     : '';
+
+/** low-confidence files wait for the user's confirmation before any tab uses them (`#confirm=off` in the address switches the check off) */
+const CONFIRM_KEY = 'jjconfirm';
+const confirmOff = () => /confirm=off/.test(location.hash);
+const assessOf = (f: InFile): Assessment => {
+  const st = f.kind === 'Register' ? regState.get(f) : undefined;
+  return assess(
+    f,
+    st && { kind: st.kind, why: st.why || '', header: st.header, rows: st.sheets[st.sheet]?.rows ?? [], userKind: st.userKind },
+  );
+};
+const isConfirmed = (f: InFile) =>
+  !!f.fromWp ||
+  !!(store.get(FTYPE_KEY) || {})[f.name] ||
+  (!!f.hash && ((store.get(CONFIRM_KEY) as string[] | null) || []).includes(f.hash));
+const needsConfirm = (f: InFile) => !confirmOff() && f.kind !== 'Unknown' && !isConfirmed(f) && assessOf(f).needsConfirm;
 
 /** the type of a table file as it is read now */
 const fileTypeOf = (f: InFile): FileType | undefined =>
@@ -197,7 +221,7 @@ const fileTypeOf = (f: InFile): FileType | undefined =>
 const fileTypeCell = (f: InFile) => {
   const cur = typeChoosable(f) ? fileTypeOf(f) : undefined;
   if (!cur) return '';
-  return ` <select class="small" data-ftype="${files.indexOf(f)}" title="Confirm what this file is">${(Object.keys(FILE_TYPE_LABEL) as FileType[]).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${FILE_TYPE_LABEL[k]}</option>`).join('')}</select>`;
+  return ` <label class="muted" style="font-size:12px">File type: <select class="small" data-ftype="${files.indexOf(f)}" title="Confirm what this file is">${(Object.keys(FILE_TYPE_LABEL) as FileType[]).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${FILE_TYPE_LABEL[k]}</option>`).join('')}</select></label>`;
 };
 /** how a table file was recognised, and a nudge when the open tab does not use it */
 const detectNote = (f: InFile) => {
@@ -212,7 +236,10 @@ const detectNote = (f: InFile) => {
       bits.push('Input Reco uses purchase registers: change the type if this is a purchase register');
   } else if (f.kind === 'Portal ledger' && tab === 'itc')
     bits.push('Portal ledgers are used in GST ledger flow, not in Input Reco');
-  else if (f.kind === 'Books ledger' && tab === 'itc') bits.push('Books ledgers are used in GST ledger flow and Revenue reco');
+  else if (f.kind === 'Books ledger' && tab === 'itc')
+    bits.push(
+      'A GL dump also builds the purchase invoices here when there is no purchase register; it is used in GST ledger flow and Revenue reco too',
+    );
   return bits;
 };
 /** apply a type the user confirmed earlier (saved in the workpapers) to a file just loaded */
@@ -253,6 +280,67 @@ async function parsePdf(b: Uint8Array, name: string) {
 
 const fmtP = (p?: string) => (p && p.length === 6 ? `${p.slice(0, 2)}/${p.slice(2)}` : p || '');
 
+/** the "Check what you added" panel: what each file was read as, how sure the tool is and why; low-confidence files must be confirmed */
+const regReading = new Set<InFile>();
+function renderConfirm() {
+  // registers are read when a tab first uses them; one held back for confirmation is read here so it can be graded
+  for (const f of files)
+    if (f.kind === 'Register' && !regState.has(f) && !regReading.has(f)) {
+      regReading.add(f);
+      initReg(f)
+        .catch(() => {})
+        .then(() => {
+          regReading.delete(f);
+          render();
+        });
+    }
+  const box = $('confirm');
+  const rows = files.filter(f => f.kind !== 'Unknown' && !f.fromWp);
+  const todo = rows.filter(needsConfirm);
+  if (!todo.length) {
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML =
+    `<div class="gaps" style="border-left:4px solid #b45309"><b>Please check ${todo.length} file${todo.length > 1 ? 's' : ''}</b> ` +
+    `<span class="muted">The tool is not sure what ${todo.length > 1 ? 'these are' : 'this is'}. ${todo.length > 1 ? 'They are' : 'It is'} not used until you confirm or change the type.</span>` +
+    todo
+      .map(f => {
+        const a = assessOf(f),
+          i = files.indexOf(f);
+        const sample = a.sample.length
+          ? `<div class="tablewrap" style="margin:6px 0"><table style="font-size:11px">${a.sample.map((r, k) => `<tr>${r.map((v: any) => (k ? `<td>${esc(String(v ?? ''))}</td>` : `<th>${esc(String(v ?? ''))}</th>`)).join('')}</tr>`).join('')}</table></div>`
+          : '';
+        return `<div style="margin-top:12px;padding-top:10px;border-top:1px solid #e5e7eb"><b>${esc(f.name)}</b>
+          <div>Read as <span class="tag">${esc(a.label)}</span> · confidence <b>${CONFIDENCE_LABEL[a.confidence]}</b></div>
+          <ul style="margin:4px 0 4px 18px">${a.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+          ${a.keyCols.length ? `<div class="muted" style="font-size:12px">Columns found: ${a.keyCols.map(esc).join(', ')}</div>` : ''}
+          ${sample}
+          <div>${fileTypeCell(f)} <button class="small" data-confirm="${i}">This is right</button> <button class="link" data-i="${i}">remove</button></div></div>`;
+      })
+      .join('') +
+    '</div>';
+  box.querySelectorAll('button[data-confirm]').forEach(
+    (b: any) =>
+      (b.onclick = () => {
+        const f = files[+b.dataset.confirm];
+        if (f.hash) store.set(CONFIRM_KEY, [...new Set([...((store.get(CONFIRM_KEY) as string[] | null) || []), f.hash])]);
+        else store.set(FTYPE_KEY, { ...(store.get(FTYPE_KEY) || {}), [f.name]: fileTypeOf(f) });
+        wiz.saved = false;
+        render();
+        flow.refresh();
+        revenue.refresh();
+      }),
+  );
+  box.querySelectorAll('button[data-i]').forEach(
+    (b: any) =>
+      (b.onclick = () => {
+        files.splice(+b.dataset.i, 1);
+        render();
+      }),
+  );
+}
+
 function render() {
   const order = [
     'Workbook',
@@ -262,6 +350,7 @@ function render() {
     'Revenue workbook',
     'Customer list',
     'GSTR-9 (portal)',
+    'GSTR-9 8A (portal)',
     'GSTR-3B',
     'GSTR-1',
     'GSTR-2B',
@@ -288,39 +377,38 @@ function render() {
         .join('') +
       '</table></div>'
     : '';
-  $('files')
-    .querySelectorAll('select[data-ftype]')
-    .forEach(
-      (sel: any) =>
-        (sel.onchange = async () => {
-          const f = files[+sel.dataset.ftype];
-          const to = sel.value as FileType;
-          if (to === 'sales' || to === 'purchases') {
-            if (f.kind !== 'Register') {
-              const err = await convertFile(f, to);
-              if (err) return fileTypeError(f, err);
-            }
-            let st = regState.get(f);
-            if (!st) {
-              await initReg(f);
-              st = regState.get(f)!;
-            }
-            st.kind = to;
-            st.userKind = true;
-            st.header = detectHeader(st.sheets[st.sheet].rows, fieldsOf(to));
-            remap(st);
-          } else {
+  renderConfirm();
+  document.querySelectorAll('select[data-ftype]').forEach(
+    (sel: any) =>
+      (sel.onchange = async () => {
+        const f = files[+sel.dataset.ftype];
+        const to = sel.value as FileType;
+        if (to === 'sales' || to === 'purchases') {
+          if (f.kind !== 'Register') {
             const err = await convertFile(f, to);
             if (err) return fileTypeError(f, err);
-            regState.delete(f);
           }
-          store.set(FTYPE_KEY, { ...(store.get(FTYPE_KEY) || {}), [f.name]: to });
-          wiz.saved = false;
-          render();
-          flow.refresh();
-          revenue.refresh();
-        }),
-    );
+          let st = regState.get(f);
+          if (!st) {
+            await initReg(f);
+            st = regState.get(f)!;
+          }
+          st.kind = to;
+          st.userKind = true;
+          st.header = detectHeader(st.sheets[st.sheet].rows, fieldsOf(to));
+          remap(st);
+        } else {
+          const err = await convertFile(f, to);
+          if (err) return fileTypeError(f, err);
+          regState.delete(f);
+        }
+        store.set(FTYPE_KEY, { ...(store.get(FTYPE_KEY) || {}), [f.name]: to });
+        wiz.saved = false;
+        render();
+        flow.refresh();
+        revenue.refresh();
+      }),
+  );
   $('files')
     .querySelectorAll('button[data-ign]')
     .forEach(
@@ -438,10 +526,52 @@ function renderCoverage() {
       last = ps.indexOf(loaded[loaded.length - 1]);
     const gaps = loaded.length ? ps.slice(first, last + 1).filter(p => !g2.has(p)) : [];
     const regs = files.filter(f => f.kind === 'Register').length;
+    let glNote = '';
+    if (!regs && files.some(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger')) {
+      try {
+        registerRows(fy, true);
+      } catch {
+        /* no register */
+      }
+      const g = glPurch;
+      if (g)
+        glNote = `<div class="gaps"><span class="ok-text">No purchase register: ${g.rows.length} purchase invoices built from the GL dump (${g.vouchers} vouchers with input GST).</span>
+          ${g.rows.length && g.noGstin ? `<br><span class="warn-warn">${g.noGstin} of them have no supplier GSTIN: add the Tally ledger master (ledger, group, GSTIN) to match by GSTIN. Until then they are matched to 2B by supplier name.</span>` : ''}
+          ${g.nonInvoice.length ? `<br><span class="warn-warn">${g.nonInvoice.length} voucher(s) with input GST have no supplier (tax set-off, refunds, adjustments between GST ledgers) and are left out (net ${inr(Math.abs(g.nonInvoice.reduce((a, x) => a + x.tax, 0)))} tax).</span>` : ''}
+          <br><span class="muted">The GL has no supplier invoice number, so the voucher number is used: matching goes by supplier, amount and date.</span></div><details class="gaps" open style="margin-top:8px"><summary><b>Check the GL dump</b> <span class="muted">(which ledgers and vouchers become purchase invoices: change any of it, it is saved for this client)</span></summary><div id="glctl"></div></details>`;
+    }
     el.innerHTML = `<table class="cov"><tr><th class="cvl">Return</th>${MON.map(m => `<th class="cvh">${m}</th>`).join('')}</tr>
       <tr><th class="cvl">GSTR-2B<span>${fy}</span></th>${ps.map((p, i) => (g2.has(p) ? `<td class="cv ok">✓</td>` : i > first && i < last ? `<td class="cv miss">✕</td>` : `<td class="cv na">·</td>`)).join('')}</tr></table>
       <div class="gaps">${!loaded.length ? '<span class="warn-error">Add the GSTR-2B JSON for the month(s) you are reconciling.</span>' : gaps.length ? `<span class="warn-error">Gap in 2B months:</span> ${gaps.map(p => MON[ps.indexOf(p)]).join(', ')}` : `<span class="ok-text">2B loaded for ${loaded.map(p => MON[ps.indexOf(p)]).join(', ')}.</span>`}
-      ${regs ? '' : ' · <span class="warn-error">Add the purchase register.</span>'}</div>${othHtml}`;
+      ${regs || glNote ? '' : ' · <span class="warn-error">Add the purchase register, or the GL dump.</span>'}</div>${glNote}${othHtml}`;
+    const glHost = el.querySelector('#glctl') as HTMLElement | null;
+    if (glHost && glPurch) {
+      const bks = files.filter(f => f.kind === 'Books ledger' && f.books).map(f => f.books!);
+      const src = { gstin: clientGstin(), fy, books: bks, master: files.flatMap(f => f.master ?? []) };
+      mountGlControl(
+        glHost,
+        'gl',
+        glVm(src, 'purchase'),
+        glApi(src, () => {
+          flow.reload();
+          revenue.reload();
+          render();
+          review.refresh();
+        }),
+      );
+    }
+    el.querySelectorAll('select[data-glacc]').forEach(sel =>
+      sel.addEventListener('change', () => {
+        const name = (sel as HTMLSelectElement).dataset.glacc!;
+        const saved = (store.get(glAccKey()) as AccMap) || {};
+        const g = guessAccount(name);
+        saved[name] = { type: (sel as HTMLSelectElement).value as AccType, head: g.head };
+        store.set(glAccKey(), saved);
+        flow.reload();
+        render();
+        review.refresh();
+      }),
+    );
     return;
   }
   const fy = $('fy').value,
@@ -644,11 +774,30 @@ async function addFilesNow(all: File[]) {
   // the one saved in the workpaper)
   const replaced: string[] = [];
   let wpTab: Tab | null = null;
-  for (const x of got.filter(x => x.saved))
+  for (const x of got.filter(x => x.saved)) {
+    // a newer workpaper of the same tab, client and year replaces the one already loaded, with the files it brought
+    for (const old of files.filter(
+      f =>
+        f.saved &&
+        f !== x &&
+        f.saved.tab === x.saved!.tab &&
+        (f.saved.gstin || '') === (x.saved!.gstin || '') &&
+        (f.saved.fy || '') === (x.saved!.fy || '') &&
+        f.hash !== x.hash,
+    )) {
+      for (const g of files.filter(f => f.fromWp === old.name)) {
+        files.splice(files.indexOf(g), 1);
+        regState.delete(g);
+      }
+      files.splice(files.indexOf(old), 1);
+      regState.delete(old);
+      replaced.push(`${old.name} → ${x.name}`);
+    }
     if (add(x)) {
       await restoreWorkpaper(x);
       wpTab = x.saved!.tab;
     }
+  }
   for (const x of got.filter(x => !x.saved)) {
     await applyChosenType(x);
     if (!add(x)) continue;
@@ -824,6 +973,8 @@ const buildNow = async () => {
         legalName: $('legal').value.trim(),
         ...registerRows(fy),
         ...review.extra(),
+        revenueCompare: revenue.compareRows(),
+        reversals: reversalsCard.value(),
         wpTol: settings.get('annual').wpTol,
       },
     );
@@ -842,7 +993,14 @@ const buildNow = async () => {
     const w = [...res.warns].sort(
       (a, b) => ['error', 'warn', 'info'].indexOf(a.level) - ['error', 'warn', 'info'].indexOf(b.level),
     );
-    $('result').innerHTML = `<p><b>Downloaded ${esc(name)}</b> · <a href="${url}" download="${esc(name)}">download again</a>.
+    let early = '';
+    try {
+      early = dash9Html(await readDash9(res.bytes));
+    } catch (e: any) {
+      early = `<p class="warn-warn">The GSTR-9 summary could not be shown: ${esc(e.message)}</p>`;
+    }
+    $('result').innerHTML =
+      `${early}<p><b>Downloaded ${esc(name)}</b> · <a href="${url}" download="${esc(name)}">download again</a>.
       Open it in Excel and review the Checks sheet.</p>
       ${res.recon?.purchases || res.recon?.sales ? `<p>Reconciliation: ${res.recon.purchases ? `<b>purchases vs 2B</b> ${res.recon.purchases.matched} matched, ${res.recon.purchases.booksOnly} in books only, ${res.recon.purchases.twoBOnly} in 2B only, ${res.recon.purchases.valueDiff} value differences (Recon_Purchases, Recon_Suppliers)` : ''}${res.recon.purchases && res.recon.sales ? ' · ' : ''}${res.recon.sales ? `<b>sales vs GSTR-1</b> ${res.recon.sales.matched} matched, ${res.recon.sales.booksOnly} in books only, ${res.recon.sales.g1Only} in GSTR-1 only, ${res.recon.sales.valueDiff} value differences (Recon_Sales, Recon_Sales_Monthly)` : ''}.</p>` : ''}
       <div class="grid2"><div><table><tr><th>Loaded</th><th class="r">Count</th></tr>${Object.entries(res.counts)
@@ -854,6 +1012,7 @@ const buildNow = async () => {
         .map(([k, v]) => `<tr><td>${k}</td><td class="r">${v.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td></tr>`)
         .join('')}</table></div></div>
       ${w.length ? `<h3 style="font-size:14px;margin:16px 0 0">Messages (${w.length})</h3><ul class="warns">${w.map(x => `<li class="warn-${x.level}">${x.file ? `<b>${esc(x.file)}:</b> ` : ''}${esc(x.msg)}</li>`).join('')}</ul>` : '<p class="muted">No warnings.</p>'}`;
+    if (early.includes('d9wrap')) wireDash9($('result'));
     $('status').textContent = '';
   } catch (e: any) {
     $('status').innerHTML = `<span class="warn-error">${esc(e.message)}</span>`;
@@ -884,10 +1043,18 @@ const fmtN = inr;
 
 async function gen(file: File) {
   const el = $('gen');
+  let dash9 = '';
   el.innerHTML = '<span class="muted">Reading workbook…</span>';
   try {
     const tpl = new Uint8Array(await (await fetch(templateUrl)).arrayBuffer());
-    const r = await generate9(new Uint8Array(await file.arrayBuffer()), tpl);
+    const wbBytes = new Uint8Array(await file.arrayBuffer());
+    try {
+      dash9 = dash9Html(await readDash9(wbBytes));
+    } catch (e: any) {
+      // the summary is a view only: the JSON below does not depend on it
+      dash9 = `<p class="warn-warn">The GSTR-9 summary could not be shown: ${esc(e.message)}</p>`;
+    }
+    const r = await generate9(wbBytes, tpl);
     const errors = r.msgs.filter(m => m.level === 'error'),
       others = r.msgs.filter(m => m.level !== 'error');
     const name = `${r.gstin || 'GSTIN'}_${r.fy}_GSTR9_upload.json`;
@@ -912,7 +1079,7 @@ async function gen(file: File) {
       }`
       : '';
     const dlBtn = `<a id="dl9" href="${url}" download="${esc(name)}"><button>Download ${esc(name)}</button></a>`;
-    el.innerHTML = `
+    el.innerHTML = `${dash9}
       <p><b>${esc(r.gstin)} · FY ${esc(r.fy)}</b> · ${r.lines.length} entries ready.</p>
       ${igHtml}
       ${
@@ -933,13 +1100,16 @@ async function gen(file: File) {
         <li>Upload tab › choose this JSON › Upload. Wait for the status to show <b>Processed</b> (or download the error report if it shows Processed with Error).</li>
         <li>Back on the GSTR-9 tile, <b>Prepare Online</b> › Preview draft GSTR-9 (PDF) and compare it with the workbook.</li>
         <li>Uploading only saves a draft. Compute liabilities, pay any late fee, and file with DSC / EVC when the preview matches.</li></ol>`;
+    if (dash9.includes('d9wrap')) wireDash9(el);
     const ack = document.getElementById('ack') as HTMLInputElement | null;
     if (ack)
       ack.onchange = () => {
         (document.getElementById('dlwrap') as HTMLElement).style.display = ack.checked ? 'block' : 'none';
       };
   } catch (e: any) {
-    el.innerHTML = `<span class="warn-error">${esc(e.message)}</span>`;
+    // the summary is still useful when the JSON cannot be made (it shows what is wrong)
+    el.innerHTML = `${dash9}<p class="warn-error">${esc(e.message)}</p>`;
+    if (dash9.includes('d9wrap')) wireDash9(el);
   }
 }
 
@@ -1266,6 +1436,24 @@ function renderRegisters() {
   }
   renderSuppliers();
 }
+/** the GST accounts of the GL dump: the choices saved for the client (shared with the GST ledger flow tab), the rest guessed from the names */
+const glAccKey = () => `jjflow:acc:${clientGstin() || '-'}`;
+const glAccMap = (books: BookFile[]): AccMap => effectiveAccMap(books, (store.get(glAccKey()) as AccMap) || {});
+/** card: which GL accounts are GST and which carry the ITC availed (the purchase invoices come from the vouchers that debit the input ones) */
+function glAccountsHtml(books: BookFile[]): string {
+  const m = glAccMap(books);
+  const rows = accountsOf(books.filter(b => b.format !== 'ledger'))
+    .filter(a => m[a.name])
+    .map(
+      a =>
+        `<tr><td>${esc(a.name)}</td><td class="num">${a.lines}</td><td><select class="small" data-glacc="${esc(a.name)}">${(Object.keys(ACC_TYPE_LABEL) as AccType[]).map(k => `<option value="${k}" ${m[a.name].type === k ? 'selected' : ''}>${ACC_TYPE_LABEL[k]}</option>`).join('')}</select></td></tr>`,
+    )
+    .join('');
+  return `<details class="gaps" style="margin-top:8px"><summary><b>GST accounts in the GL dump</b> <span class="muted">(check which are Input tax: purchases are the vouchers that debit them; same choices as the GST ledger flow tab)</span></summary>
+    <table class="cov" style="margin-top:6px"><tr><th>Account</th><th>Lines</th><th>What it is</th></tr>${rows}</table></details>`;
+}
+/** purchases built from the GL dump in the last registerRows call (null = a register was used, or no GL dump) */
+let glPurch: GlPurchases | null = null;
 /** normalised register rows per kind, for the build */
 function registerRows(fy: string, lenient = false, t: Tab = tab) {
   const out: { sales?: any[][]; purchases?: any[][] } = {};
@@ -1280,6 +1468,22 @@ function registerRows(fy: string, lenient = false, t: Tab = tab) {
     }
     const n = normalise(st.kind, st.sheets[st.sheet].rows, st.header, st.map, defaults(st), fy);
     (out[st.kind] ||= []).push(...n.rows);
+  }
+  // no purchase register on the ITC tab: build the invoices from a GL dump (with the ledger master, if one is loaded)
+  glPurch = null;
+  if (!out.purchases && t === 'itc') {
+    const gl = activeFiles(t).filter(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger');
+    if (gl.length) {
+      const g = purchasesFromGl(
+        gl.map(f => f.books!),
+        fy,
+        activeFiles(t).flatMap(f => f.master ?? []),
+        glAccMap(gl.map(f => f.books!)),
+        readCtl(clientGstin()),
+      );
+      if (g.rows.length) out.purchases = g.rows;
+      glPurch = g;
+    }
   }
   // supplier names the user confirmed against 2B → their GSTIN
   if (out.purchases && !lenient) applyAliases(out.purchases, confirmedAliases());
@@ -1384,7 +1588,10 @@ const settings = new SettingsCard(
     if (t !== tab) return;
     if (t === 'flow') flow.refresh();
     else if (t === 'revenue') revenue.refresh();
-    else renderSuppliers(); // refreshes the review too
+    else {
+      renderSuppliers(); // refreshes the review too
+      if (t === 'annual') revenue.refresh();
+    }
   },
   box => {
     const h = restoredHtml();
@@ -1394,8 +1601,8 @@ const settings = new SettingsCard(
     if (u) u.onclick = undoRestore;
   },
 );
-for (const id of ['rv', 'flLines', 'rvCats', 'rvItems']) attachFullscreen(document.getElementById(id));
-for (const id of ['rv', 'flLines', 'rvCats', 'rvItems']) attachColResize(document.getElementById(id));
+for (const id of ['rv', 'flLines', 'rvB2c', 'rvItems']) attachFullscreen(document.getElementById(id));
+for (const id of ['rv', 'flLines', 'rvB2c', 'rvItems']) attachColResize(document.getElementById(id));
 const review = new Review(
   $('rvcard'),
   $('rv'),
@@ -1411,10 +1618,12 @@ const review = new Review(
       files: activeFiles().filter(f => f.kind !== 'Portal ledger' && f.kind !== 'Books ledger'),
       fy: $('fy').value,
       mode: mode(),
+      gstin: $('gstin').value.trim(),
       regs,
     };
   },
   () => settings.get(mode()).match,
+  () => settings.get(mode()).kw,
 );
 
 // ---------- monthly mode build
@@ -1426,7 +1635,13 @@ async function buildItcNow(fy: string) {
       tpl,
       activeFiles().filter(f => f.kind !== 'Register' && f.kind !== 'Portal ledger' && f.kind !== 'Books ledger'),
       fy,
-      { gstin: $('gstin').value.trim(), legalName: $('legal').value.trim(), purchases: regs.purchases, ...review.extra() },
+      {
+        gstin: $('gstin').value.trim(),
+        legalName: $('legal').value.trim(),
+        purchases: regs.purchases,
+        ...review.extra(),
+        reversals: reversalsCard.value(),
+      },
     );
     res.bytes = await addStateSheets(res.bytes, packState('itc', clientGstin(), fy, nowTxt()));
     const p = res.periods;
@@ -1472,7 +1687,16 @@ async function buildItcNow(fy: string) {
   }
 }
 
-review.onItems = () => renderDash();
+const reversalsCard = new ReversalsCard($('revcard'), $('revbox'), () => ({
+  fy: $('fy').value,
+  files: activeFiles(),
+  active: (tab === 'itc' || tab === 'annual') && files.length > 0,
+  annual: tab === 'annual',
+}));
+review.onItems = () => {
+  renderDash();
+  reversalsCard.refresh();
+};
 
 // ---------- GST ledger flow tab
 const flow = new FlowTab(
@@ -1483,6 +1707,7 @@ const flow = new FlowTab(
     legal: String($('legal').value || '').trim(),
     active: tab === 'flow',
     register: () => registerRows($('fy').value, true, 'flow').purchases,
+    salesRegister: () => registerRows($('fy').value, true, 'flow').sales,
     settings: () => settings.get('flow'),
   }),
   () => render(),
@@ -1490,13 +1715,14 @@ const flow = new FlowTab(
 
 // ---------- revenue reconciliation tab
 const revenue = new RevenueTab(() => ({
-  files: activeFiles('revenue'),
+  // the Annual return tab shows the same comparison ("Compare sales"): its own files and matching rules, the revenue customer rules
+  files: activeFiles(tab === 'annual' ? 'annual' : 'revenue'),
   fy: $('fy').value,
   gstin: clientGstin(),
   legal: String($('legal').value || '').trim(),
-  active: tab === 'revenue',
-  salesRows: () => registerRows($('fy').value, true, 'revenue').sales,
-  match: () => settings.get('revenue').match,
+  active: tab === 'revenue' || tab === 'annual',
+  salesRows: () => registerRows($('fy').value, true, tab === 'annual' ? 'annual' : 'revenue').sales,
+  match: () => settings.get(tab === 'annual' ? 'annual' : 'revenue').match,
   cust: () => settings.get('revenue').cust,
 }));
 

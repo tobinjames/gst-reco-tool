@@ -1,7 +1,20 @@
 // Review step: run the reconciliation in the browser before building, let the user change how documents are matched,
 // filter suppliers / invoices with totals, match or unmatch by hand, and download the filtered view.
 import { Decisions, InFile, ReconExtra, reconPreview } from './build';
-import { DEFAULT_MATCH, MatchOptions, eligMarkOf } from './recon';
+import { DEFAULT_MATCH, MatchOptions, URD_CODES, UrdMark, urdKeys, urdMarkOf } from './recon';
+import {
+  Category,
+  DEFAULT_KW,
+  Keywords,
+  NATURES,
+  POSITIONS,
+  POS,
+  TREATMENTS,
+  TREAT,
+  natureOf,
+  posByLabel,
+  treatByLabel,
+} from './gstr9cat';
 import { describeInvoices } from './settings';
 import { simpleXlsx } from './xlsxbook';
 import { esc, inr, keepScroll, store } from './util';
@@ -13,6 +26,8 @@ export interface ReviewInputs {
   files: InFile[];
   fy: string;
   mode: 'itc' | 'annual';
+  /** the client's GSTIN: unregistered-supplier tags are kept per client, so they carry over between the ITC and Annual tabs */
+  gstin?: string;
   regs: { sales?: any[][]; purchases?: any[][] } | string;
 }
 
@@ -38,6 +53,10 @@ interface Item {
   code: string;
   /** purchases: ITC status of the books invoice (column X of the sheet) */
   bstat?: string;
+  /** purchases: GSTR-9 category (nature, treatment, where it came from) */
+  cat?: Category;
+  /** sort / search text of the category */
+  catTxt?: string;
   effect: string;
   bIds: string[];
   rIds: string[];
@@ -64,6 +83,30 @@ const GROUPS = [
   { id: 'ret', label: 'In return only', test: (s: string) => /^In (2B|GSTR-1), not in books/.test(s) },
   { id: 'nc', label: 'Not compared', test: (s: string) => s.startsWith('Not compared') },
 ];
+/** a category the user should look at: a guessed nature, a keyword tag, or an item still to classify */
+const needsLook = (c: Category) => c.nsrc === 'Assumed' || c.tsrc === 'Keyword' || c.treatment === TREAT.TOCLASS;
+/** credit taken whose correct position says it should be reversed, and that is not reversed already (a row of ITC_Summary's short reversal) */
+const isShort = (c: Category) =>
+  !!posByLabel(c.pos)?.excl && !!treatByLabel(c.treatment)?.taken && !treatByLabel(c.treatment)?.rev;
+const catTextOf = (c?: Category) => (c ? `${natureOf(c.nature)?.code ?? ''} ${c.treatment}` : '');
+/** the GSTR-9 category column: nature code and treatment; marked when it is yours, or when it needs a look */
+const catCell = (x: Item) => {
+  const c = x.cat;
+  if (!c) return '<td></td>';
+  const you = c.nsrc === 'You' || c.tsrc === 'You',
+    look = needsLook(c);
+  const tip = [
+    `Nature: ${c.nature}`,
+    `Treatment: ${c.treatment}`,
+    c.pos ? `Correct position: ${c.pos}${c.psrc === 'You' ? ' (set by you)' : ''}` : '',
+    c.why,
+    you ? 'Set by you' : look ? 'Suggested - please check' : 'Suggested',
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const t = treatByLabel(c.treatment);
+  return `<td class="catc" title="${esc(tip)}"><span class="tag ${you ? 'you' : look ? 'look' : ''}">${esc(natureOf(c.nature)?.code ?? '')}</span> <span class="${t?.excl || c.treatment === TREAT.TOCLASS ? 'neg' : ''}">${esc(c.treatment)}</span>${c.pos && c.pos !== POS.OK ? `<div class="small ${posByLabel(c.pos)?.excl ? 'neg' : ''}" title="Correct position (ITC summary only, not GSTR-9)">Should be: ${esc(c.pos)}</div>` : ''}${c.tsrc === 'Keyword' && c.why ? `<div class="muted small">${esc(c.why)}</div>` : ''}</td>`;
+};
 const groupOf = (s: string) => GROUPS.find(g => g.test(s))?.id ?? 'other';
 const n2 = (v: any) => (typeof v === 'number' ? v : v === null || v === undefined || v === '' ? null : +v || 0);
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -73,10 +116,13 @@ const dayNo = (d: string) => {
   return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000 : NaN;
 };
 const isoToDay = (s: string) => (s ? Date.parse(s) / 86400000 : NaN);
+/** store key of a client's unregistered-supplier tags (saved in the Input Reco and Annual workpapers) */
+export const urdStoreKey = (gstin: string) => `jjurd:${gstin.trim().toUpperCase() || '-'}`;
 const cloneD = (d: Decisions): Decisions => ({
   manual: new Map([...d.manual].map(([k, v]) => [k, { b: new Set(v.b), r: new Set(v.r) }])),
   keepApart: new Set(d.keepApart),
   rcm: new Set(d.rcm),
+  cat: new Map([...(d.cat ?? [])].map(([k, v]) => [k, { ...v }])),
 });
 
 function itemsOf(side: Side, rows: any[][]): Item[] {
@@ -112,6 +158,8 @@ function itemsOf(side: Side, rows: any[][]): Item[] {
         heads: { b: bh, r: rh },
         code: x[26] || '',
         bstat: String(x[23] || ''),
+        cat: (x as any).cat as Category | undefined,
+        catTxt: catTextOf((x as any).cat),
         effect: x[25] || '',
         remark: x[27] || '',
         ...ids(x[28]),
@@ -153,6 +201,12 @@ interface Filters {
   minDiff: number;
   supStatus: string;
   supUnmatched: boolean;
+  /** purchases: GSTR-9 nature code, treatment, and "needs a look" */
+  gnat: string;
+  gtre: string;
+  greview: boolean;
+  /** purchases: credit taken that should be reversed (correct position not allowable, not already reversed) */
+  gshort: boolean;
 }
 const newFilters = (): Filters => ({
   groups: new Set(),
@@ -165,6 +219,10 @@ const newFilters = (): Filters => ({
   minDiff: 0,
   supStatus: '',
   supUnmatched: false,
+  gnat: '',
+  gtre: '',
+  greview: false,
+  gshort: false,
 });
 
 export class Review {
@@ -177,6 +235,9 @@ export class Review {
   private view: View = 'invoices';
   private f: Record<Side, Filters> = { purchases: newFilters(), sales: newFilters() };
   private sel = new Set<string>();
+  /** suppliers ticked in the Suppliers view (GSTIN, or name when there is none) */
+  private selSup = new Set<string>();
+  private gstin = '';
   private sort: { k: string; dir: 1 | -1 } = { k: '', dir: 1 };
   private limit = 300;
   private timer: any = 0;
@@ -190,6 +251,8 @@ export class Review {
     private inputs: () => ReviewInputs | null,
     /** the tab's matching options, set under "Matching settings" */
     private matchOf: () => MatchOptions = () => DEFAULT_MATCH,
+    /** the vendor-name keywords for the GSTR-9 category defaults (Matching settings) */
+    private keywordsOf: () => Keywords = () => DEFAULT_KW,
   ) {}
   private get match(): MatchOptions {
     return this.matchOf();
@@ -197,7 +260,11 @@ export class Review {
 
   /** what the build needs: matching options and the user's decisions (only once the review has run) */
   extra(): ReconExtra {
-    return { match: this.match, decisions: this.decisions.purchases || this.decisions.sales ? { ...this.decisions } : undefined };
+    return {
+      match: this.match,
+      keywords: this.keywordsOf(),
+      decisions: this.decisions.purchases || this.decisions.sales ? { ...this.decisions } : undefined,
+    };
   }
 
   refresh(delay = 200) {
@@ -225,23 +292,35 @@ export class Review {
       this.draw();
       return;
     }
-    const sig = [inp.fy, inp.mode, ...inp.files.map(f => f.hash || f.name)].join('|');
+    const sig = [inp.fy, inp.mode, inp.gstin ?? '', ...inp.files.map(f => f.hash || f.name)].join('|');
     if (sig !== this.sig) {
       this.sig = sig;
       this.decisions = {};
       this.history = [];
       this.sel.clear();
+      this.selSup.clear();
     }
     this.busy = true;
     this.err = '';
     try {
-      const res = await reconPreview(
-        inp.files.filter(f => f.kind !== 'Register'),
-        inp.fy,
-        inp.mode,
-        { ...inp.regs, match: this.match, decisions: this.decisionsOrUndefined() },
-      );
-      if (!this.decisions.purchases) this.decisions.purchases = cloneD(res.saved.purchases);
+      const regs = inp.regs;
+      const preview = () =>
+        reconPreview(
+          inp.files.filter(f => f.kind !== 'Register'),
+          inp.fy,
+          inp.mode,
+          { ...regs, match: this.match, keywords: this.keywordsOf(), decisions: this.decisionsOrUndefined() },
+        );
+      this.gstin = inp.gstin ?? '';
+      let res = await preview();
+      if (!this.decisions.purchases) {
+        // the unregistered-supplier tags kept for this client join those read from the loaded workpaper; the match is run again with them
+        const d = cloneD(res.saved.purchases);
+        const before = d.rcm?.size ?? 0;
+        for (const k of Object.keys(store.get(urdStoreKey(this.gstin)) || {})) (d.rcm ||= new Set()).add(k);
+        this.decisions.purchases = d;
+        if ((d.rcm?.size ?? 0) !== before) res = await preview();
+      }
       if (!this.decisions.sales) this.decisions.sales = cloneD(res.saved.sales);
       this.items = {
         purchases: res.purchases ? itemsOf('purchases', res.purchases.rows) : undefined,
@@ -293,6 +372,10 @@ export class Review {
       const diff = Math.max(Math.abs(x.dTax), Math.abs(x.dTx));
       if (f.diffOnly && diff <= this.match.tol) return false;
       if (f.minDiff && Math.abs(x.dTax) < f.minDiff) return false;
+      if (f.gnat && natureOf(x.cat?.nature ?? '')?.code !== f.gnat) return false;
+      if (f.gtre && x.cat?.treatment !== f.gtre) return false;
+      if (f.greview && !(x.cat && needsLook(x.cat))) return false;
+      if (f.gshort && !(x.cat && isShort(x.cat))) return false;
       return true;
     });
     if (this.sort.k) {
@@ -312,8 +395,11 @@ export class Review {
   }
   private suppliers(items: Item[]) {
     const m = new Map<string, any>();
+    const marks = this.side === 'purchases' ? this.d().rcm : undefined;
     for (const x of items) {
-      if (x.group === 'nc') continue;
+      // purchases: a supplier whose invoices are all "not compared" (no GST charged, RCM, imports) is listed too, so it can be tagged
+      // as unregistered; on the sales side such documents stay out of this view
+      if (x.group === 'nc' && !(this.side === 'purchases' && x.bIds.length)) continue;
       const k = x.gstin || x.name || '(none)';
       const s = m.get(k) || {
         gstin: x.gstin,
@@ -327,7 +413,17 @@ export class Review {
         ub: 0,
         ur: 0,
         diffDocs: 0,
+        urd: '' as UrdMark | '',
+        /** documents that take part in the comparison */
+        cmp: 0,
       };
+      if (x.group === 'nc') {
+        // not compared: listed (to tag it), but not counted in the comparison totals
+        if (!s.name) s.name = x.name;
+        if (marks) s.urd = urdMarkOf(marks, s.gstin, s.name);
+        m.set(k, s);
+        continue;
+      }
       if (x.bno) {
         s.nb += x.bIds.length || 1;
         s.bTx += x.bTx ?? 0;
@@ -338,23 +434,29 @@ export class Review {
         s.rTx += x.rTx ?? 0;
         s.rTax += x.rTax ?? 0;
       }
+      s.cmp++;
       if (x.group === 'books') s.ub++;
       if (x.group === 'ret') s.ur++;
       if (x.group === 'diff') s.diffDocs++;
       if (!s.name) s.name = x.name;
+      if (marks) s.urd = urdMarkOf(marks, s.gstin, s.name);
       m.set(k, s);
     }
     const tol = this.match.tol;
     return [...m.values()].map(s => {
       const dTax = r2(s.bTax - s.rTax),
         dTx = r2(s.bTx - s.rTx);
-      const status = !s.nr
-        ? 'Only in books'
-        : !s.nb
-          ? 'Only in return'
-          : Math.abs(dTax) <= tol && Math.abs(dTx) <= tol
-            ? 'Agrees'
-            : 'Differs';
+      const status = s.urd
+        ? 'Unregistered'
+        : !s.cmp
+          ? 'Not compared'
+          : !s.nr
+            ? 'Only in books'
+            : !s.nb
+              ? 'Only in return'
+              : Math.abs(dTax) <= tol && Math.abs(dTx) <= tol
+                ? 'Agrees'
+                : 'Differs';
       return { ...s, bTx: r2(s.bTx), rTx: r2(s.rTx), bTax: r2(s.bTax), rTax: r2(s.rTax), dTax, dTx, status };
     });
   }
@@ -396,7 +498,12 @@ export class Review {
 
   // ---------- decisions
   private d() {
-    return (this.decisions[this.side] ||= { manual: new Map(), keepApart: new Set(), rcm: new Set() });
+    return (this.decisions[this.side] ||= {
+      manual: new Map(),
+      keepApart: new Set(),
+      rcm: new Set(),
+      cat: new Map(),
+    } as Decisions);
   }
   private push(label: string) {
     this.history.push({ side: this.side, label, prev: cloneD(this.d()) });
@@ -452,11 +559,40 @@ export class Review {
     this.sel.clear();
     this.refresh(0);
   }
+  /** tag the ticked suppliers as unregistered (URD: RCM applies, URDN: no RCM) or remove the tag; their invoices are then not compared with 2B */
+  private markUrd(mode: UrdMark | '') {
+    const sups = this.suppliers(this.items[this.side] || []).filter(s => this.selSup.has(s.gstin || s.name));
+    if (!sups.length) return;
+    const first = sups
+      .slice(0, 3)
+      .map(s => s.name || s.gstin)
+      .join(', ');
+    this.push(
+      mode
+        ? `Tagged ${sups.length} supplier(s) as unregistered${mode === 'URDN' ? ' (no RCM)' : ' (RCM applies)'}: ${first}${sups.length > 3 ? ', …' : ''}`
+        : `Removed the unregistered tag from ${sups.length} supplier(s): ${first}${sups.length > 3 ? ', …' : ''}`,
+    );
+    const d = this.d();
+    d.rcm ||= new Set();
+    for (const s of sups)
+      for (const k of urdKeys(s.gstin, s.name)) {
+        for (const c of URD_CODES) d.rcm.delete(`${c}:${k}`);
+        if (mode) d.rcm.add(`${mode}:${k}`);
+      }
+    this.selSup.clear();
+    this.saveUrd();
+    this.refresh(0);
+  }
+  /** the tags are kept in the browser per client, so the Annual return tab applies the ones set in Input Reco (and the other way) */
+  private saveUrd() {
+    const o: Record<string, number> = {};
+    for (const k of this.d().rcm ?? []) if (/^URDN?:/.test(k)) o[k] = 1;
+    store.set(urdStoreKey(this.gstin), o);
+  }
   /** bulk: mark the selected books invoices as ineligible / blocked u/s 17(5), or clear such a mark */
   private markElig(items: Item[], what: 'INELIG' | 'BLOCKED' | '') {
-    const k = items.filter(
-      x => x.bIds.length && x.group !== 'nc' && (what ? eligMarkOf(x.bstat || '') !== what : !!eligMarkOf(x.bstat || '')),
-    );
+    const excl = (x: Item) => treatByLabel(x.cat?.treatment ?? '')?.excl ?? '';
+    const k = items.filter(x => x.bIds.length && x.cat && (what ? excl(x) !== what : !!excl(x)));
     if (!k.length) return;
     const first = k
       .slice(0, 3)
@@ -467,14 +603,57 @@ export class Review {
         ? `Marked ${k.length} invoice(s) as ${what === 'INELIG' ? 'ineligible' : 'blocked u/s 17(5)'}: ${first}${k.length > 3 ? ', …' : ''}`
         : `Cleared the ineligible / blocked mark on ${k.length} invoice(s)`,
     );
+    // the mark is the GSTR-9 treatment: "availed, to be reversed" when the books carry the credit as taken, else "not availed"
     const d = this.d();
-    d.rcm ||= new Set();
-    for (const x of k)
-      for (const id of x.bIds) {
-        d.rcm.delete('INELIG:' + id);
-        d.rcm.delete('BLOCKED:' + id);
-        if (what) d.rcm.add(`${what}:${id}`);
-      }
+    d.cat ||= new Map();
+    for (const x of k) {
+      const taken = treatByLabel(x.cat!.treatment)?.taken !== false;
+      const t = what
+        ? what === 'BLOCKED'
+          ? taken
+            ? TREAT.BLOCKED
+            : TREAT.BLOCKED_NA
+          : taken
+            ? TREAT.INELIG
+            : TREAT.INELIG_NA
+        : taken
+          ? TREAT.AVAILED
+          : 'Not availed';
+      for (const id of x.bIds.slice(0, 1)) d.cat.set(id, { ...(d.cat.get(id) ?? {}), treatment: t });
+    }
+    this.sel.clear();
+    this.refresh(0);
+  }
+  /** set the GSTR-9 nature and / or treatment of the selected invoices (and of every invoice of their suppliers when asked) */
+  private setCat(items: Item[], nature: string, treatment: string, bySupplier: boolean, position = '') {
+    let k = items.filter(x => x.cat);
+    if (bySupplier) {
+      const g = new Set(k.map(x => x.gstin).filter(Boolean));
+      k = (this.items[this.side] || []).filter(x => x.cat && (g.has(x.gstin) || k.includes(x)));
+    }
+    if (!k.length || (!nature && !treatment && !position)) return;
+    this.push(
+      `Set ${[nature && 'GSTR-9 nature', treatment && 'GSTR-9 treatment', position && 'correct position'].filter(Boolean).join(' and ')} on ${k.length} invoice(s)`,
+    );
+    const d = this.d();
+    d.cat ||= new Map();
+    for (const x of k) {
+      const id = x.bIds[0] ?? x.rIds[0];
+      if (!id) continue;
+      const cur = { ...(d.cat.get(id) ?? {}) };
+      if (nature) cur.nature = nature;
+      if (treatment) cur.treatment = treatment;
+      if (position) cur.position = position;
+      d.cat.set(id, cur);
+    }
+    this.sel.clear();
+    this.refresh(0);
+  }
+  private resetCat(items: Item[]) {
+    const k = items.filter(x => (x.bIds[0] ?? x.rIds[0]) && this.d().cat?.has(x.bIds[0] ?? x.rIds[0]));
+    if (!k.length) return;
+    this.push(`Reset the GSTR-9 category of ${k.length} invoice(s) to the suggestion`);
+    for (const x of k) this.d().cat!.delete(x.bIds[0] ?? x.rIds[0]);
     this.sel.clear();
     this.refresh(0);
   }
@@ -781,6 +960,13 @@ export class Review {
           `<button class="fchip ${f.groups.has(g.id) ? 'on' : ''}" data-grp="${g.id}">${g.label.replace('return', L.ret)} <span>${all.filter(x => x.group === g.id).length}</span></button>`,
       )
       .join('');
+    const gFilters =
+      this.side === 'purchases'
+        ? `<label>GSTR-9 nature<select data-f="gnat"><option value="">All</option>${NATURES.map(n => `<option value="${n.code}" ${n.code === f.gnat ? 'selected' : ''}>${esc(n.label)}</option>`).join('')}</select></label>
+          <label>GSTR-9 treatment<select data-f="gtre"><option value="">All</option>${TREATMENTS.map(t => `<option ${t.label === f.gtre ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
+          <label class="tg" title="Guessed nature, vendor-name tag, or still to classify"><input type="checkbox" data-f="greview" ${f.greview ? 'checked' : ''}/> GSTR-9 needs a look (${all.filter(x => x.cat && needsLook(x.cat)).length})</label>
+          <label class="tg" title="Credit taken that the correct position says should be reversed (ITC summary: short reversal)"><input type="checkbox" data-f="gshort" ${f.gshort ? 'checked' : ''}/> Should be reversed (${all.filter(x => x.cat && isShort(x.cat)).length})</label>`
+        : '';
     const filters =
       this.view === 'invoices'
         ? `<div class="rv-filters"><div class="fchips">${chips}</div><div class="row">
@@ -791,10 +977,11 @@ export class Review {
           <label>to<input type="date" data-f="to" value="${f.to}" style="min-width:0"/></label>
           <label>Tax diff at least ₹<input type="number" min="0" data-f="minDiff" value="${f.minDiff || ''}" style="min-width:0;width:110px"/></label>
           <label class="tg"><input type="checkbox" data-f="diffOnly" ${f.diffOnly ? 'checked' : ''}/> Differences only</label>
+          ${this.side === 'purchases' ? gFilters : ''}
           <button class="link" id="rvClear">Clear filters</button></div></div>`
         : `<div class="rv-filters"><div class="row">
           <label class="grow">Search<input data-f="q" value="${esc(f.q)}" placeholder="name or GSTIN"/></label>
-          <label>Status<select data-f="supStatus"><option value="">All</option>${['Agrees', 'Differs', 'Only in books', 'Only in return'].map(s => `<option value="${s}" ${s === f.supStatus ? 'selected' : ''}>${s.replace('return', L.ret)}</option>`).join('')}</select></label>
+          <label>Status<select data-f="supStatus"><option value="">All</option>${['Agrees', 'Differs', 'Only in books', 'Only in return', 'Unregistered', 'Not compared'].map(s => `<option value="${s}" ${s === f.supStatus ? 'selected' : ''}>${s.replace('return', L.ret)}</option>`).join('')}</select></label>
           <label>Tax diff at least ₹<input type="number" min="0" data-f="minDiff" value="${f.minDiff || ''}" style="min-width:0;width:110px"/></label>
           <label class="tg"><input type="checkbox" data-f="supUnmatched" ${f.supUnmatched ? 'checked' : ''}/> Has unmatched documents</label>
           <label class="tg"><input type="checkbox" data-f="diffOnly" ${f.diffOnly ? 'checked' : ''}/> Not agreeing only</label>
@@ -815,12 +1002,20 @@ export class Review {
         },
         { bTx: 0, rTx: 0, bTax: 0, rTax: 0 },
       );
-      table = `<div class="tablewrap rv-tw"><table class="rv"><thead><tr>${th('name', L.party)}${th('nb', 'Books', true)}${th('nr', L.ret, true)}${th('bTax', 'Books tax', true)}${th('rTax', `${L.ret} tax`, true)}${th('dTax', 'Diff tax', true)}${th('ub', 'Unmatched books', true)}${th('ur', `Unmatched ${L.ret}`, true)}${th('status', 'Status')}</tr></thead><tbody>
+      const canUrd = this.side === 'purchases';
+      const selS = l.filter(s => this.selSup.has(s.gstin || s.name));
+      const supBar =
+        canUrd && selS.length
+          ? `<div class="rv-sel"><span><b>${selS.length}</b> supplier(s) selected</span><span class="acts"><button class="small" id="rvUrd" title="Supplier is not registered under GST and reverse charge applies: invoices are left out of the 2B comparison. Tax is paid in cash (3B 3.1(d)) and the credit is taken in 3B 4A(3); GSTR-9 Table 6C">Unregistered - RCM applies</button><button class="small ghost" id="rvUrdN" title="Supplier is not registered and no reverse charge applies: invoices are left out of the 2B comparison and any GST in books is treated as ineligible (no ITC)">Unregistered - no RCM</button>${selS.some(s => s.urd) ? '<button class="small ghost" id="rvUrdClear">Remove tag</button>' : ''}<button class="link" id="rvSupClear">Clear</button></span></div>`
+          : canUrd
+            ? `<div class="muted small" style="margin:6px 0">Tick suppliers that are not registered under GST to leave their invoices out of the 2B comparison.</div>`
+            : '';
+      table = `${supBar}<div class="tablewrap rv-tw"><table class="rv"><thead><tr>${canUrd ? '<th class="cb"></th>' : ''}${th('name', L.party)}${th('nb', 'Books', true)}${th('nr', L.ret, true)}${th('bTax', 'Books tax', true)}${th('rTax', `${L.ret} tax`, true)}${th('dTax', 'Diff tax', true)}${th('ub', 'Unmatched books', true)}${th('ur', `Unmatched ${L.ret}`, true)}${th('status', 'Status')}</tr></thead><tbody>
         ${l
           .slice(0, this.limit)
           .map(
             s =>
-              `<tr class="click" data-sup="${esc(s.gstin || s.name)}"><td><b>${esc(s.name || '—')}</b><div class="muted">${esc(s.gstin || 'no GSTIN')}</div></td><td class="r">${s.nb}</td><td class="r">${s.nr}</td><td class="r">${fmt(s.bTax)}</td><td class="r">${fmt(s.rTax)}</td><td class="r ${Math.abs(s.dTax) > m.tol ? 'neg' : ''}">${fmt(s.dTax)}</td><td class="r">${s.ub || ''}</td><td class="r">${s.ur || ''}</td><td><span class="st st-${s.status.split(' ')[0].toLowerCase()}">${esc(s.status.replace('return', L.ret))}</span></td></tr>`,
+              `<tr class="click" data-sup="${esc(s.gstin || s.name)}">${canUrd ? `<td class="cb"><input type="checkbox" data-ssel="${esc(s.gstin || s.name)}" ${this.selSup.has(s.gstin || s.name) ? 'checked' : ''}/></td>` : ''}<td><b>${esc(s.name || '—')}</b>${s.urd ? ` <span class="tag" title="${s.urd === 'URD' ? 'Tagged by you as unregistered, RCM applies' : 'Tagged by you as unregistered, no RCM (no ITC)'}">${s.urd === 'URD' ? 'URD · RCM' : 'URD · no RCM'}</span>` : ''}<div class="muted">${esc(s.gstin || 'no GSTIN')}</div></td><td class="r">${s.nb}</td><td class="r">${s.nr}</td><td class="r">${fmt(s.bTax)}</td><td class="r">${fmt(s.rTax)}</td><td class="r ${Math.abs(s.dTax) > m.tol ? 'neg' : ''}">${fmt(s.dTax)}</td><td class="r">${s.ub || ''}</td><td class="r">${s.ur || ''}</td><td><span class="st st-${s.status.split(' ')[0].toLowerCase()}">${esc(s.status.replace('return', L.ret))}</span></td></tr>`,
           )
           .join('')}</tbody></table></div>
         ${l.length > this.limit ? `<button class="link" id="rvMore">Show more (${l.length - this.limit} left)</button>` : ''}`;
@@ -838,16 +1033,36 @@ export class Review {
       const canRelease = selItems.some(x => x.code === 'X');
       const canRcm = this.side === 'purchases' && selItems.some(x => !x.code && x.bIds.length && x.group !== 'nc');
       const canUnRcm = this.side === 'purchases' && selItems.some(x => x.code === 'RCM');
-      const canElig = this.side === 'purchases' && selItems.some(x => x.bIds.length && x.group !== 'nc');
-      const canUnElig = this.side === 'purchases' && selItems.some(x => !!eligMarkOf(x.bstat || ''));
+      const canElig = this.side === 'purchases' && selItems.some(x => x.bIds.length && x.cat);
+      const canUnElig = this.side === 'purchases' && selItems.some(x => !!treatByLabel(x.cat?.treatment ?? '')?.excl);
+      const canCat = this.side === 'purchases' && selItems.some(x => x.cat);
+      const canCatReset = canCat && selItems.some(x => this.d().cat?.has(x.bIds[0] ?? x.rIds[0]));
+      const opt = (v: string, l: string) => `<option value="${esc(v)}">${esc(l)}</option>`;
+      const catControls = canCat
+        ? `<span class="acts catbar" title="GSTR-9 nature (Table 6 row) and treatment of the selected invoices. The 2B match is not changed."><b>GSTR-9</b>
+            <select id="rvCatNat"><option value="">Nature…</option>${NATURES.map(n => opt(n.label, n.label)).join('')}</select>
+            <select id="rvCatTre"><option value="">Treatment…</option>${(['Taken', 'Reversed', 'Not taken'] as const)
+              .map(
+                g =>
+                  `<optgroup label="${g === 'Taken' ? 'Credit taken' : g === 'Reversed' ? 'Reversed' : 'Not taken'}">${TREATMENTS.filter(
+                    t => t.group === g,
+                  )
+                    .map(t => opt(t.label, t.label))
+                    .join('')}</optgroup>`,
+              )
+              .join('')}</select>
+            <select id="rvCatPos" title="What the credit should be in law, for the ITC summary (not GSTR-9): e.g. taken but blocked, or not in 2B"><option value="">Correct position…</option>${POSITIONS.map(p => opt(p.label, p.label)).join('')}</select>
+            <label class="tg"><input type="checkbox" id="rvCatSup"/> all invoices of these suppliers</label>
+            <button class="small" id="rvCatSet">Set GSTR-9 category</button>${canCatReset ? '<button class="small ghost" id="rvCatReset">Reset to suggested</button>' : ''}</span>`
+        : '';
       const gstins = new Set(selItems.map(x => x.gstin).filter(Boolean));
-      table = `<div class="tablewrap rv-tw"><table class="rv ${this.dense ? 'dense' : ''}"><thead><tr><th class="cb"><input type="checkbox" id="rvAll" title="Select all shown"/></th>${th('status', 'Status')}${th('name', L.party)}${th('bno', 'Books no.')}${th('rno', `${L.ret} no.`)}${th('bdate', 'Date')}${th('bTx', 'Books taxable', true)}${th('rTx', `${L.ret} taxable`, true)}${th('bTax', 'Books tax', true)}${th('rTax', `${L.ret} tax`, true)}${th('dTax', 'Diff tax', true)}</tr></thead><tbody>
+      table = `<div class="tablewrap rv-tw"><table class="rv ${this.dense ? 'dense' : ''}"><thead><tr><th class="cb"><input type="checkbox" id="rvAll" title="Select all shown"/></th>${th('status', 'Status')}${this.side === 'purchases' ? th('catTxt', 'GSTR-9 category') : ''}${th('name', L.party)}${th('bno', 'Books no.')}${th('rno', `${L.ret} no.`)}${th('bdate', 'Date')}${th('bTx', 'Books taxable', true)}${th('rTx', `${L.ret} taxable`, true)}${th('bTax', 'Books tax', true)}${th('rTax', `${L.ret} tax`, true)}${th('dTax', 'Diff tax', true)}</tr></thead><tbody>
         ${l
           .slice(0, this.limit)
           .map(
-            x => `<tr class="click-row ${this.sel.has(x.key) ? 'sel' : ''}" data-open="${esc(x.key)}"><td class="cb"><input type="checkbox" data-sel="${esc(x.key)}" ${this.sel.has(x.key) ? 'checked' : ''} ${x.group === 'nc' && x.code !== 'RCM' ? 'disabled' : ''}/></td>
-          <td><span class="st st-${x.group}">${esc((t => t.charAt(0).toUpperCase() + t.slice(1))(x.status.replace(/^Matched - /, '')))}</span>${x.code ? ` <span class="tag" title="${x.code === 'X' ? 'Kept apart by you' : x.code === 'RCM' ? 'Marked by you as reverse charge (RCM)' : 'Manual match'}">${esc(x.code)}</span>` : ''}<div class="muted small">${esc(x.basis)}</div></td>
-          <td>${esc(x.name)}<div class="muted small">${esc(x.gstin)}</div></td><td>${esc(x.bno)}</td><td>${esc(x.rno)}<div class="muted small">${esc(x.period)}</div></td>
+            x => `<tr class="click-row ${this.sel.has(x.key) ? 'sel' : ''}" data-open="${esc(x.key)}"><td class="cb"><input type="checkbox" data-sel="${esc(x.key)}" ${this.sel.has(x.key) ? 'checked' : ''} ${x.group === 'nc' && x.code !== 'RCM' && this.side !== 'purchases' ? 'disabled' : ''}/></td>
+          <td><span class="st st-${x.group}">${esc((t => t.charAt(0).toUpperCase() + t.slice(1))(x.status.replace(/^Matched - /, '')))}</span>${x.code ? ` <span class="tag" title="${x.code === 'X' ? 'Kept apart by you' : x.code === 'RCM' ? 'Marked by you as reverse charge (RCM)' : x.code === 'URD' ? 'Supplier tagged by you as unregistered (RCM applies)' : x.code === 'URDN' ? 'Supplier tagged by you as unregistered (no RCM)' : 'Manual match'}">${esc(x.code)}</span>` : ''}<div class="muted small">${esc(x.basis)}</div></td>
+          ${this.side === 'purchases' ? catCell(x) : ''}<td>${esc(x.name)}<div class="muted small">${esc(x.gstin)}</div></td><td>${esc(x.bno)}</td><td>${esc(x.rno)}<div class="muted small">${esc(x.period)}</div></td>
           <td class="nw">${esc(x.bdate || x.rdate)}${x.bdate && x.rdate && x.bdate !== x.rdate ? `<div class="muted small">${L.ret} ${esc(x.rdate)}</div>` : ''}</td>
           <td class="r">${fmt(x.bTx)}</td><td class="r">${fmt(x.rTx)}</td><td class="r">${fmt(x.bTax)}</td><td class="r">${fmt(x.rTax)}</td><td class="r ${Math.abs(x.dTax) > m.tol ? 'neg' : ''}">${x.bTax !== null && x.rTax !== null ? fmt(x.dTax) : ''}</td></tr>`,
           )
@@ -863,7 +1078,8 @@ export class Review {
           selItems.length
             ? `<div class="rv-sel"><span><b>${selItems.length}</b> selected · books tax ${fmt(r2(st.bTax))} · ${L.ret} tax ${fmt(r2(st.rTax))} · diff <b>${fmt(r2(st.bTax - st.rTax))}</b> (taxable diff ${fmt(r2(st.bTx - st.rTx))})${canMatch && gstins.size > 1 ? ' · <span class="warn-warn">different GSTINs</span>' : ''}</span>
           <span class="acts">${canMatch ? '<button class="small" id="rvMatch">Match selected</button>' : ''}${canUnmatch ? '<button class="small ghost" id="rvUnmatch">Unmatch</button>' : ''}${canRelease ? '<button class="small ghost" id="rvRelease">Allow auto-match again</button>' : ''}${canRcm ? '<button class="small ghost" id="rvRcm" title="Reverse charge: the supplier did not charge GST. The invoice is not expected in 2B as an ordinary invoice; ITC is claimed in 3B 4A(3) after the tax is paid in cash">Mark as RCM</button>' : ''}${canUnRcm ? '<button class="small ghost" id="rvUnRcm">Unmark RCM</button>' : ''}${canElig ? '<button class="small ghost" id="rvInelig" title="ITC not allowed on these invoices (for example a wrong-GSTIN bill or a personal expense). They drop out of the claimable ITC in the workbook">Mark ineligible</button><button class="small ghost" id="rvBlocked" title="Blocked credit under section 17(5) (motor vehicles, food, club membership...). Dropped from the claimable ITC in the workbook">Mark blocked 17(5)</button>' : ''}${canUnElig ? '<button class="small ghost" id="rvUnElig">Clear ineligible / blocked</button>' : ''}<button class="link" id="rvSelClear">Clear</button></span>
-          ${!canMatch && !canUnmatch && !canRelease && !canRcm && !canUnRcm ? `<span class="muted">To match by hand, select at least one "In books only" and one "In ${L.ret} only" row.</span>` : ''}</div>`
+          ${catControls}
+          ${!canMatch && !canUnmatch && !canRelease && !canRcm && !canUnRcm && !canCat ? `<span class="muted">To match by hand, select at least one "In books only" and one "In ${L.ret} only" row.</span>` : ''}</div>`
             : ''
         }`;
     }
@@ -981,9 +1197,17 @@ export class Review {
           this.draw();
         }),
     );
+    q('[data-ssel]').forEach(
+      el =>
+        (el.onchange = () => {
+          el.checked ? this.selSup.add(el.dataset.ssel) : this.selSup.delete(el.dataset.ssel);
+          this.draw();
+        }),
+    );
     q('tr[data-sup]').forEach(
       el =>
-        (el.onclick = () => {
+        (el.onclick = (e: any) => {
+          if (e.target.closest('input,button,a')) return;
           this.f[this.side] = { ...newFilters(), q: el.dataset.sup };
           this.view = 'invoices';
           this.draw();
@@ -1001,7 +1225,7 @@ export class Review {
       allCb.onchange = () => {
         const l = this.filtered()
           .slice(0, this.limit)
-          .filter(x => x.group !== 'nc');
+          .filter(x => x.group !== 'nc' || this.side === 'purchases');
         if (allCb.checked) l.forEach(x => this.sel.add(x.key));
         else l.forEach(x => this.sel.delete(x.key));
         this.draw();
@@ -1016,9 +1240,21 @@ export class Review {
     on('rvRelease', () => this.releaseSelected(selItems()));
     on('rvRcm', () => this.markRcm(selItems(), true));
     on('rvUnRcm', () => this.markRcm(selItems(), false));
+    on('rvCatSet', () => {
+      const v = (id: string) => (b.querySelector('#' + id) as any)?.value ?? '';
+      this.setCat(selItems(), v('rvCatNat'), v('rvCatTre'), !!(b.querySelector('#rvCatSup') as any)?.checked, v('rvCatPos'));
+    });
+    on('rvCatReset', () => this.resetCat(selItems()));
     on('rvInelig', () => this.markElig(selItems(), 'INELIG'));
     on('rvBlocked', () => this.markElig(selItems(), 'BLOCKED'));
     on('rvUnElig', () => this.markElig(selItems(), ''));
+    on('rvUrd', () => this.markUrd('URD'));
+    on('rvUrdN', () => this.markUrd('URDN'));
+    on('rvUrdClear', () => this.markUrd(''));
+    on('rvSupClear', () => {
+      this.selSup.clear();
+      this.draw();
+    });
     on('rvSelClear', () => {
       this.sel.clear();
       this.draw();

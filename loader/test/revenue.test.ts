@@ -96,6 +96,22 @@ near(line(r2, 'B2C'), [18000, 3240], 'B2C now: Dec B2CS 18,000 has no books entr
 near(line(r2, 'unx'), [0, 0], 'still ties');
 assert.equal(r2.items.find(i => i.bNo === 'SAL/1103')!.remark, 'cancelled, not reported');
 
+// ---- 2-nil. Table 8 month: a nil / exempt books entry can be moved to another month or taken out of Table 8
+{
+  const ex = r.items.find(i => i.kind === 'nil' && i.hasB)!;
+  assert.equal(ex.cm, ex.bYm, 'a nil entry is counted in its invoice month');
+  const un = emptyUser();
+  un.nilm = { [ex.bIds.join(',')]: '2025-07' };
+  const rn = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: un });
+  const exn = rn.items.find(i => i.id === ex.id)!;
+  assert.equal(exn.cm, '2025-07');
+  near(rn.months.find(m => m.ym === '2025-07')!.nilBooks, ex.b, 'moved to Jul-25');
+  near(line(rn, 'NIL'), line(r, 'NIL'), 'moving month does not change the year');
+  un.nilm = { [ex.bIds.join(',')]: '' };
+  const rx = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: un });
+  assert.equal(rx.items.find(i => i.id === ex.id)!.reason, 'NOT_REPORTED', 'removed from Table 8');
+}
+
 // ---- 2a. a books invoice paired by hand with a GSTR-1 invoice of another number
 {
   const nb = r.items.find(i => i.derived === 'NOT_IN_BOOKS' && i.rIds.length && !i.bIds.length)!;
@@ -172,6 +188,19 @@ near(rg.books.turnover, r.books.turnover, 'same turnover as the register');
 near(line(rg, 'B2C'), [-2000 - 40000 + 10000, -360 - 7200 + 1800], 'GL: entries without GSTIN not in GSTR-1 are taken as B2C');
 near(line(rg, 'NEXT_FY'), [-30000, -5400], 'GL: next year by invoice no.');
 near(line(rg, 'unx'), [0, 0], 'GL: ties');
+// a category the user set by hand is not overridden by the "no GSTIN: taken as B2C" guess
+{
+  const guessed = rg.items.filter(i => i.kind === 'doc' && i.b2cDefault && i.bIds.length);
+  assert.ok(guessed.length, 'GL: some entries are guessed as B2C');
+  const g0 = guessed[0];
+  const key = rg.docs.find(d => d.no === g0.bNo)!.key;
+  const uk = emptyUser();
+  uk.cat = { [key]: { t: 'B2B', note: 'registered customer, GSTIN missing in books' } };
+  const rk = runRevenue({ fy: FY, books: { rows: gl.docs.map(d => d.row), source: 'gl' }, g1, threeB, user: uk });
+  const same = rk.items.find(i => i.id === g0.id)!;
+  assert.equal(same.b2cDefault, '', 'user chose B2B: not guessed as B2C');
+  assert.equal(same.derived, 'NOT_REPORTED', 'it is a B2B invoice missing from GSTR-1');
+}
 // customer names: GSTR-1 has no names, the GL dump has no GSTINs; a customer is mapped when its invoice no. AND amount agree
 const glRows = gl.docs.map(d => d.row);
 const dirC = customersFromG1(g1, glRows);
@@ -248,7 +277,7 @@ const rg2 = runRevenue({
 near(rg2.books.revenue, [2118000, r.books.turnover[1]], 'ignored ledger is left out');
 
 // ---- 4. workbook: formulas, lists, read back
-const bytes = await revenueWorkbook(r2, {
+const wbMeta = {
   gstin: '32AAACJ1234K1Z5',
   legalName: 'Demo',
   fy: FY,
@@ -260,7 +289,8 @@ const bytes = await revenueWorkbook(r2, {
   threeB,
   bookRows: reg,
   reviewer: { [p1.id]: { note: 'Agreed to credit note', by: 'AB 03-12-2026' } },
-});
+};
+const bytes = await revenueWorkbook(r2, wbMeta);
 const rd = await Reader.open(bytes);
 for (const s of [
   'Index',
@@ -285,6 +315,37 @@ assert.equal(back.find(x => x.id === p1.id)!.revBy, 'AB 03-12-2026');
 assert.equal(back.find(x => x.id === dec.id)!.revNote, '');
 assert.equal(back.find(x => x.id === dec.id)!.b2c, '');
 assert.equal(back.find(x => x.id === r2.items.find(i => i.bNo === 'CS/0425')!.id)!.b2c, 'Apr-25');
+// nil / exempt entries: the Filing month column carries their Table 8 month and is read back
+{
+  const ex = r.items.find(i => i.kind === 'nil' && i.hasB)!;
+  const un = emptyUser();
+  un.nilm = { [ex.bIds.join(',')]: '2025-07' };
+  const rn = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: un });
+  const rd2 = await Reader.open(await revenueWorkbook(rn, wbMeta));
+  const back2 = readItemsSheet(await readRows(rd2, ITEMS_SHEET, 1));
+  assert.equal(back2.find(x => x.id === ex.id)!.b2c, 'Jul-25');
+  // removed from Table 8: the workbook formula must also give "not reported" (checked by the recalculation, REV_OUT2)
+  if (process.env.REV_OUT2) {
+    const un2 = emptyUser();
+    un2.nilm = { [ex.bIds.join(',')]: '' };
+    const rx2 = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: un2 });
+    const { writeFileSync } = await import('fs');
+    writeFileSync(process.env.REV_OUT2, await revenueWorkbook(rx2, wbMeta));
+  }
+}
+// a workbook made before the column was renamed ("B2CS month" -> "Filing month") is still read back
+{
+  const old = readItemsSheet([
+    ['Id', 'Your reason', 'B2CS month', 'Remark'],
+    ['X1', '', 'Jun-25', 'older file'],
+  ]);
+  assert.equal(old[0].b2c, 'Jun-25');
+  const now = readItemsSheet([
+    ['Id', 'Your reason', 'Filing month', 'Remark'],
+    ['X1', '', 'Jul-25', ''],
+  ]);
+  assert.equal(now[0].b2c, 'Jul-25');
+}
 // ---- export with payment of tax: register has the taxable value but no IGST, GSTR-1 EXP has it
 {
   const ej = {
@@ -303,6 +364,23 @@ assert.equal(back.find(x => x.id === r2.items.find(i => i.bNo === 'CS/0425')!.id
   assert.equal(er.items.find(i => i.bNo === 'EXP/001')!.reason, 'EXP_TAX');
   near(line(er, 'EXP_TAX'), [0, 18000], 'export IGST not in the register');
   near(line(er, 'unx'), [0, 0], 'export: nothing unexplained');
+}
+// ---- exports in the offline tool's JSON have no exp_typ: tax charged → WPAY (4C), none → WOPAY (5A)
+{
+  const nj = {
+    gstin: '32AAACJ1234K1Z5',
+    fp: '042025',
+    exp: [
+      {
+        inv: [
+          { inum: 'X1', idt: '10-04-2025', val: 100, itms: [{ txval: 100, rt: 0 }] },
+          { inum: 'X2', idt: '11-04-2025', val: 118, itms: [{ txval: 100, rt: 18, iamt: 18 }] },
+        ],
+      },
+    ],
+  };
+  const keys = processGstr1([{ name: 'n', json: nj }], FY, '2026-27', []).rows.map(r => r.key);
+  assert.deepEqual(keys, ['5A', '4C']);
 }
 // write the workbook for the LibreOffice recalculation check (test/revenue_recalc.py)
 if (process.env.REV_OUT) {
