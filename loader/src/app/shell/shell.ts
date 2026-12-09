@@ -476,6 +476,21 @@ function wireSection(el: HTMLElement, id: SectionKey) {
     b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),
   );
   wireDecisions(el);
+  el.querySelectorAll<HTMLElement>('tr[data-line]').forEach(tr => {
+    const meta = JSON.parse(tr.dataset.line!) as { key: string; sig: string };
+    const field = <T extends HTMLElement>(cls: string) => tr.querySelector<T>(`.${cls}`)!;
+    const save = () => {
+      const bucket = field<HTMLSelectElement>('lnBucket').value;
+      const period = field<HTMLSelectElement>('lnMonth').value;
+      const remark = field<HTMLInputElement>('lnRemark').value.trim();
+      const value =
+        bucket || period
+          ? { ...(bucket ? { bucket } : {}), ...(period ? { period } : {}), ...(remark ? { remark } : {}), sig: meta.sig }
+          : null;
+      change(x => setDecision(x, { section: 'ledgers', kind: 'line-change', key: meta.key }, value, BY, now()));
+    };
+    for (const cls of ['lnBucket', 'lnMonth', 'lnRemark']) field(cls).onchange = save;
+  });
   const catSet = document.getElementById('catSet');
   if (catSet) {
     const val = (i: string) => (document.getElementById(i) as HTMLSelectElement).value;
