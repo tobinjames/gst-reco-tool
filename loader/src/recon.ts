@@ -4,15 +4,15 @@ import { fyOfDate, r2 } from './util';
 import { Category, CatChoices, CatFacts, DEFAULT_KW, Keywords, categoryOf, treatByLabel } from './gstr9cat';
 import { isSuperseded } from './gstr2b';
 
-export const normNo = (s: any) =>
+export const normNo = (s: unknown) =>
   String(s ?? '')
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
-const digits = (s: any) =>
+const digits = (s: unknown) =>
   String(s ?? '')
     .replace(/\D/g, '')
     .replace(/^0+/, '');
-const nz = (v: any) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
+const nz = (v: unknown) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
 const tax = (a: number[]) => r2(a[1] + a[2] + a[3] + a[4]);
 
 /** how documents are paired. Defaults = the Loader's Standard preset */
@@ -67,6 +67,23 @@ export function describeMatch(o: MatchOptions) {
       ', ',
     )}; tolerance Rs ${o.tol}${o.pct ? ` / ${o.pct}%` : ''}; compares ${o.compare === 'tax' ? 'tax only' : 'taxable value and tax'}.`;
 }
+/**
+ * One row of a Recon_* sheet: text, numbers, blanks and the GSTR-9 category tag in one array, read by column number here and
+ * in the sheet writers and the flow tab. A precise tuple type per sheet is a later step (the redesign replaces these rows with
+ * typed records); until then this stays loose on purpose.
+ */
+export type ReconRow = any[];
+/** per-supplier counts and totals while the supplier summary is built */
+interface SupAgg {
+  name: string;
+  nb: number;
+  nr: number;
+  tb: number;
+  tr: number;
+  ob: number;
+  or: number;
+  vd: number;
+}
 /** documents the user separated: never paired automatically (Match code X) */
 export type KeepApart = Set<string>;
 const dayNo = (d: string) => {
@@ -75,7 +92,7 @@ const dayNo = (d: string) => {
 };
 
 /** Excel serial / dd-mm-yyyy / yyyy-mm-dd → dd-mm-yyyy */
-export function toDate(v: any): string {
+export function toDate(v: unknown): string {
   if (v === null || v === undefined || v === '') return '';
   if (typeof v === 'number') {
     const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
@@ -89,6 +106,31 @@ export function toDate(v: any): string {
   return s;
 }
 
+/** what a document carries besides its amounts: the columns of the books row or the 2B row it was read from (all text) */
+interface DocExtra {
+  // books side
+  type?: string;
+  status?: string;
+  claimFy?: string;
+  itcType?: string;
+  hsn?: string;
+  // 2B side
+  bfy?: string;
+  period?: string;
+  section?: string;
+  avl?: string;
+  rcm?: string;
+  dfy?: string;
+  // sales side (GSTR-1 documents)
+  rfy?: string;
+  dt?: string;
+  // set while matching
+  why?: string;
+  urd?: string;
+  eligMarked?: string;
+  rcmMarked?: string;
+  gstinFrom?: string;
+}
 interface Doc {
   id: string;
   gstin: string;
@@ -96,7 +138,7 @@ interface Doc {
   no: string;
   date: string;
   amt: number[];
-  extra: Record<string, any>;
+  extra: DocExtra;
   used?: boolean;
   /** 'N' for a credit note / purchase return: never paired with an invoice of the same number */
   cls?: string;
@@ -109,9 +151,9 @@ const merge = (l: Doc[]): Doc => ({
   amt: l.reduce((a, d) => a.map((v, i) => r2(v + d.amt[i])), [0, 0, 0, 0, 0]),
 });
 /** last run of digits (leading zeros dropped) - "INV/26-27/00451" → "451" */
-const tailDigits = (s: any) => (String(s ?? '').match(/(\d+)\D*$/)?.[1] ?? '').replace(/^0+/, '');
+const tailDigits = (s: unknown) => (String(s ?? '').match(/(\d+)\D*$/)?.[1] ?? '').replace(/^0+/, '');
 /** the shorter number is the tail of the longer one, or both end in the same run of digits (3+ digits) */
-const suffixMatch = (a: any, b: any) => {
+const suffixMatch = (a: unknown, b: unknown) => {
   const x = normNo(a),
     y = normNo(b);
   if (!x || !y) return false;
@@ -198,11 +240,11 @@ function pair(books: Doc[], ret: Doc[], gstinMatters: boolean, o: MatchOptions =
         }
     return m;
   };
-  const last4 = (s: any) => {
+  const last4 = (s: unknown) => {
     const x = normNo(s);
     return x.length >= 4 ? x.slice(-4) : '';
   };
-  const tailKey = (s: any) => {
+  const tailKey = (s: unknown) => {
     const t = tailDigits(s);
     return t.length >= 3 ? t : '';
   };
@@ -325,8 +367,8 @@ const ELIG_NOTE = 'ITC marked by you as not claimable (ineligible or blocked u/s
 const RCM_NOTE =
   'Marked as RCM: tax is paid in cash under reverse charge (3B 3.1(d)); ITC is claimed in 3B 4A(3) after payment, not from 2B';
 /** a Recon_Purchases row carrying its GSTR-9 category (written by withHelpers after the helper columns) */
-const withCat = (row: any[], c: Category) => Object.assign(row, { cat: c });
-const noteCls = (r: any[]) => (nz(r[12]) + nz(r[13]) + nz(r[14]) + nz(r[15]) + nz(r[16]) < 0 ? 'N' : '');
+const withCat = (row: ReconRow, c: Category) => Object.assign(row, { cat: c });
+const noteCls = (r: ReconRow) => (nz(r[12]) + nz(r[13]) + nz(r[14]) + nz(r[15]) + nz(r[16]) < 0 ? 'N' : '');
 /** facts for the default GSTR-9 category of a document (books side, or 2B side when only 2B has it) */
 const factsOf = (b: Doc | undefined, r: Doc | undefined, marks: Set<string>, compared = false): CatFacts => {
   const d = (b ?? r)!;
@@ -350,8 +392,8 @@ const factsOf = (b: Doc | undefined, r: Doc | undefined, marks: Set<string>, com
   };
 };
 export function reconPurchases(
-  bookRows: any[][],
-  b2bRows: any[][],
+  bookRows: ReconRow[],
+  b2bRows: ReconRow[],
   cy: string,
   ny: string,
   remarks: Map<string, string>,
@@ -425,7 +467,7 @@ export function reconPurchases(
     }
     (!zeroTax &&
     !urd &&
-    (COMPARED.has(d.extra.type) || !d.extra.type || (!d.gstin && d.extra.type === 'RCM-UNREG' && !d.extra.rcmMarked))
+    (COMPARED.has(d.extra.type as string) || !d.extra.type || (!d.gstin && d.extra.type === 'RCM-UNREG' && !d.extra.rcmMarked))
       ? books
       : notCompared
     ).push(d);
@@ -440,7 +482,7 @@ export function reconPurchases(
   );
   const ret: Doc[] = [];
   // credit notes are kept apart from invoices of the same number
-  const retCls = (r: any[]) => (String(r[12]) === 'CN' ? 'N' : '');
+  const retCls = (r: ReconRow) => (String(r[12]) === 'CN' ? 'N' : '');
   for (const [, rows] of group(pool, r => `${String(r[10] ?? '').toUpperCase()}|${normNo(r[13])}|${retCls(r)}`)) {
     const amended = rows.filter(r => String(r[9]).endsWith('A'));
     const use = amended.length
@@ -484,7 +526,7 @@ export function reconPurchases(
   let inferred = 0,
     noGstin = 0;
   for (const b of books) {
-    if (b.gstin || /^IMPG/.test(b.extra.type)) continue;
+    if (b.gstin || /^IMPG/.test(b.extra.type as string)) continue;
     noGstin++;
     const k = nameKey(b.name);
     let g = k && byName.get(k)?.size === 1 ? [...byName.get(k)!][0] : '';
@@ -545,8 +587,8 @@ export function reconPurchases(
       leftR.filter(p => !keepApart.has(p.r!.id)),
       p => p.r!.gstin,
     );
-    const gone = new Set<any>(),
-      totals: any[] = [];
+    const gone = new Set<(typeof pairs)[number]>(),
+      totals: ((typeof pairs)[number] & { total?: boolean })[] = [];
     for (const [g, bl] of group(
       leftB.filter(p => !keepApart.has(p.b!.id)),
       p => p.b!.gstin,
@@ -606,7 +648,7 @@ export function reconPurchases(
       if (t) hint.set(r.id, t);
     }
   const availed = (s: string) => /^(Availed|Reclaimed|Reversed)/.test(s);
-  const out: any[][] = [];
+  const out: ReconRow[] = [];
   for (const { b, r, basis, code, total } of pairs as { b?: Doc; r?: Doc; basis: string; code?: string; total?: boolean }[]) {
     let status: string,
       effect = '';
@@ -634,7 +676,7 @@ export function reconPurchases(
       status = 'In books, not in 2B';
       effect =
         hint.get(b.id) ??
-        (availed(b.extra.status)
+        (availed(b.extra.status as string)
           ? 'ITC availed but invoice not in 2B - not eligible u/s 16(2)(aa): follow up with supplier or reverse'
           : 'Not availed: no GSTR-9 effect');
     } else {
@@ -741,7 +783,7 @@ export function reconPurchases(
       String(a[4] || a[5]).localeCompare(String(b[4] || b[5])),
   );
   // supplier summary
-  const sup = new Map<string, any>();
+  const sup = new Map<string, SupAgg>();
   for (const row of out) {
     if (row[0].startsWith('Not compared')) continue;
     const g = row[2] || '(no GSTIN)';
@@ -775,7 +817,7 @@ export function reconPurchases(
       Math.abs(s.tb - s.tr) <= TOL ? 'Yes' : 'No',
       remarks.get('S|' + g) ?? '',
     ])
-    .sort((a: any, b: any) => Math.abs(b[6]) - Math.abs(a[6]));
+    .sort((a, b) => Math.abs(b[6] as number) - Math.abs(a[6] as number));
   const count = (st: string) => out.filter(r => r[0] === st).length;
   return {
     rows: out,
@@ -791,8 +833,8 @@ export function reconPurchases(
 
 // ---------------------------------------------------------------- sales vs GSTR-1
 export function reconSales(
-  bookRows: any[][],
-  g1Rows: any[][],
+  bookRows: ReconRow[],
+  g1Rows: ReconRow[],
   cy: string,
   ny: string,
   remarks: Map<string, string>,
@@ -804,7 +846,7 @@ export function reconSales(
   const TOL = o.tol;
   // Books_Sales: A date, B no, C customer, D GSTIN, E POS, F type, G doc type, H HSN, I UQC, J qty, K rate, L taxable, M C, N S, O I, P cess
   const bl = bookRows.filter(r => r && [11, 12, 13, 14, 15].some(i => nz(r[i]) !== 0));
-  const cls = (dt: string) => (dt === 'CN' || dt === 'DN' ? 'N' : 'I');
+  const cls = (dt: string | undefined) => (dt === 'CN' || dt === 'DN' ? 'N' : 'I');
   const books: Doc[] = [];
   for (const [, rows] of group(bl, r => `${cls(String(r[6] ?? ''))}|${normNo(r[1])}`)) {
     const f = rows[0];
@@ -853,10 +895,10 @@ export function reconSales(
   }
   // documents compared: everything except B2C small / exempt / advances in books; B2C books docs join only if GSTR-1 has them as B2CL
   const SKIP = new Set(['B2C', 'EXEMPT', 'NIL', 'NON-GST', 'ADVANCE']);
-  const bMain = books.filter(b => !SKIP.has(b.extra.type));
+  const bMain = books.filter(b => !SKIP.has(b.extra.type as string));
   // B2C and nil / exempt / non-GST books documents are not compared by default, but one that GSTR-1 reports under the same
   // number (a large B2C, an export or SEZ supply the register read as exempt or B2C) still joins it
-  const bB2c = books.filter(b => ['B2C', 'EXEMPT', 'NIL', 'NON-GST'].includes(b.extra.type));
+  const bB2c = books.filter(b => ['B2C', 'EXEMPT', 'NIL', 'NON-GST'].includes(b.extra.type as string));
   const man = applyManual(books, ret, manual, notes);
   const apart = [...books, ...ret].filter(d => !d.used && keepApart.has(d.id));
   apart.forEach(d => (d.used = true));
@@ -880,7 +922,7 @@ export function reconSales(
     ...apartRows,
     ...b2cMatches,
   ];
-  const out: any[][] = [];
+  const out: ReconRow[] = [];
   for (const { b, r, basis, code } of all) {
     let status: string,
       effect = '';
