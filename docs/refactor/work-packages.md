@@ -27,10 +27,10 @@ Each package is one branch and one pull request, done in its own Claude Code ses
 
 ## WP0 Release channel and repo settings
 
-Why: `pages.yml` publishes every push to `main`, so work in progress goes live.
+Why: `pages.yml` publishes every push to `main` to GitHub Pages, and a Cloudflare Pages project (`gst-reco-tool`, seen as a check on every PR) also builds the repo, so work in progress can go live on either.
 
 Prompt:
-> Read CLAUDE.md and docs/refactor/README.md. Change `.github/workflows/pages.yml` so GitHub Pages is deployed only when a release tag (`v*`) is pushed or the workflow is run by hand with a tag input, not on every push to main. Keep the CI workflow as is. Add a short section to docs/HANDOVER.md "Release channel": main is the working branch, a tag is what clients use, how to release. Do not change any source code. In the PR, list the GitHub settings Tobin must change by hand: branch protection on main (require the Check workflow, require a pull request, block force-push), and the Pages source.
+> Read CLAUDE.md and docs/refactor/README.md. Change `.github/workflows/pages.yml` so GitHub Pages is deployed only when a release tag (`v*`) is pushed or the workflow is run by hand with a tag input, not on every push to main. Keep the CI workflow as is. Add a short section to docs/HANDOVER.md "Release channel": main is the working branch, a tag is what clients use, how to release. Do not change any source code. First find out how Cloudflare Pages is configured (production branch, build command) from the PR check output and say in the PR which URL clients use. In the PR, list the settings Tobin must change by hand: in Cloudflare, make production deploy only from release tags or a `release` branch (main and PR branches stay previews); in GitHub, branch protection on main (require the Check workflow, require a pull request, block force-push), and the Pages source.
 
 Acceptance: a push to main does not deploy; a tag does. The PR lists the manual settings.
 
