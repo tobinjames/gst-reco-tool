@@ -18,6 +18,10 @@ Goal: remove the untidy code and structure from the current tool without changin
 
 Not a problem: the engines (`recon.ts`, `flow/engine.ts`, `revenue/engine.ts`, the parsers) are well tested and are the product. The plan protects them rather than rewriting them.
 
+## UX redesign (added 9 Dec 2026)
+
+Tobin wants the UX restructured, not only the code cleaned. The target behaviour is defined in `docs/product/how-the-app-works.md` (case file, one menu, the same screen anatomy in every section, decisions in the case). Waves 0 and 1 below stand as written. Wave 2 (WP9 to WP12) will be rewritten as work packages that build the screens of that spec, once Tobin has agreed it.
+
 ## Plan in four waves
 
 | Wave | Content | Product code touched | When |
