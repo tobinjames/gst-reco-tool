@@ -82,9 +82,16 @@ for (const tab of Object.keys(TAB) as TabId[]) {
       const ids = [...step.cards, ...(step.sub ?? [])];
       for (const id of ids) await expect(page.locator(`#${id}`), `card #${id} of step "${step.title}"`).toHaveCount(1);
       if (!(step.sub ?? []).length) {
-        let shown = 0;
-        for (const id of step.cards) if (await page.locator(`#${id}`).isVisible()) shown++;
-        expect(shown, `step "${step.title}" shows none of its cards`).toBeGreaterThan(0);
+        await expect
+          .poll(
+            async () => {
+              let shown = 0;
+              for (const id of step.cards) if (await page.locator(`#${id}`).isVisible()) shown++;
+              return shown;
+            },
+            { message: `step "${step.title}" shows none of its cards`, timeout: 10_000 },
+          )
+          .toBeGreaterThan(0);
       }
       // a step with sub-tabs: open each one, and its card shows
       for (const id of step.sub ?? []) {
