@@ -4738,7 +4738,7 @@
   },
   "state": {
    "v": 1,
-   "app": "0.20",
+   "app": "<current LOADER_VERSION>",
    "tab": "itc",
    "gstin": "32AAACJ1234K1Z5",
    "fy": "2025-26",

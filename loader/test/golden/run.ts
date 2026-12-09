@@ -18,7 +18,7 @@ import { processGstr1 } from '../../src/gstr1';
 import { process2b } from '../../src/gstr2b';
 import type { ThreeB } from '../../src/gstr3b';
 import { DEFAULT_MATCH } from '../../src/recon';
-import { SALES_FIELDS, detectHeader, guessMappingFull, normalise, readTable } from '../../src/register';
+import { RegDefaults, SALES_FIELDS, detectHeader, guessMappingFull, normalise, readTable } from '../../src/register';
 import { DEFAULT_CUST, defaults, describe } from '../../src/settings';
 import { addStateSheets, packState, readSavedFiles } from '../../src/state';
 import { fyShift } from '../../src/util';
@@ -33,12 +33,12 @@ import { flowWorkbook } from '../../src/flow/workbook';
 import { yearRecon } from '../../src/flow/year';
 import { RevInputs, emptyUser, runRevenue } from '../../src/revenue/engine';
 import { glDocs } from '../../src/revenue/ledgers';
-import { applyCustomerAliases } from '../../src/revenue/customers';
+import { applyCustomerAliases, customerSuggestions, customersFromG1, resolveCustomers } from '../../src/revenue/customers';
 import { ITEMS_SHEET, readItemsSheet, revenueWorkbook } from '../../src/revenue/workbook';
 import { readRows } from '../../src/integrity';
 import { nameKey } from '../../src/suppliers';
 import { CaseDef, classifyDir, diffs, loadCase, pretty, readRegisters } from '../helpers';
-import { SAVED_AT, dumpBook, freezeClock, plain } from './dump';
+import { BookDump, SAVED_AT, dumpBook, freezeClock, plain } from './dump';
 
 freezeClock();
 
@@ -71,6 +71,10 @@ const finish = (bytes: Uint8Array, tab: 'itc' | 'annual' | 'flow' | 'revenue', g
 // Same code path as test/cases.ts and main.ts buildItcNow / buildNow: classify, read the registers with the automatic
 // column mapping, build with the page's default matching options and keywords.
 const CASES = here('../cases/');
+const FY = '2025-26';
+let annualBase: Promise<BookDump> | undefined;
+/** the empty GSTR-9 workbook, so Annual snapshots can leave out what the build did not touch */
+const annualTemplate = () => (annualBase ||= dumpBook(tpl('GST_Annual_Return_Workbook.xlsx')));
 const pageExtra = { match: DEFAULT_MATCH, keywords: DEFAULT_KW };
 
 scenario(
@@ -131,12 +135,18 @@ scenario(
       counts: r.counts,
       summary: r.summary,
       warnings: warnTxt(r.warns),
-      workbook: await dumpBook(bytes),
+      workbook: await dumpBook(bytes, await annualTemplate()),
       // the summary the Annual return tab shows on screen, worked out by the tool's own formula reader
       summaryOnScreen: await readDash9(bytes),
       gstr9Json: { gstin: g.gstin, fy: g.fy, messages: g.msgs.map(m => `${m.level}: ${m.msg}`), lines: g.lines, text: g.text },
     }) as Snapshot;
   },
+);
+
+scenario(
+  'annual-template',
+  'The empty GSTR-9 workbook template: every fixed cell the Annual builds start from',
+  async () => plain({ workbook: await annualTemplate() }) as Snapshot,
 );
 
 // The demo company the "Try with demo files" button loads (src/demo/itc), read by the same classify step.
@@ -166,6 +176,37 @@ scenario('itc-demo', 'Input Reco on the bundled demo company: 13 months of GSTR-
     workbook: await dumpBook(await finish(r.bytes, 'itc', gstin, fy)),
   }) as Snapshot;
 });
+
+// The official GSTN sample payloads (test/fixtures/gstn), one at a time: they come from different GSTINs and years.
+const GSTN = here('../fixtures/gstn/');
+for (const [name, file, mode] of [
+  ['gstn-2b-v4.5', 'gstr2b_api_v4.5_sample.json', 'itc'],
+  ['gstn-gstr1-v4.1', 'gstr1_api_v4.1_sample.json', 'annual'],
+  ['gstn-gstr1-v5.0', 'gstr1_api_v5.0_sample.json', 'annual'],
+] as const) {
+  scenario(
+    name,
+    `Official GSTN sample ${file} read and built into the ${mode === 'itc' ? 'Input Reco' : 'Annual return'} workbook`,
+    async () => {
+      const files = await classify(file, readBytes(GSTN + file), noPdf);
+      const fy = files.find(f => f.fy)?.fy ?? FY;
+      const gstin = files.find(f => f.gstin)?.gstin ?? '';
+      const r =
+        mode === 'itc'
+          ? await buildItc(tpl('ITC_Recon_Template.xlsx'), files, fy, { gstin, ...pageExtra })
+          : await buildWorkbook(tpl('GST_Annual_Return_Workbook.xlsx'), files, fy, {
+              gstin,
+              ...pageExtra,
+              wpTol: defaults('annual').wpTol,
+            });
+      return plain({
+        files: files.map(line),
+        warnings: warnTxt(r.warns),
+        workbook: await dumpBook(await finish(r.bytes, mode, gstin, fy), mode === 'annual' ? await annualTemplate() : undefined),
+      }) as Snapshot;
+    },
+  );
+}
 
 // ------------------------------------------------------------------------------------------------ GST ledger flow
 scenario(
@@ -237,7 +278,6 @@ scenario(
 
 // ------------------------------------------------------------------------------------------------ Revenue reco
 const REV = here('../fixtures/revenue/');
-const FY = '2025-26';
 const revFixtures = () => {
   const g1Files = readdirSync(REV)
     .filter(f => f.startsWith('demo_rev_gstr1_'))
@@ -291,18 +331,53 @@ const salesRegister = async (name: string, bytes: Uint8Array) => {
   const sh = (await readTable(name, bytes))[0];
   const hdr = detectHeader(sh.rows, SALES_FIELDS);
   const map = guessMappingFull(sh.rows, hdr, SALES_FIELDS);
-  return normalise('sales', sh.rows, hdr, map, { noGstinZeroTax: 'EXEMPT' } as never, FY).rows;
+  const d: RegDefaults = { noGstinZeroTax: 'EXEMPT', itcType: 'Inputs', status: 'Availed', claimFy: FY, purNoGstin: 'B2B' };
+  return normalise('sales', sh.rows, hdr, map, d, FY).rows;
 };
+/** customers without a GSTIN, named the way the Revenue tab does it (revenue/ui.ts): GSTR-1 customers, the customer list, the default rules */
+async function withCustomers(g1: RevInputs['g1'], bookRows: unknown[][], listFile?: { name: string; bytes: Uint8Array }) {
+  const rows = bookRows as never[][];
+  const list = listFile ? ((await classify(listFile.name, listFile.bytes, noPdf))[0].customers ?? []) : [];
+  const dir = customersFromG1(g1, rows, list, DEFAULT_MATCH.tol);
+  const sug =
+    rows.length && dir.size
+      ? customerSuggestions(rows, dir, {
+          minScore: DEFAULT_CUST.nameMin / 100,
+          tol: DEFAULT_MATCH.tol,
+          compare: DEFAULT_MATCH.compare,
+        })
+      : [];
+  const byName = new Map<string, Set<string>>();
+  for (const x of list) {
+    const k = nameKey(x.name);
+    if (k) (byName.get(k) ?? byName.set(k, new Set()).get(k)!).add(x.gstin);
+  }
+  const listAliases = new Map<string, string>();
+  for (const [k, gs] of byName) if (gs.size === 1) listAliases.set(k, [...gs][0]);
+  const map = resolveCustomers(sug, DEFAULT_CUST, listAliases, {});
+  const aliases = new Map([...map].map(([k, m]) => [k, m.gstin] as [string, string]));
+  return {
+    rows: aliases.size ? applyCustomerAliases(rows, aliases) : rows,
+    customers: [...map].map(([k, m]) => ({ key: k, ...m })),
+  };
+}
 
 scenario(
   'revenue-register-3b',
   'Revenue reco, sales register route, with GSTR-1 and GSTR-3B (test/fixtures/revenue)',
   async () => {
     const { g1, threeB } = revFixtures();
-    const reg = await salesRegister('demo_rev_sales_register.xlsx', readBytes(REV + 'demo_rev_sales_register.xlsx'));
+    const { rows: reg, customers } = await withCustomers(
+      g1,
+      await salesRegister('demo_rev_sales_register.xlsx', readBytes(REV + 'demo_rev_sales_register.xlsx')),
+    );
     const r = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB, user: emptyUser() });
     const book = await revenueWorkbook(r, await revMeta('Sales register', g1, threeB, reg));
-    return plain({ result: r, workbook: await dumpBook(await finish(book, 'revenue', '32AAACJ1234K1Z5', FY)) }) as Snapshot;
+    return plain({
+      customers,
+      result: r,
+      workbook: await dumpBook(await finish(book, 'revenue', '32AAACJ1234K1Z5', FY)),
+    }) as Snapshot;
   },
 );
 
@@ -316,11 +391,10 @@ scenario(
       (await readTable('demo_rev_gl_dump.xlsx', readBytes(REV + 'demo_rev_gl_dump.xlsx')))[0].rows,
     );
     const gl = glDocs([dump], {}, FY);
-    const cust = (await classify('demo_rev_customers.xlsx', readBytes(REV + 'demo_rev_customers.xlsx'), noPdf))[0];
-    const aliases = new Map((cust.customers ?? []).map(x => [nameKey(x.name), x.gstin] as [string, string]));
-    const rows = applyCustomerAliases(
+    const { rows, customers } = await withCustomers(
+      g1,
       gl.docs.map(d => d.row),
-      aliases,
+      { name: 'demo_rev_customers.xlsx', bytes: readBytes(REV + 'demo_rev_customers.xlsx') },
     );
     const r = runRevenue({ fy: FY, books: { rows, source: 'gl' }, g1, threeB, user: emptyUser() });
     const book = await revenueWorkbook(
@@ -331,6 +405,7 @@ scenario(
     );
     return plain({
       ledgers: gl.ledgers,
+      customers,
       result: r,
       workbook: await dumpBook(await finish(book, 'revenue', '32AAACJ1234K1Z5', FY)),
     }) as Snapshot;
@@ -347,10 +422,18 @@ scenario(
       .sort()
       .map(f => ({ name: f, json: JSON.parse(readFileSync(dir + f, 'utf8')) }));
     const g1 = processGstr1(g1Files, FY, fyShift(FY, 1), []).rows;
-    const reg = await salesRegister('demo_rev_sales_register.xlsx', readBytes(dir + 'demo_rev_sales_register.xlsx'));
+    const { rows: reg, customers } = await withCustomers(
+      g1,
+      await salesRegister('demo_rev_sales_register.xlsx', readBytes(dir + 'demo_rev_sales_register.xlsx')),
+      { name: 'demo_rev_customers.xlsx', bytes: readBytes(dir + 'demo_rev_customers.xlsx') },
+    );
     const r = runRevenue({ fy: FY, books: { rows: reg, source: 'register' }, g1, threeB: [], user: emptyUser() });
     const book = await revenueWorkbook(r, await revMeta('Sales register', g1, [], reg));
-    return plain({ result: r, workbook: await dumpBook(await finish(book, 'revenue', '32AAACJ1234K1Z5', FY)) }) as Snapshot;
+    return plain({
+      customers,
+      result: r,
+      workbook: await dumpBook(await finish(book, 'revenue', '32AAACJ1234K1Z5', FY)),
+    }) as Snapshot;
   },
 );
 

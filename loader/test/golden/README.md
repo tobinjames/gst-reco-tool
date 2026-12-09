@@ -15,6 +15,14 @@ npm run test:golden -- flow-demo       one scenario
 A failure names the sheet and cell: `workbook.sheets.Rev_Items: no longer J7 | 45956` / `now J7 | 45955`.
 The clock is frozen (the tool writes "built at" times) and the output is the same in any time zone.
 
+**After a release** (new `LOADER_VERSION` and `test/workpapers/v<new>/`): the version and the integrity signature are shown as
+placeholders, so a bump alone changes no snapshot. Write only the new compat scenarios, by name:
+`npm run test:golden -- --update compat-v<new>-ITC_Recon_demo ...`. Never run a bare `--update` to get green: it rewrites every
+snapshot that changed, including real regressions.
+
+Annual workbook snapshots leave out cells that are still exactly as in the empty template; the template itself is the
+`annual-template` scenario. (A cell the build *removed* from the template would not show in the Annual scenarios.)
+
 ## Scenarios
 
 | Scenario | Tab | Data |
@@ -26,10 +34,12 @@ The clock is frozen (the tool writes "built at" times) and the output is the sam
 | `revenue-register-3b` | Revenue reco | `test/fixtures/revenue`: sales register route with GSTR-1 and GSTR-3B |
 | `revenue-gl-customers` | Revenue reco | the same company from the GL dump, ledger roles guessed, customers named from the customer list |
 | `revenue-demo` | Revenue reco | `src/demo/revenue`: register route, no GSTR-3B |
+| `annual-template` | Annual return | the empty GSTR-9 workbook (all fixed cells, stored once) |
+| `gstn-2b-v4.5`, `gstn-gstr1-v4.1`, `gstn-gstr1-v5.0` | Input Reco / Annual | the official GSTN sample payloads in `test/fixtures/gstn`, one at a time (they come from different GSTINs and years, so each is built alone) |
 | `compat-v*-*` | all | every old workpaper in `test/workpapers/v*`: what is read back (settings, files, reasons) and the refreshed ITC workbook |
 
 Page defaults are used throughout: matching settings `DEFAULT_MATCH`, keywords `DEFAULT_KW`, automatic column mapping, no saved
-decisions, no opening balances typed, `wpTol` ₹1.
+decisions, no opening balances typed, `wpTol` ₹1, customers named by the default rules (`revenue/ui.ts`).
 
 ## Not covered (known gaps)
 

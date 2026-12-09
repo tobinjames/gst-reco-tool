@@ -33,6 +33,20 @@
    "lines": 1
   }
  ],
+ "customers": [
+  {
+   "key": "KERALA CUSTOMER",
+   "gstin": "32AAACK1111A1Z1",
+   "how": "list",
+   "detail": "The customer list gives this name with one GSTIN"
+  },
+  {
+   "key": "CHENNAI CUSTOMER",
+   "gstin": "33AAACC2222B1Z2",
+   "how": "list",
+   "detail": "The customer list gives this name with one GSTIN"
+  }
+ ],
  "result": {
   "fy": "2025-26",
   "items": [
@@ -3896,7 +3910,7 @@
     "B9 | \"Prepared on\"",
     "C9 | \"09-12-2026 10:00\"",
     "B10 | \"Prepared with\"",
-    "C10 | \"J&J GST Reco Loader v0.20\"",
+    "C10 | \"J&J GST Reco Loader v<LOADER_VERSION>\"",
     "B12 | \"Contents\"",
     "B13 | \"No.\"",
     "C13 | \"Sheet (click to open)\"",
@@ -8025,7 +8039,7 @@
   },
   "state": {
    "v": 1,
-   "app": "0.20",
+   "app": "<current LOADER_VERSION>",
    "tab": "revenue",
    "gstin": "32AAACJ1234K1Z5",
    "fy": "2025-26",
