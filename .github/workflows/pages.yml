@@ -1,13 +1,17 @@
-# Publishes the latest Loader to GitHub Pages on every push to main, so
-# https://tobinjames.github.io/gst-reco-tool/ always serves the newest build.
-# Can also be re-run from the Actions tab (Deploy to Pages -> Run workflow).
+# Publishes the Loader to GitHub Pages (https://tobinjames.github.io/gst-reco-tool/)
+# only when a release tag (v*) is pushed, or when run by hand from the Actions tab
+# (Deploy to Pages -> Run workflow) with the tag to publish. A push to main does NOT deploy.
 # One-time setup: Settings -> Pages -> Build and deployment -> Source: GitHub Actions.
 name: Deploy to Pages
 
 on:
   push:
-    branches: [main]
+    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, e.g. v0.20'
+        required: true
 
 permissions:
   contents: read
@@ -27,6 +31,8 @@ jobs:
         working-directory: loader
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
