@@ -4,6 +4,8 @@ import { classify } from '../../engine/annual/build/classify';
 import type { ThreeB } from '../../engine/parse/gstr3b';
 import { purchaseRows, salesRows } from '../../engine/parse/regrows';
 import type { InFile } from '../../types/files';
+import { processGstr1, type G1File } from '../../engine/parse/gstr1';
+import { fyShift, type RawRow } from '../../lib/util';
 import type { Loaded } from '../purchases/load';
 import { BOOKS_SLOT as PURCHASE_SLOT } from '../purchases/section';
 import { SALES_SLOT } from '../sales/section';
@@ -14,6 +16,9 @@ export interface Gathered {
   purchases: unknown[][];
   sales: unknown[][];
   problems: string[];
+  g1?: RawRow[];
+  threeB?: ThreeB[];
+  customerList?: { name: string; gstin: string }[];
 }
 /** the portal files of the case classified and the two registers read to rows (shared by the Annual return and the ITC workbook) */
 export async function gather(
@@ -26,6 +31,7 @@ export async function gather(
   const files: InFile[] = [];
   let purchases: unknown[][] = [];
   let sales: unknown[][] = [];
+  let customerList: { name: string; gstin: string }[] | undefined;
   const missing = (name: string) =>
     problems.push(`${name}: the file is not loaded in this session. Add it again on the Files screen.`);
   for (const f of c.files.filter(x => x.status === 'confirmed')) {
@@ -41,6 +47,14 @@ export async function gather(
         if (y) cache.set(f.hash, y);
       }
       if (y) files.push(y);
+    } else if (f.source === 'customer-list') {
+      const b = bytes.get(f.hash);
+      if (!b) {
+        missing(f.name);
+        continue;
+      }
+      const y = (await classify(f.name, b, parsePdf))[0];
+      if (y?.customers) customerList = (customerList ?? []).concat(y.customers);
     } else if (f.source === PURCHASE_SLOT || f.source === SALES_SLOT) {
       if (!b) {
         missing(f.name);
@@ -52,7 +66,12 @@ export async function gather(
       else purchases = purchases.concat(r.rows);
     }
   }
-  return { files, purchases, sales, problems };
+  // what the sales statements need, read once here and not each time the screen is drawn
+  const g1Files = files.filter(f => f.kind === 'GSTR-1' && f.json).map(f => ({ name: f.name, json: f.json as G1File['json'] }));
+  const fy = c.client.fy;
+  const g1 = g1Files.length ? processGstr1(g1Files, fy, fyShift(fy, 1), []).rows : undefined;
+  const threeB = files.filter(f => f.kind === 'GSTR-3B' && f.threeB).map(f => f.threeB!);
+  return { files, purchases, sales, problems, g1, threeB, customerList };
 }
 export async function loadAnnual(
   c: Case,
@@ -61,7 +80,7 @@ export async function loadAnnual(
   parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
   template: () => Promise<Uint8Array>,
 ): Promise<Loaded<AnnualParsed>> {
-  const { files, purchases, sales, problems } = await gather(c, bytes, cache, parsePdf);
+  const { files, purchases, sales, problems, g1, threeB, customerList } = await gather(c, bytes, cache, parsePdf);
   if (!files.length || !purchases.length || !sales.length) return { parsed: null, problems, warnings: [] };
-  return { parsed: { files, purchases, sales, template: await template() }, problems, warnings: [] };
+  return { parsed: { files, purchases, sales, template: await template(), g1, threeB, customerList }, problems, warnings: [] };
 }

@@ -16,7 +16,8 @@ import {
   type CustRules,
   type CustSuggestion,
 } from './customers';
-import { emptyUser, runRevenue, type BooksIn, type RevResult, type UserState } from './engine';
+import { ymLabel } from '../ledgers/types';
+import { REASONS, emptyUser, runRevenue, type BooksIn, type RevResult, type UserState } from './engine';
 
 export interface SalesInputs {
   fy: string;
@@ -116,7 +117,19 @@ export function deriveSales(inp: SalesInputs): SalesResult {
       row: r,
     };
   });
+  const { statement, customers, booksUsed } = deriveStatement(inp);
+  return { items, stats: out.stats, monthly: out.monthly, notes, statement, customers, booksUsed };
+}
+
+/** the revenue statements, and the customers named on the way, from the inputs (nothing without the revenue part) */
+export function deriveStatement(inp: Pick<SalesInputs, 'fy' | 'match' | 'decisions' | 'revenue'>): {
+  statement?: RevResult;
+  customers?: CustomerRow[];
+  booksUsed?: ReconRow[];
+} {
+  const d = inp.decisions;
   const rv = inp.revenue;
+  if (!rv) return {};
   let rows = (rv?.rows ?? []) as BooksIn['rows'];
   let customers: CustomerRow[] | undefined;
   if (rv?.customers && rv.rows.length) {
@@ -168,7 +181,45 @@ export function deriveSales(inp: SalesInputs): SalesResult {
         keepApart: d.keepApart,
       })
     : undefined;
-  return { items, stats: out.stats, monthly: out.monthly, notes, statement, customers, booksUsed: rv ? rows : undefined };
+  return { statement, customers, booksUsed: rv ? rows : undefined };
+}
+/** the compared documents as rows for the Annual workbook (sheet Revenue_Compare), in the order of Rev_Items, and how many statements
+ *  still have a difference nothing explains */
+export function revenueCompare(r: RevResult): { rows: unknown[][]; unexplained: number } {
+  const items = [...r.items].sort(
+    (a, b) =>
+      REASONS.findIndex(x => x.code === a.reason) - REASONS.findIndex(x => x.code === b.reason) ||
+      (a.bYm || a.gYm).localeCompare(b.bYm || b.gYm) ||
+      (a.bNo || a.gNo).localeCompare(b.bNo || b.gNo),
+  );
+  const rows = items.map(it => [
+    it.id,
+    it.status,
+    it.party,
+    it.gstin,
+    it.type,
+    it.dt,
+    it.bNo,
+    it.gNo,
+    it.bDate,
+    ymLabel(it.bYm),
+    it.gSection,
+    ymLabel(it.gYm),
+    it.hasB ? r2(it.b[0]) : 0,
+    it.hasB ? r2(it.b[1]) : 0,
+    r2(it.g[0]),
+    r2(it.g[1]),
+    it.reason === 'B2C' ? 0 : r2(it.g[0] - it.b[0]),
+    it.reason === 'B2C' ? 0 : r2(it.g[1] - it.b[1]),
+    REASONS.find(x => x.code === it.reason)?.label ?? it.reason,
+    ymLabel(it.kind === 'nil' ? (it.hasB ? it.cm : '') : it.b2cMonth),
+    it.remark,
+    it.basis,
+  ]);
+  const unexplained = [...r.st1, ...r.st2].filter(
+    l => l.kind === 'unexplained' && Math.abs(l.amt[0]) + Math.abs(l.amt[1]) >= 1,
+  ).length;
+  return { rows, unexplained };
 }
 export const defaultSalesInputs = (fy: string, bookRows: ReconRow[], rows1: ReconRow[], decisions: Decisions): SalesInputs => ({
   fy,
