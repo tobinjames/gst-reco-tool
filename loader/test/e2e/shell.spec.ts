@@ -401,3 +401,23 @@ test('review & export: the Revenue reconciliation workbook from the case, with a
   expect(wb.suggestedFilename()).toMatch(/^Revenue_Reco_27AABCS1234F1Z5_2025-26\.xlsx$/);
   expect(readFileSync((await wb.path())!).length).toBeGreaterThan(10_000);
 });
+
+test('purchases: an ITC reversal typed in, listed, and removed', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.click('#rvAddLine');
+  await expect(page.locator('#rvLineErr')).toContainText('needs a month');
+  await page.locator('#rvMonth').selectOption({ index: 4 });
+  await page.locator('#rvRule').selectOption({ index: 1 });
+  await page.fill('#rvNarr', 'Rule 38 reversal');
+  await page.fill('#rvAmt0', '250');
+  await page.click('#rvAddLine');
+  await expect(page.locator('.cs-list tr', { hasText: 'Rule 38 reversal' })).toBeVisible();
+  await page.locator('.cs-list tr', { hasText: 'Rule 38 reversal' }).locator('button', { hasText: 'remove' }).click();
+  await expect(page.locator('.cs-list tr', { hasText: 'Rule 38 reversal' })).toHaveCount(0);
+});

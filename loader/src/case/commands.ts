@@ -134,3 +134,13 @@ export function matchByHand(c: Case, section: SectionId, books: string[], other:
   if (!books.length || !other.length) throw new Error('Pick at least one document on each side to match.');
   return decide(c, { section, kind: 'match', key: nextMatchCode(c, section), value: { b: books, r: other } }, by, at);
 }
+
+/** the next free id for a reversal line (V001, V002...) */
+export function nextReversalKey(c: Case): string {
+  let max = 0;
+  for (const d of c.decisions) {
+    const m = d.section === 'purchases' && d.kind === 'reversal' ? /^V(\d+)$/.exec(d.key) : null;
+    if (m) max = Math.max(max, +m[1]);
+  }
+  return `V${String(max + 1).padStart(3, '0')}`;
+}

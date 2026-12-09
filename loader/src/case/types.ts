@@ -12,6 +12,7 @@ export type DecisionKind =
   | 'blocked' //          ITC blocked u/s 17(5), set by hand                (was 'BLOCKED:'+id in Decisions.rcm)
   | 'urd' //              supplier tagged unregistered                      (was jjurd:<GSTIN>, and URD:/URDN: in Decisions.rcm)
   | 'category' //         GSTR-9 nature / treatment / position for an item  (was Decisions.cat)
+  | 'reversal' //         an ITC reversal not tied to an invoice: month, rule, narration, amounts (new: the old page never saved these)
   | 'supplier-alias' //   supplier name matched to a GSTIN                  (was jjalias)
   | 'reason' //           reason or remark on a revenue difference          (was jjrev user.reasons)
   | 'b2c-month' //        B2C small figures for a month                     (was jjrev user.b2c)

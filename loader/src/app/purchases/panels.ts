@@ -7,10 +7,8 @@ import type { PurchasesResult } from '../../engine/purchases/section';
 import { urdKeys } from '../../engine/purchases/recon';
 import { NATURES, POSITIONS, TREATMENTS, type CatChoice } from '../../engine/purchases/gstr9cat';
 import { esc, inr } from '../../lib/util';
-
-/** what a control records: the decision made when it changes (an empty value takes the decision back) */
-export const decAttr = (d: { section: string; kind: string; key: string; value?: unknown }) =>
-  `data-dec='${esc(JSON.stringify(d))}'`;
+import { decAttr } from '../dec';
+import { reversalsPanel } from './reversals';
 
 /** the GSTR-9 category of one item: what the engine decided (and why), and a form to change nature, treatment or correct position */
 export function categoryPanel(c: Case, r: PurchasesResult): string {
@@ -81,5 +79,5 @@ export function suppliersPanel(c: Case, r: PurchasesResult): string {
   });
   const urd = `<h3>Unregistered suppliers</h3><p class="muted">Tag a supplier that is not registered: its invoices are then not compared with 2B.</p>
     <table class="cs-list"><tr><th>Supplier</th><th>GSTIN</th><th>Registration</th></tr>${urdRows.join('') || '<tr><td colspan="3" class="muted">No suppliers yet.</td></tr>'}</table>`;
-  return names + urd + categoryPanel(c, r);
+  return names + urd + categoryPanel(c, r) + reversalsPanel(c);
 }
