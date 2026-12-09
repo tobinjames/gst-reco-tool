@@ -5,7 +5,7 @@ import { step } from './progress';
 import { G1File, isGstr1, processGstr1 } from './gstr1';
 import { is2b, process2b } from './gstr2b';
 import { ThreeB } from './gstr3b';
-import { readTable } from './register';
+import { SALES_TYPE_CODES, readTable } from './register';
 import { previewOf } from './detect';
 import { LedgerInfo, parseLedgerMaster } from './glpurchases';
 import { parsePortal, portalKindOf } from './flow/portal';
@@ -413,6 +413,48 @@ async function classifyInner(
 }
 
 const p9Present = (fs: InFile[]) => fs.some(f => f.kind === 'GSTR-9 (portal)');
+/** Books_Sales is rebuilt from the register saved in the workpaper, which would undo a Supply Type the user changed by hand in
+ * the workbook (exempt to export, B2B to B2C ...). A type in the workbook that differs from the register's reading is kept. */
+export async function keepEditedTypes(sales: any[][], baseRd: Reader | null, warns: Warn[]): Promise<any[][]> {
+  if (!baseRd || !baseRd.has('Books_Sales')) return sales;
+  let old: any[][];
+  try {
+    old = await readRows(baseRd, 'Books_Sales', 6);
+  } catch {
+    return sales;
+  }
+  const key = (r: any[]) =>
+    [String(r[1] ?? '').trim(), String(r[6] ?? ''), ...[11, 12, 13, 14, 15].map(i => Math.round((Number(r[i]) || 0) * 100))].join(
+      '|',
+    );
+  const byKey = new Map<string, string[]>();
+  for (const r of old) {
+    const t = String(r?.[5] ?? '')
+      .trim()
+      .toUpperCase();
+    if (!r || !t || !SALES_TYPE_CODES.includes(t) || !String(r[1] ?? '').trim()) continue;
+    const k = key(r);
+    byKey.set(k, [...(byKey.get(k) ?? []), t]);
+  }
+  const changed = new Set<string>();
+  const out = sales.map(r => {
+    const q = byKey.get(key(r));
+    const t = q?.shift();
+    if (!t || t === String(r[5] ?? '').toUpperCase()) return r;
+    changed.add(String(r[1]));
+    const n = r.slice();
+    n[5] = t;
+    return n;
+  });
+  if (changed.size)
+    warns.push({
+      level: 'warn',
+      file: '',
+      msg: `Books_Sales: ${changed.size} invoice(s) have a Supply Type you changed in the workbook, which is kept instead of the register's reading (${[...changed].slice(0, 5).join(', ')}${changed.size > 5 ? ', ...' : ''})`,
+    });
+  return out;
+}
+
 const row = (r: RawRow) => [r.key || null, ...r.amt, ...r.info];
 
 export interface BuildResult {
@@ -649,6 +691,8 @@ export async function buildWorkbook(
   await wb.setCells('Basic', basic);
 
   // ---- registers (mapped in the Loader) → Books sheets
+  if (extra.sales)
+    extra = { ...extra, sales: await keepEditedTypes(extra.sales, base ? await Reader.open(base.bytes!) : null, warns) };
   if (extra.sales) await wb.fillTable('Books_Sales', 6, extra.sales, 16);
   if (extra.purchases) await wb.fillTable('Books_Purchase', 6, extra.purchases, 18);
 
@@ -1197,7 +1241,13 @@ export async function reconPreview(
   const nonzero = (rows: any[][], cols: number[]) =>
     rows.filter(r => r && cols.some(i => typeof r[i] === 'number' && r[i] !== 0));
   const bp = nonzero(extra.purchases ?? (await fromBase('Books_Purchase')), [12, 13, 14, 15, 16]);
-  const bs = mode === 'annual' ? nonzero(extra.sales ?? (await fromBase('Books_Sales')), [11, 12, 13, 14, 15]) : [];
+  const bs =
+    mode === 'annual'
+      ? nonzero(
+          extra.sales ? await keepEditedTypes(extra.sales, baseRd, warns) : await fromBase('Books_Sales'),
+          [11, 12, 13, 14, 15],
+        )
+      : [];
   const { remarks, manual, keepApart, rcm, cat } = await reconStateFor(baseRd, files, mode);
   const mo = extra.match ?? DEFAULT_MATCH;
   const notes: string[] = [];
