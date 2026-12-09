@@ -9,13 +9,19 @@ import { BOOKS_SLOT as PURCHASE_SLOT } from '../purchases/section';
 import { SALES_SLOT } from '../sales/section';
 import { ANNUAL_KINDS, type AnnualParsed } from './section';
 
-export async function loadAnnual(
+export interface Gathered {
+  files: InFile[];
+  purchases: unknown[][];
+  sales: unknown[][];
+  problems: string[];
+}
+/** the portal files of the case classified and the two registers read to rows (shared by the Annual return and the ITC workbook) */
+export async function gather(
   c: Case,
   bytes: Map<string, Uint8Array>,
   cache: Map<string, InFile>,
   parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
-  template: () => Promise<Uint8Array>,
-): Promise<Loaded<AnnualParsed>> {
+): Promise<Gathered> {
   const problems: string[] = [];
   const files: InFile[] = [];
   let purchases: unknown[][] = [];
@@ -46,6 +52,16 @@ export async function loadAnnual(
       else purchases = purchases.concat(r.rows);
     }
   }
+  return { files, purchases, sales, problems };
+}
+export async function loadAnnual(
+  c: Case,
+  bytes: Map<string, Uint8Array>,
+  cache: Map<string, InFile>,
+  parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
+  template: () => Promise<Uint8Array>,
+): Promise<Loaded<AnnualParsed>> {
+  const { files, purchases, sales, problems } = await gather(c, bytes, cache, parsePdf);
   if (!files.length || !purchases.length || !sales.length) return { parsed: null, problems, warnings: [] };
   return { parsed: { files, purchases, sales, template: await template() }, problems, warnings: [] };
 }

@@ -2,6 +2,7 @@
 // The old four-tab page stays the default until this one covers the same work (docs/architecture/target-structure.md, section 8).
 import {
   addFiles,
+  addNote,
   decide,
   markReviewed,
   isReviewed,
@@ -14,7 +15,7 @@ import {
 import { NewerCaseError } from '../../case/format';
 import { fromLegacyState } from '../../case/legacy';
 import { readSavedFiles, readState } from '../../case/state';
-import type { Case } from '../../case/types';
+import type { Case, SectionId } from '../../case/types';
 import { classify } from '../../engine/annual/build/classify';
 import { GSTIN_RE, esc } from '../../lib/util';
 import { LOADER_VERSION } from '../../lib/version';
@@ -23,9 +24,12 @@ import templateUrl from '../../../template/GST_Annual_Return_Workbook.xlsx?inlin
 import { annualHash, deriveAnnual } from '../../engine/annual/section';
 import { generate9 } from '../../engine/annual/gen9';
 import { jsonPanel } from '../annual/json';
-import { loadAnnual } from '../annual/load';
+import { gather, loadAnnual } from '../annual/load';
 import { annualDef } from '../annual/def';
 import { annualSection, type AnnualParsed } from '../annual/section';
+import { buildItcFromCase, itcFileName } from '../review/itc';
+import { reviewHtml } from './review';
+import itcTemplateUrl from '../../../template/ITC_Recon_Template.xlsx?inline';
 import { derivePurchases } from '../../engine/purchases/section';
 import { deriveSales } from '../../engine/sales/section';
 import { deriveLedgers } from '../../engine/ledgers/section';
@@ -321,15 +325,17 @@ function render() {
         ? filesHtml(c, S.messages)
         : S.screen === 'setup'
           ? setupHtml(c)
-          : isSection(S.screen)
-            ? S.runs[S.screen].html(
-                c,
-                S.sec[S.screen].result,
-                S.sec[S.screen].ui,
-                S.sec[S.screen].loaded?.problems ?? [],
-                S.sec[S.screen].loaded?.warnings ?? [],
-              )
-            : `<h2>${S.screen}</h2><p class="muted">This section comes in a later step.</p>`;
+          : S.screen === 'review'
+            ? reviewHtml(c)
+            : isSection(S.screen)
+              ? S.runs[S.screen].html(
+                  c,
+                  S.sec[S.screen].result,
+                  S.sec[S.screen].ui,
+                  S.sec[S.screen].loaded?.problems ?? [],
+                  S.sec[S.screen].loaded?.warnings ?? [],
+                )
+              : `<h2>${S.screen}</h2><p class="muted">This section comes in a later step.</p>`;
   root().innerHTML = `<div class="cs-app">${topBarHtml(c, S.save, S.readOnly)}${menuHtml(S.screen)}<main class="cs-main">${body}</main></div>`;
   const el = root();
   el.querySelectorAll<HTMLElement>('[data-go]').forEach(
@@ -360,6 +366,7 @@ function render() {
     preset.onchange = () =>
       change(x => setSetup(x, { matching: { ...x.setup.matching, itc: { preset: preset.value } } }, BY, now()));
   if (isSection(S.screen)) wireSection(el, S.screen);
+  if (S.screen === 'review') wireReview(el);
 }
 
 /** read the files and derive a section when its screen opens or the files change; decisions only re-derive */
@@ -460,4 +467,55 @@ function wireSection(el: HTMLElement, id: SectionKey) {
   el.querySelectorAll<HTMLElement>('[data-undo]').forEach(
     b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),
   );
+}
+
+function wireReview(el: HTMLElement) {
+  el.querySelectorAll<HTMLElement>('[data-undo]').forEach(
+    b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),
+  );
+  el.querySelectorAll<HTMLElement>('[data-review]').forEach(
+    b =>
+      (b.onclick = () =>
+        change(x => {
+          const id = b.dataset.review as SectionId;
+          return markReviewed(x, id, undefined, !isReviewed(x, id), BY, now());
+        })),
+  );
+  const text = document.getElementById('rvText') as HTMLTextAreaElement | null;
+  const scope = document.getElementById('rvScope') as HTMLSelectElement | null;
+  const add = document.getElementById('rvAdd');
+  if (add && text && scope)
+    add.onclick = () => {
+      const t = text.value.trim();
+      if (t) change(x => addNote(x, scope.value, t, BY, now()));
+    };
+  const itc = document.getElementById('rvItc');
+  if (itc)
+    itc.onclick = async () => {
+      const c = S.c;
+      const out = document.getElementById('rvOut');
+      if (!c || !out) return;
+      out.innerHTML = '<span class="muted">Building the workbook…</span>';
+      try {
+        const g = await gather(c, S.bytes, S.parsed, parsePdf);
+        const files = g.files.filter(f => f.kind === 'GSTR-2B');
+        const msgs = g.problems.map(p => `<div class="cs-msg">${esc(p)}</div>`).join('');
+        if (!files.length || !g.purchases.length) {
+          out.innerHTML = `${msgs}<div class="cs-msg">The ITC workbook needs the GSTR-2B files and the purchase register. Add them on the Files screen.</div>`;
+          return;
+        }
+        const tpl = new Uint8Array(await (await fetch(itcTemplateUrl)).arrayBuffer());
+        const r = await buildItcFromCase(c, { files: g.files, purchases: g.purchases }, tpl);
+        const errs = r.warns.filter(w => w.level === 'error');
+        out.innerHTML = msgs + r.warns.map(w => `<div class="cs-msg">${esc(w.level)}: ${esc(w.msg)}</div>`).join('');
+        if (errs.length) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([r.bytes as BufferSource], { type: 'application/octet-stream' }));
+        a.download = itcFileName(c, r);
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (e) {
+        out.innerHTML = `<div class="cs-msg">${esc((e as Error).message)}</div>`;
+      }
+    };
 }

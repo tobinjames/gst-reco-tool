@@ -248,3 +248,35 @@ test('an old workpaper is opened and converted: settings, decisions and its sour
   expect(saved.notes.map(n => [n.scope, n.text])).toEqual([['itc:review', 'check March']]);
   expect(saved.files.map(f => [f.name, f.kind, f.source])).toEqual([[name, 'GSTR-2B', 'portal']]);
 });
+
+test('review & export: notes, review, decision log with undo, the ITC workbook from the case', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.locator('select[data-act]').first().selectOption('ineligible');
+  await page.click('[data-go=review]');
+  // the decision is in the log, in force, and can be undone from here
+  await expect(page.locator('.cs-list tr', { hasText: 'marked ineligible' })).toContainText('in force');
+  await page.click('[data-undo]');
+  await expect(page.locator('.cs-list tr', { hasText: 'marked ineligible' })).toContainText('undone');
+  await expect(page.locator('[data-undo]')).toHaveCount(1); // only the undo line itself can be undone (it brings the decision back)
+  // a note and a review
+  await page.selectOption('#rvScope', 'purchases');
+  await page.fill('#rvText', 'Supplier confirmed the credit note by phone.');
+  await page.click('#rvAdd');
+  await expect(page.locator('.cs-list').nth(1)).toContainText('Supplier confirmed');
+  await page.click('[data-review=purchases]');
+  await expect(page.locator('.cs-list').first()).toContainText('Reviewed');
+  // the ITC workbook comes from the case
+  const [wb] = await Promise.all([page.waitForEvent('download'), page.click('#rvItc')]);
+  expect(wb.suggestedFilename()).toMatch(/^ITC_Recon_27AABCS1234F1Z5_.*\.xlsx$/);
+  // and the saved case carries the note and the review
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csSave')]);
+  const saved = (await readCaseFile(new Uint8Array(readFileSync((await dl.path())!))))!.case;
+  expect(saved.notes.map(n => [n.scope, n.text])).toEqual([['purchases', 'Supplier confirmed the credit note by phone.']]);
+  expect(saved.reviews.at(-1)).toMatchObject({ section: 'purchases', reviewed: true });
+});
