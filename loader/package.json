@@ -11,7 +11,9 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "test": "tsx test/run.ts",
     "test:update": "tsx test/cases.ts --update",
-    "check": "npm run format:check && npm run typecheck && npm test && npm run build",
+    "lint": "tsx scripts/lint-ratchet.ts",
+    "lint:setup": "npm ci --prefix lint",
+    "check": "npm run format:check && npm run typecheck && npm run lint && npm test && npm run build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"scripts/**/*.ts\" index.html",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"scripts/**/*.ts\" index.html"
   },

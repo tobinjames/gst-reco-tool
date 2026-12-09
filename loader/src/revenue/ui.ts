@@ -11,7 +11,6 @@ import { readRows } from '../integrity';
 import { msHtml, wireMs, chipsHtml, wireFpop, filtersOpen, setFiltersOpen, filtToggleHtml, MsUi, num } from '../multiselect';
 import { RawRow, Warn, esc, fyShift, inr, keepScroll, r2, store } from '../util';
 import {
-  BookDoc,
   CATS,
   Item,
   REASON,
