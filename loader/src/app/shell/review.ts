@@ -20,6 +20,7 @@ const KIND_TEXT: Record<string, string> = {
   urd: 'unregistered supplier',
   'supplier-alias': 'supplier name matched to a GSTIN',
   category: 'GSTR-9 category',
+  reversal: 'ITC reversal',
 };
 const kindText = (k: string) => KIND_TEXT[k] ?? k;
 const valueText = (v: unknown) =>

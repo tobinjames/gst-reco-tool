@@ -18,6 +18,7 @@ import { monthsOf } from '../../engine/ledgers/types';
 import type { InFile } from '../../types/files';
 import type { Need } from '../../types/section';
 import { defaults } from '../settings';
+import { reversalsFor } from '../purchases/reversals';
 import { BOOKS_SLOT as PURCHASE_SLOT } from '../purchases/section';
 import { SALES_SLOT } from '../sales/section';
 
@@ -56,7 +57,7 @@ export const annualSection: Section<AnnualInputs, AnnualResult> = {
     const p = parsed as AnnualParsed;
     const decisions = { purchases: toEngineDecisions(c, 'purchases'), sales: toEngineDecisions(c, 'sales') };
     const match = (c.setup.matching.annual as MatchOptions | undefined) ?? DEFAULT_MATCH;
-    const extra = { match, keywords: DEFAULT_KW, decisions, wpTol: defaults('annual').wpTol };
+    const extra = { match, keywords: DEFAULT_KW, decisions, wpTol: defaults('annual').wpTol, reversals: reversalsFor(c) };
     return {
       // what the result depends on: the files and registers by content, the decisions that count, the settings
       key: {
@@ -66,6 +67,7 @@ export const annualSection: Section<AnnualInputs, AnnualResult> = {
         files: p.files.map(f => f.hash),
         decisions: [...decisionsOf(c, 'purchases'), ...decisionsOf(c, 'sales')].map(d => [d.section, d.kind, d.key, d.value]),
         match,
+        reversals: reversalsFor(c) ?? null,
       },
       template: p.template,
       files: p.files,

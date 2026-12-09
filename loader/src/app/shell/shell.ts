@@ -6,6 +6,7 @@ import {
   decide,
   markReviewed,
   matchByHand,
+  nextReversalKey,
   isReviewed,
   undo,
   newCase,
@@ -29,6 +30,7 @@ import { jsonPanel } from '../annual/json';
 import { gather, loadAnnual } from '../annual/load';
 import { annualDef } from '../annual/def';
 import { annualSection, type AnnualParsed } from '../annual/section';
+import { lineOk, type RevLine } from '../purchases/reversals';
 import { buildItcFromCase, itcFileName } from '../review/itc';
 import { flowWorkbookFromCase } from '../review/flow';
 import { revenueWorkbookFromCase } from '../review/revenue';
@@ -493,6 +495,22 @@ function wireSection(el: HTMLElement, id: SectionKey) {
     };
     for (const cls of ['lnBucket', 'lnMonth', 'lnRemark']) field(cls).onchange = save;
   });
+  const addRev = document.getElementById('rvAddLine');
+  if (addRev)
+    addRev.onclick = () => {
+      const val = (i: string) => (document.getElementById(i) as HTMLInputElement | HTMLSelectElement).value;
+      const line: RevLine = {
+        period: val('rvMonth'),
+        rule: val('rvRule'),
+        narration: val('rvNarr').trim(),
+        amt: [0, 1, 2, 3].map(k => Math.round((parseFloat(val(`rvAmt${k}`).replace(/,/g, '')) || 0) * 100) / 100),
+      };
+      if (!lineOk(line)) {
+        document.getElementById('rvLineErr')!.textContent = 'A reversal needs a month, a rule and an amount.';
+        return;
+      }
+      change(x => decide(x, { section: 'purchases', kind: 'reversal', key: nextReversalKey(x), value: line }, BY, now()));
+    };
   const catSet = document.getElementById('catSet');
   if (catSet) {
     const val = (i: string) => (document.getElementById(i) as HTMLSelectElement).value;
