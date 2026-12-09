@@ -763,9 +763,10 @@ export class RevenueTab {
         !i.userReason &&
         Math.abs(i.g[0] - i.b[0]) + Math.abs(i.g[1] - i.b[1]) > r.tol,
     ).length;
+    const PW = r.quarterly ? 'quarter' : 'month';
     const mine = r.items.filter(i => i.userReason).length;
-    const kpis = `<div class="kpis">${kp('Books', r.books.turnover[s], `turnover, ${lab}`)}${kp('GSTR-1', r.g1Turnover[s], `${lab}`)}${kp('GSTR-3B', r.tbTotal[s], `Table 3.1, ${r.months.filter(m => m.tbt).length} month(s)`)}
-      ${kp('GSTR-1 − books', d1, `${r.st1.filter(l => l.kind === 'line').length} reason(s)`, Math.abs(d1) > r.tol ? 'warn' : 'ok')}${r.months.some(m => m.tbt) ? kp('3B − GSTR-1', d2, 'see GSTR-1 → 3B', Math.abs(d2) > r.tol ? 'warn' : 'ok') : kp('3B − GSTR-1', 0, 'no GSTR-3B loaded', 'tot')}
+    const kpis = `<div class="kpis">${kp('Books', r.books.turnover[s], `turnover, ${lab}`)}${kp('GSTR-1', r.g1Turnover[s], `${lab}`)}${kp('GSTR-3B', r.tbTotal[s], `Table 3.1, ${r.periods.filter(m => m.tbt).length} ${PW}(s)`)}
+      ${kp('GSTR-1 − books', d1, `${r.st1.filter(l => l.kind === 'line').length} reason(s)`, Math.abs(d1) > r.tol ? 'warn' : 'ok')}${r.periods.some(m => m.tbt) ? kp('3B − GSTR-1', d2, 'see GSTR-1 → 3B', Math.abs(d2) > r.tol ? 'warn' : 'ok') : kp('3B − GSTR-1', 0, 'no GSTR-3B loaded', 'tot')}
       ${kp('Not explained', r2(unx1 + unx2), `${open} entr${open === 1 ? 'y' : 'ies'} to look at · ${mine} with your reason`, Math.abs(unx1 + unx2) > r.tol ? 'bad' : 'ok')}</div>`;
     // quick read: how much of each difference is explained, and the months to look at first
     const explained = (lines: StLine[], unx: number) => {
@@ -775,37 +776,37 @@ export class RevenueTab {
     const tone = (p: number) => (p >= 99 ? 'ok' : p >= 80 ? 'warn' : 'bad');
     const e1 = explained(r.st1, unx1),
       e2 = explained(r.st2, unx2);
-    const hasTb = r.months.some(m => m.tbt);
-    const worst = r.months
+    const hasTb = r.periods.some(m => m.tbt);
+    const worst = r.periods
       .map(m => ({ m, a: r2(m.g1[s] - m.books[s]), b: m.tb ? r2(m.tb[s] - m.g1[s]) : 0 }))
       .filter(x => Math.abs(x.a) + Math.abs(x.b) > r.tol)
       .sort((x, y) => Math.abs(y.a) + Math.abs(y.b) - (Math.abs(x.a) + Math.abs(x.b)))
       .slice(0, 5)
       .map(x => ({
-        label: ymLabel(x.m.ym),
+        label: x.m.label,
         sub: `GSTR-1 − books ${fmt(x.a)}${hasTb ? ` · 3B − GSTR-1 ${fmt(x.b)}` : ''}`,
         val: Math.abs(x.a) + Math.abs(x.b),
       }));
     const glance = `<div class="dash-grid">${meter('Books to GSTR-1 explained', e1, `${r.st1.filter(l => l.kind === 'line' && l.code !== 'unx').length} reason(s) found`, tone(e1))}
       ${hasTb ? meter('GSTR-1 to GSTR-3B explained', e2, `${r.st2.filter(l => l.kind === 'line' && l.code !== 'unx').length} reason(s) found`, tone(e2)) : meter('GSTR-1 to GSTR-3B explained', 0, 'no GSTR-3B loaded', 'warn')}
-      ${ranked('Months to look at first (size of the gap)', worst, 'Every month agrees.')}</div>`;
+      ${ranked(`${PW === 'quarter' ? 'Quarters' : 'Months'} to look at first (size of the gap)`, worst, `Every ${PW} agrees.`)}</div>`;
     // grouped bars per month: books, GSTR-1, 3B
     const ser = [
-      { name: 'Books', color: '#4552B0', v: (m: (typeof r.months)[number]) => m.books[s] },
-      { name: 'GSTR-1', color: '#1F9E89', v: (m: (typeof r.months)[number]) => m.g1[s] },
-      { name: 'GSTR-3B', color: '#E08A1E', v: (m: (typeof r.months)[number]) => (m.tb ? m.tb[s] : 0) },
+      { name: 'Books', color: '#4552B0', v: (m: (typeof r.periods)[number]) => m.books[s] },
+      { name: 'GSTR-1', color: '#1F9E89', v: (m: (typeof r.periods)[number]) => m.g1[s] },
+      { name: 'GSTR-3B', color: '#E08A1E', v: (m: (typeof r.periods)[number]) => (m.tb ? m.tb[s] : 0) },
     ];
     const W = 760,
       H = 220,
       padL = 64,
       padB = 26,
       padT = 10;
-    const vals = r.months.flatMap(m => ser.map(x => x.v(m)));
+    const vals = r.periods.flatMap(m => ser.map(x => x.v(m)));
     const max = Math.max(1, ...vals),
       min = Math.min(0, ...vals);
     const y = (v: number) => padT + ((max - v) / (max - min)) * (H - padT - padB);
-    const gw = (W - padL - 8) / 12,
-      bw = Math.min(16, (gw - 10) / 3);
+    const gw = (W - padL - 8) / Math.max(1, r.periods.length),
+      bw = Math.min(r.quarterly ? 30 : 16, (gw - 10) / 3);
     const ticks = [0, 0.25, 0.5, 0.75, 1].map(t => min + (max - min) * t);
     const short = (v: number) =>
       Math.abs(v) >= 1e7
@@ -813,7 +814,7 @@ export class RevenueTab {
         : Math.abs(v) >= 1e5
           ? `${r2(v / 1e5)} L`
           : inr(Math.round(v)).replace(/\.00$/, '');
-    const bars = r.months
+    const bars = r.periods
       .map((m, i) => {
         const x0 = padL + i * gw + (gw - 3 * bw - 4) / 2;
         return (
@@ -822,28 +823,28 @@ export class RevenueTab {
               const v = sr.v(m),
                 top = y(Math.max(v, 0)),
                 h = Math.max(0, Math.abs(y(v) - y(0)));
-              return `<rect x="${x0 + k * (bw + 2)}" y="${top}" width="${bw}" height="${h}" rx="2" fill="${sr.color}"><title>${ymLabel(m.ym)} · ${sr.name}: ${inr(v)}${sr.name === 'GSTR-3B' && !m.tb ? ' (3B not loaded)' : ''}</title></rect>`;
+              return `<rect x="${x0 + k * (bw + 2)}" y="${top}" width="${bw}" height="${h}" rx="2" fill="${sr.color}"><title>${m.label} · ${sr.name}: ${inr(v)}${sr.name === 'GSTR-3B' && !m.tb ? ' (3B not loaded)' : ''}</title></rect>`;
             })
-            .join('') + `<text x="${padL + i * gw + gw / 2}" y="${H - 8}" text-anchor="middle" class="ax">${ymLabel(m.ym)}</text>`
+            .join('') + `<text x="${padL + i * gw + gw / 2}" y="${H - 8}" text-anchor="middle" class="ax">${m.label}</text>`
         );
       })
       .join('');
-    const chart = `<div class="rvchart"><div class="legend">${ser.map(x => `<span><i style="background:${x.color}"></i>${x.name}</span>`).join('')}<span class="muted">by month, ${lab} (books by invoice date, returns by return period)</span></div>
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Monthly ${lab}: books, GSTR-1 and GSTR-3B">${ticks.map(t => `<line x1="${padL}" x2="${W - 4}" y1="${y(t)}" y2="${y(t)}" class="gl"/><text x="${padL - 6}" y="${y(t) + 4}" text-anchor="end" class="ax">${short(t)}</text>`).join('')}<line x1="${padL}" x2="${W - 4}" y1="${y(0)}" y2="${y(0)}" class="zl"/>${bars}</svg></div>`;
+    const chart = `<div class="rvchart"><div class="legend">${ser.map(x => `<span><i style="background:${x.color}"></i>${x.name}</span>`).join('')}<span class="muted">by ${PW}, ${lab} (books by invoice date, returns by return period${r.quarterly ? '; quarterly filer, so each bar is a quarter' : ''})</span></div>
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${r.quarterly ? 'Quarterly' : 'Monthly'} ${lab}: books, GSTR-1 and GSTR-3B">${ticks.map(t => `<line x1="${padL}" x2="${W - 4}" y1="${y(t)}" y2="${y(t)}" class="gl"/><text x="${padL - 6}" y="${y(t) + 4}" text-anchor="end" class="ax">${short(t)}</text>`).join('')}<line x1="${padL}" x2="${W - 4}" y1="${y(0)}" y2="${y(0)}" class="zl"/>${bars}</svg></div>`;
     let run1 = 0,
       run2 = 0;
-    const table = `<div class="tablewrap"><table class="fl"><tr><th>Month</th><th class="r">Books</th><th class="r">GSTR-1</th><th class="r">GSTR-3B</th><th class="r">GSTR-1 − books</th><th class="r">Running</th><th class="r">3B − GSTR-1</th><th class="r">Running</th><th class="r">B2CS vs books B2C</th></tr>
-      ${r.months
+    const table = `<div class="tablewrap"><table class="fl"><tr><th>${r.quarterly ? 'Quarter' : 'Month'}</th><th class="r">Books</th><th class="r">GSTR-1</th><th class="r">GSTR-3B</th><th class="r">GSTR-1 − books</th><th class="r">Running</th><th class="r">3B − GSTR-1</th><th class="r">Running</th><th class="r">B2CS vs books B2C</th></tr>
+      ${r.periods
         .map(m => {
           const a = r2(m.g1[s] - m.books[s]),
             b = m.tb ? r2(m.tb[s] - m.g1[s]) : 0;
           run1 = r2(run1 + a);
           run2 = r2(run2 + b);
           const b2c = r2(m.b2cG1[s] - m.b2cBooks[s]);
-          return `<tr><td>${ymLabel(m.ym)}</td><td class="r">${fmt(m.books[s])}</td><td class="r">${fmt(m.g1[s])}</td><td class="r">${m.tb ? fmt(m.tb[s]) : '<span class="muted">not loaded</span>'}</td><td class="r ${Math.abs(a) > r.tol ? 'neg' : ''}">${fmt(a)}</td><td class="r muted">${fmt(run1)}</td><td class="r ${Math.abs(b) > r.tol ? 'neg' : ''}">${m.tb ? fmt(b) : ''}</td><td class="r muted">${fmt(run2)}</td><td class="r ${Math.abs(b2c) > r.tol ? 'neg' : ''}">${fmt(b2c)}</td></tr>`;
+          return `<tr><td>${m.label}</td><td class="r">${fmt(m.books[s])}</td><td class="r">${fmt(m.g1[s])}</td><td class="r">${m.tb ? fmt(m.tb[s]) : '<span class="muted">not loaded</span>'}</td><td class="r ${Math.abs(a) > r.tol ? 'neg' : ''}">${fmt(a)}</td><td class="r muted">${fmt(run1)}</td><td class="r ${Math.abs(b) > r.tol ? 'neg' : ''}">${m.tb ? fmt(b) : ''}</td><td class="r muted">${fmt(run2)}</td><td class="r ${Math.abs(b2c) > r.tol ? 'neg' : ''}">${fmt(b2c)}</td></tr>`;
         })
         .join('')}
-      <tr class="tot"><td>Year</td><td class="r">${fmt(r.books.turnover[s])}</td><td class="r">${fmt(r.g1Turnover[s])}</td><td class="r">${fmt(r.tbTotal[s])}</td><td class="r">${fmt(d1)}</td><td></td><td class="r">${fmt(r2(r.months.reduce((x, m) => x + (m.tb ? m.tb[s] - m.g1[s] : 0), 0)))}</td><td></td><td class="r">${fmt(r2(r.months.reduce((x, m) => x + m.b2cG1[s] - m.b2cBooks[s], 0)))}</td></tr></table></div>
+      <tr class="tot"><td>Year</td><td class="r">${fmt(r.books.turnover[s])}</td><td class="r">${fmt(r.g1Turnover[s])}</td><td class="r">${fmt(r.tbTotal[s])}</td><td class="r">${fmt(d1)}</td><td></td><td class="r">${fmt(r2(r.periods.reduce((x, m) => x + (m.tb ? m.tb[s] - m.g1[s] : 0), 0)))}</td><td></td><td class="r">${fmt(r2(r.periods.reduce((x, m) => x + m.b2cG1[s] - m.b2cBooks[s], 0)))}</td></tr></table></div>
       <p class="muted" style="margin:6px 0 0">A difference that reverses in a later month of the year is timing: it shows here but not in the statements below${r.timing.count ? ` (${r.timing.count} invoice(s) booked in one month and reported in another, taxable ${fmt(r.timing.amt[0])})` : ''}.</p>`;
     const checks = r.checks.length
       ? `<ul class="warns">${r.checks.map(x => `<li class="warn-${x.level}">${esc(x.msg)}</li>`).join('')}${r.notes.map(n => `<li class="warn-warn">${esc(n)}</li>`).join('')}</ul>`
@@ -891,7 +892,7 @@ export class RevenueTab {
       '<p class="muted" style="margin:6px 0 0">Add / less is the change needed to go from the books figure to the GSTR-1 figure. Reasons come from the matching; where you picked a reason for an entry, yours is used.</p>';
     $('rvSt2').innerHTML =
       this.stTable(r.st2, false) +
-      `<p class="muted" style="margin:6px 0 0">Year totals of the months with a 3B loaded. A month's shortfall made good in a later month of the year cancels out here (see the month table above).</p>` +
+      `<p class="muted" style="margin:6px 0 0">Year totals of the ${r.quarterly ? 'quarters' : 'months'} with a 3B loaded. A month's shortfall made good in a later month of the year cancels out here (see the month table above).</p>` +
       this.guide(['portal'], 'How to download GSTR-1 and GSTR-3B');
     $('rvSt1')
       .querySelectorAll('button[data-show]')
