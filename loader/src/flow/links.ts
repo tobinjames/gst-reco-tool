@@ -77,6 +77,7 @@ import { HEADS, type Head } from './types';
 import { ymLabel, type Inputs, type BEntry } from './engine';
 import type { Itc3 } from './itc3';
 import { tableOfKey } from '../revenue/engine';
+import { nz, r2, ymOfPeriod } from '../util';
 
 export type LinkKind = 'ok' | 'diff' | 'miss' | 'none' | 'res';
 export interface EntryLink {
@@ -132,10 +133,7 @@ const nk = (x: unknown) =>
     .replace(/[^a-z0-9]/gi, '')
     .toLowerCase()
     .replace(/^0+/, '');
-const r2 = (x: number) => Math.round(x * 100) / 100;
-const num = (v: any) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
 const fmt = (x: number) => x.toLocaleString('en-IN', { maximumFractionDigits: 2 });
-const ymOfPeriod = (p: string) => (/^\d{6}$/.test(p) ? `${p.slice(2)}-${p.slice(0, 2)}` : '');
 const ymOfAny = (d: any): string => {
   if (typeof d === 'number' && d > 20000) return new Date(Math.round((d - 25569) * 86400000)).toISOString().slice(0, 7);
   const s = String(d ?? '');
@@ -180,10 +178,10 @@ export function buildLinks(r: Pick<Result, 'books' | 'portal' | 'months'>, inp: 
       const m = ymOfPeriod(String(x[7]));
       const sg = ['4I', '4L', '5H', '5K'].includes(String(x[0])) ? -1 : 1;
       if (t && t !== 'RCM' && m)
-        for (const h of HEADS) g1MH.set(`${m}|${h}`, r2((g1MH.get(`${m}|${h}`) || 0) + sg * num(x[hIdx[h]])));
+        for (const h of HEADS) g1MH.set(`${m}|${h}`, r2((g1MH.get(`${m}|${h}`) || 0) + sg * nz(x[hIdx[h]])));
       const no = nk(x[10]);
       if (no && ['B2B', 'B2BA', 'B2CL', 'B2CLA', 'EXP', 'EXPA', 'CDNR', 'CDNRA', 'CDNUR', 'CDNURA'].includes(String(x[8]))) {
-        const tax = HEADS.reduce((s, h) => s + Math.abs(num(x[hIdx[h]])), 0);
+        const tax = HEADS.reduce((s, h) => s + Math.abs(nz(x[hIdx[h]])), 0);
         const o = g1Doc.get(no);
         g1Doc.set(no, { tax: r2((o?.tax || 0) + tax), period: String(x[7]), no: String(x[10]) });
       }
@@ -194,16 +192,16 @@ export function buildLinks(r: Pick<Result, 'books' | 'portal' | 'months'>, inp: 
     for (const x of src.salesReg) {
       if (!x) continue;
       const k = nk(x[1]);
-      const tax = HEADS.reduce((s, h) => s + num(x[sIdx[h]]), 0);
+      const tax = HEADS.reduce((s, h) => s + nz(x[sIdx[h]]), 0);
       if (k) salesDoc.set(k, r2((salesDoc.get(k) || 0) + Math.abs(tax)));
       const m = ymOfAny(x[0]);
-      if (m) for (const h of HEADS) salesMH.set(`${m}|${h}`, r2((salesMH.get(`${m}|${h}`) || 0) + num(x[sIdx[h]])));
+      if (m) for (const h of HEADS) salesMH.set(`${m}|${h}`, r2((salesMH.get(`${m}|${h}`) || 0) + nz(x[sIdx[h]])));
     }
   const purMH = new Map<string, number>();
   if (src.purReg)
     for (const x of src.purReg) {
       const m = x ? ymOfAny(x[0]) : '';
-      if (m) for (const h of HEADS) purMH.set(`${m}|${h}`, r2((purMH.get(`${m}|${h}`) || 0) + num(x[pIdx[h]])));
+      if (m) for (const h of HEADS) purMH.set(`${m}|${h}`, r2((purMH.get(`${m}|${h}`) || 0) + nz(x[pIdx[h]])));
     }
 
   // ---- books: sales vouchers (grouped) linked to GSTR-1 / sales register invoices

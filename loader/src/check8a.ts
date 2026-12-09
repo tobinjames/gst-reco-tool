@@ -1,13 +1,9 @@
 // Portal GSTR-9 Table 8A download (API "Get 8A Details", v4.0 from Jul 2026 carries itcDtls = the ITC the portal counts per
 // document) compared document by document with what this tool counts in 8A (RAW_2B rows keyed 8A / 8A+8C).
-import { n, r2 } from './util';
+import { n, r2, normNo } from './util';
 
 export const CHECK_8A = 'Check_8A';
 const SECTIONS = ['b2b', 'b2ba', 'cdn', 'cdna', 'ecom', 'ecoma'] as const;
-const docNo = (s: any) =>
-  String(s ?? '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
 
 export function isPortal8A(j: any) {
   const d = j?.data ?? j;
@@ -50,7 +46,7 @@ export function processPortal8A(j: any): { docs: Doc8A[]; gstin: string; fy: str
             ? [abs(x.iamt), abs(x.camt), abs(x.samt), abs(x.csamt)]
             : [0, 0, 0, 0];
         docs.push({
-          id: `${isNote ? 'N' : 'I'}|${s.stin}|${docNo(no)}`,
+          id: `${isNote ? 'N' : 'I'}|${s.stin}|${normNo(no)}`,
           section: sec.toUpperCase(),
           ctin: String(s.stin ?? ''),
           name: '',
@@ -77,7 +73,7 @@ export function compare8A(
     const key = String(r[0] ?? '');
     if (key !== '8A' && key !== '8A+8C') continue;
     const type = String(r[12]);
-    const id = `${type === 'INV' ? 'I' : 'N'}|${r[10]}|${docNo(r[13])}`;
+    const id = `${type === 'INV' ? 'I' : 'N'}|${r[10]}|${normNo(r[13])}`;
     const t = tool.get(id) ?? {
       section: String(r[9]),
       ctin: String(r[10]),

@@ -3,7 +3,7 @@
 // books + journals vs portal. Built on the engine's month-wise cells (engine.ts) so every figure ties to the lines.
 import { AccType, Block, HEADS, INTERNAL, UNMAPPED, Ym, bucketOf } from './types';
 import { HEAD_KEYS, HeadK, Inputs, Result, blockOfType, ymLabel } from './engine';
-import { inr } from '../util';
+import { inr, r2 } from '../util';
 
 export type Kind = 'invoice' | 'itc' | 'journal' | 'setup';
 export interface Comp {
@@ -100,7 +100,6 @@ export interface Year {
 }
 
 const zero = (): Record<HeadK, number> => ({ IGST: 0, CGST: 0, SGST: 0, CESS: 0, ALL: 0 });
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const nz = (x: number) => Math.abs(x) > 0.5;
 const tot = (a: Record<HeadK, number>) => r2(HEAD_KEYS.reduce((s, h) => s + a[h], 0));
 const fmt = inr;

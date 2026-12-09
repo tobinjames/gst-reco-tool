@@ -5,7 +5,7 @@ import { HEADS, Head, Ym } from './types';
 import { BEntry, Inputs, Result, ymLabel } from './engine';
 import { contraOf } from './books';
 import { DEFAULT_MATCH, MatchOptions, reconPurchases, toDate } from '../recon';
-import { fyShift } from '../util';
+import { fyShift, r2, ymOfPeriod } from '../util';
 import { isSuperseded } from '../gstr2b';
 
 export type H4 = Record<Head, number>;
@@ -55,12 +55,10 @@ export interface Itc3 {
   b2bMH: Map<string, number>;
 }
 const z4 = (): H4 => ({ IGST: 0, CGST: 0, SGST: 0, CESS: 0 });
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const t4 = (a: H4) => r2(HEADS.reduce((s, h) => s + a[h], 0));
 const add = (a: H4, b: H4, k = 1) => {
   for (const h of HEADS) a[h] = r2(a[h] + b[h] * k);
 };
-const ymOfPeriod = (p: string) => (/^\d{6}$/.test(p) ? `${p.slice(2)}-${p.slice(0, 2)}` : '');
 const ymOfDd = (d: string) => (/^\d{2}-\d{2}-\d{4}$/.test(d) ? `${d.slice(6)}-${d.slice(3, 5)}` : '');
 
 /** raw2b: RAW_2B rows (as build.ts writes them); register: normalised Books_Purchase rows */

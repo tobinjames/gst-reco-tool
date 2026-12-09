@@ -4,19 +4,9 @@
 //   Cash and liability: "<Head> Amount Debited / Credited" groups with Tax / Interest / Penalty / Fee / Others / Total under each, then "<Head> Balance" groups.
 //   Credit ledger: "Credit / Debit" and "Balance Available" groups with Integrated / Central / State / CESS / Total under each.
 import { COMPONENTS, Component, HEADS, Head, PortalKind, PortalLedger, PortalLine, Ym, r2, zeroHeads } from './types';
+import { txt, low, MON3_LOWER, ymOfDate, ymOfPeriod, n } from '../util';
 
-const txt = (v: any) =>
-  String(v ?? '')
-    .replace(/\s+/g, ' ')
-    .trim();
-const low = (v: any) => txt(v).toLowerCase();
-const num = (v: any) => {
-  if (typeof v === 'number') return v;
-  const s = txt(v).replace(/,/g, '');
-  if (!s || s === '-') return 0;
-  const x = parseFloat(s);
-  return isFinite(x) ? x : 0;
-};
+const num = n;
 const headOf = (s: string): Head | null =>
   /integrated|igst/.test(s)
     ? 'IGST'
@@ -27,7 +17,6 @@ const headOf = (s: string): Head | null =>
         : /cess/.test(s)
           ? 'CESS'
           : null;
-const MON3 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
 /** dd/mm/yyyy, dd-mm-yyyy, Excel serial → dd-mm-yyyy */
 export function ddmmyyyy(v: any): string {
@@ -44,27 +33,12 @@ export function ddmmyyyy(v: any): string {
   if (m) return `${m[3]}-${m[2]}-${m[1]}`;
   m = s.match(/^(\d{1,2})[-/ ]([A-Za-z]{3})[A-Za-z]*[-/ ,]*(\d{2,4})$/);
   if (m) {
-    const mi = MON3.indexOf(m[2].toLowerCase());
+    const mi = MON3_LOWER.indexOf(m[2].toLowerCase());
     if (mi >= 0) return `${m[1].padStart(2, '0')}-${String(mi + 1).padStart(2, '0')}-${m[3].length === 2 ? '20' + m[3] : m[3]}`;
   }
   return '';
 }
-export const ymOfDate = (d: string): Ym => {
-  const m = d.match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  return m ? `${m[3]}-${m[2]}` : '';
-};
-/** "Jan-26", "January 2026", "012026", "01/2026" → 2026-01 */
-export function ymOfPeriod(v: any): Ym | '' {
-  const s = low(v);
-  let m = s.match(/^([a-z]{3})[a-z]*[-/ ']*(\d{2}|\d{4})$/);
-  if (m) {
-    const mi = MON3.indexOf(m[1]);
-    if (mi >= 0) return `${m[2].length === 2 ? '20' + m[2] : m[2]}-${String(mi + 1).padStart(2, '0')}`;
-  }
-  m = s.match(/^(\d{2})[-/]?(\d{4})$/);
-  if (m && +m[1] >= 1 && +m[1] <= 12) return `${m[2]}-${m[1]}`;
-  return '';
-}
+export { ymOfDate, ymOfPeriod };
 /** return ARNs (AA + state code + MMYY + …) carry the tax period */
 export const ymOfArn = (ref: string): Ym | '' => {
   const m = ref.match(/^AA\d{2}(\d{2})(\d{2})/);

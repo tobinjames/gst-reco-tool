@@ -5,7 +5,7 @@ import type { BookFile, BookLine } from '../flow/types';
 import { guessAccount, headOfName, isGstName } from '../flow/books';
 import { AccMap, GlCtl, LedgerInfo, effectiveAccMap, ledgerMasterMap, voucherKey } from '../glpurchases';
 import { serial } from '../xlsxbook';
-import { fyOfDate, r2 } from '../util';
+import { alnumKey, fyOfDate, r2 } from '../util';
 
 /** what a revenue ledger holds */
 export type RevClass = 'taxable' | 'export' | 'exempt' | 'nongst' | 'nosupply' | 'none';
@@ -87,11 +87,6 @@ export interface GlSaleVoucher {
   narration: string;
 }
 
-const norm = (s: string) =>
-  String(s || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
 const DEBTOR_GROUP = /debtor|customer|receivable|sundry/i;
 const NOT_CUSTOMER_GROUP = /bank|cash|duties|tax|tds|tcs|provision|loan|capital|salary|staff/i;
 const NOT_VOUCHER = /\b(purchase|payment|receipt|contra|debit note)\b/i;
@@ -183,7 +178,7 @@ export function glDocs(
             l.account,
             (a = {
               name: l.account,
-              group: mm.get(norm(l.account))?.group || l.accGroup || '',
+              group: mm.get(alnumKey(l.account))?.group || l.accGroup || '',
               vouchers: 0,
               dr: 0,
               cr: 0,
@@ -216,7 +211,7 @@ export function glDocs(
     // the customer: a ledger of a debtor group (ledger master), else the party on the voucher, else the largest other debit
     const others = (l: BookLine) => !isGstAcc(l.account) && !clsOf(l.account);
     const debtor = vl.filter(others).find(l => {
-      const g = mm.get(norm(l.account))?.group ?? '';
+      const g = mm.get(alnumKey(l.account))?.group ?? '';
       return g && DEBTOR_GROUP.test(g) && !NOT_CUSTOMER_GROUP.test(g.replace(/sundry debtors?/i, ''));
     });
     const f = vl[0];
@@ -297,7 +292,7 @@ export function glDocs(
         .sort((a, b) => b.dr - a.dr)
         .map(l => l.account)[0] ||
       '';
-    const gstin = mm.get(norm(party))?.gstin ?? '';
+    const gstin = mm.get(alnumKey(party))?.gstin ?? '';
     sv.party = party;
     sv.outcome = review ? 'review' : 'invoice';
     sv.reason = review

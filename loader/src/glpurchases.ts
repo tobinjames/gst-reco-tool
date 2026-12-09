@@ -4,6 +4,7 @@
 // An optional ledger master (ledger, group, GSTIN) says which ledgers are suppliers and gives their GSTIN.
 import { AccHead, AccType, BookFile, BookLine, Head } from './flow/types';
 import { accountsOf, contraOf, guessAccount, headOfName, isGstName } from './flow/books';
+import { alnumKey, r2, GSTIN_RE } from './util';
 
 export interface LedgerInfo {
   name: string;
@@ -25,13 +26,6 @@ export interface GlPurchases {
   dumpInput: number;
 }
 
-const r2 = (x: number) => Math.round(x * 100) / 100;
-const norm = (s: string) =>
-  String(s || '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-
 /** vouchers that never carry purchase ITC */
 const NOT_PURCHASE = /\b(sales?|receipt|export|proforma|credit note|invoice - sales)\b/i;
 /** ledger names that are not suppliers (tax, salary, TDS, refund accounts) when no ledger master says otherwise */
@@ -41,7 +35,7 @@ const NOT_SUPPLIER_GROUP = /bank|cash|salary|salaries|staff|employee|loan|capita
 
 export function ledgerMasterMap(list: LedgerInfo[]) {
   const m = new Map<string, LedgerInfo>();
-  for (const l of list) m.set(norm(l.name), l);
+  for (const l of list) m.set(alnumKey(l.name), l);
   return m;
 }
 
@@ -155,7 +149,7 @@ export function purchasesFromGl(
       (byV.get(k) || byV.set(k, []).get(k)!).push(l);
     }
   }
-  const groupOf = (acc: string, group: string) => mm.get(norm(acc))?.group || group || '';
+  const groupOf = (acc: string, group: string) => mm.get(alnumKey(acc))?.group || group || '';
   const supplierRank = (acc: string, group: string): number => {
     const r = roles[acc];
     if (r === 'supplier') return 4;
@@ -323,7 +317,7 @@ export function purchasesFromGl(
     v.rcm = rcm;
     v.blocked = blocked;
     v.asset = asset;
-    const info = mm.get(norm(supplier));
+    const info = mm.get(alnumKey(supplier));
     if (!info?.gstin) out.noGstin++;
     const nk = (x: string) =>
       x
@@ -384,7 +378,6 @@ export function parseLedgerMaster(rows: any[][]): LedgerInfo[] | null {
       .replace(/[^a-z0-9/ ]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-  const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/;
   for (let i = 0; i < Math.min(15, rows.length); i++) {
     const H = (rows[i] || []).map(k);
     const nm = H.findIndex(h =>

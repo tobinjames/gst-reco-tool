@@ -5,7 +5,7 @@ import { xmlEsc } from './util';
 /** a value, or { f } for a formula (written without a cached value; the workbook recalculates on open) */
 export type V = string | number | null | undefined | { f: string };
 const esc = xmlEsc;
-const colNum = (c: string) => c.split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
+export const colNum = (c: string) => c.split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
 export const colLetter = (n: number) => {
   let s = '';
   while (n > 0) {

@@ -1,3 +1,4 @@
+import { normNo } from './util';
 // Supplier name matching: books rows without a GSTIN → GSTIN from GSTR-2B, by approximate supplier name.
 // Exact (normalised) names are applied automatically; approximate ones are suggested and applied only when the user confirms.
 
@@ -11,10 +12,6 @@ export const nameKey = (n: any) =>
     .split(/\s+/)
     .filter(w => w && !['PRIVATE', 'PVT', 'LIMITED', 'LTD', 'LLP', 'CO', 'COMPANY', 'THE', 'MS', 'P', 'AND'].includes(w))
     .join(' ');
-const normNo = (s: any) =>
-  String(s ?? '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
 
 export interface Supplier2B {
   gstin: string;

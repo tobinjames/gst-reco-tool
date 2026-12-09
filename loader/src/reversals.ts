@@ -4,6 +4,7 @@
 import { readRows } from './integrity';
 import { Reader } from './xlsx';
 import { treatByLabel } from './gstr9cat';
+import { n } from './util';
 
 export interface ReversalLine {
   /** MM/YYYY */
@@ -15,7 +16,7 @@ export interface ReversalLine {
   amt: number[];
   source: 'Reversals' | 'Rule42';
 }
-const num = (v: any) => (typeof v === 'number' && isFinite(v) ? v : +v || 0);
+const num = n;
 
 /** the reversal lines of a saved ITC workpaper (B2 layout); [] when it has none (or is an older workbook without the sheets) */
 export async function readReversals(rd: Reader): Promise<{ lines: ReversalLine[]; warns: string[] }> {

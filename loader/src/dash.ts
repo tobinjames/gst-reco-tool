@@ -1,9 +1,8 @@
 // Shared pieces of the dashboards ("At a glance" cards): tiles, a progress meter, stacked monthly bars, a ranked list.
 // Styled with the .kpi / .rvchart rules in index.html plus the .dash-* rules next to them. Plain strings, no state.
-import { esc, inr } from './util';
+import { esc, inr, r2 } from './util';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'tot' | '';
-const r2 = (x: number) => Math.round(x * 100) / 100;
 
 /** a whole-rupee figure shortened for axes and labels: 12.5 L, 3.2 Cr */
 export const short = (v: number) =>

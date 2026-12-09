@@ -9,21 +9,11 @@ import { DEFAULT_MATCH, KeepApart, Manual, MatchOptions, normNo, reconSales, toD
 import type { ThreeB } from '../gstr3b';
 import type { Cell } from '../register';
 import { REV_CLASS_LABEL, RevClass } from './ledgers';
-import { RawRow, fyOfDate, fyOfPeriod, fyShift, r2 } from '../util';
+import { monthsOf, ymLabel } from '../flow/types';
+import { fyOfDate, fyOfPeriod, fyShift, nz, r2, RawRow, ymOfDate, ymOfPeriod } from '../util';
 
 export type Ym = string; // YYYY-MM
-export const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const ymLabel = (ym: Ym) => (ym ? `${MON3[+ym.slice(5) - 1]}-${ym.slice(2, 4)}` : '');
-export const ymOfPeriod = (p: string): Ym => (p && /^\d{6}$/.test(p) ? `${p.slice(2)}-${p.slice(0, 2)}` : '');
-export const ymOfDate = (d: string): Ym => {
-  const m = String(d).match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  return m ? `${m[3]}-${m[2]}` : '';
-};
-export const monthsOf = (fy: string): Ym[] =>
-  [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(
-    m => `${m >= 4 ? fy.slice(0, 4) : +fy.slice(0, 4) + 1}-${String(m).padStart(2, '0')}`,
-  );
-
+export { monthsOf, ymLabel, ymOfDate, ymOfPeriod };
 // ---------------------------------------------------------------- reasons
 export type ReasonCode =
   | 'NOT_REPORTED'
@@ -276,7 +266,6 @@ export function tableOfKey(key: string): Table | 'ADV' | 'RCM' | null {
 }
 const NEG = new Set(['4I', '4L', '5H', '5K']);
 const taxOf = (a: number[]) => r2(a[1] + a[2] + a[3] + a[4]);
-const nz = (v: unknown) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
 
 export interface MonthRow {
   ym: Ym;

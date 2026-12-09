@@ -4,7 +4,7 @@
 import ROWMAP from './rowmap.json';
 import { Reader } from './xlsx';
 import { Evaluator, Unsupported } from './miniformula';
-import { esc, inr } from './util';
+import { esc, inr, r2 } from './util';
 import { tile, statusLine } from './dash';
 
 const COLS = {
@@ -20,7 +20,6 @@ const SRC_LABEL: Record<Src, string> = {
   books: 'As per books',
   final: 'To be filed',
 };
-const R2 = (x: number) => Math.round(x * 100) / 100;
 
 export interface D9Row {
   key: string;
@@ -173,7 +172,7 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
       const v = await Promise.all(COLS[s].map(c => cell(sheet, c + row)));
       vals[s] = v.every(x => x === null)
         ? null
-        : { tx: v[0] ?? 0, tax: R2(v.slice(1).reduce<number>((a, x) => a + (x ?? 0), 0)) };
+        : { tx: v[0] ?? 0, tax: r2(v.slice(1).reduce<number>((a, x) => a + (x ?? 0), 0)) };
     }
     const label = (await text(sheet, 'B' + row)) || key;
     const type = await text(sheet, 'C' + row);
@@ -193,7 +192,7 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
         level: status,
         area: areaOf(label),
         text: label,
-        value: R2((await cell('Checks', 'C' + r)) ?? 0),
+        value: r2((await cell('Checks', 'C' + r)) ?? 0),
         todo: await text('Checks', 'E' + r),
       });
   }
@@ -223,7 +222,7 @@ function tableHtml(rows: D9Row[], withTaxable: boolean) {
     .map(r => {
       const fin = r.vals.final;
       const ref = r.vals.books ?? r.vals.returns;
-      const gap = fin && ref ? R2(withTaxable ? fin.tx - ref.tx : fin.tax - ref.tax) : null;
+      const gap = fin && ref ? r2(withTaxable ? fin.tx - ref.tx : fin.tax - ref.tax) : null;
       return `<tr class="${r.total ? 'd9tot' : ''}"><td><b>${esc(r.key)}</b></td><td>${esc(r.label)}</td>${used
         .map(s => `<td class="r">${f(r.vals[s])}</td>`)
         .join(
