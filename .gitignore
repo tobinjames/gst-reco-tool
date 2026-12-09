@@ -12,3 +12,5 @@ Filing_*.xlsx
 Client_Pack_*
 *_Client_Confirmation*
 loader/test/private/
+loader/test-results/
+loader/playwright-report/
