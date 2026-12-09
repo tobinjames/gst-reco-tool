@@ -4,6 +4,7 @@
 // invoice no. of an expense is "Reference#" (or Zoho's own Entry Number). Those are worked out here into extra columns added at the
 // right of the sheet (headed "[JJ] …"), and the field mapping is pre-filled from the real Zoho column names.
 import { Mapping } from './register';
+import { r2 } from './util';
 
 const clean = (s: any) =>
   String(s ?? '')
@@ -30,7 +31,6 @@ const n = (v: any) => {
   const x = parseFloat(String(v ?? '').replace(/,/g, ''));
   return isFinite(x) ? x : 0;
 };
-const r2 = (x: number) => Math.round(x * 100) / 100;
 
 export interface ZohoPrep {
   kind: ZohoKind;

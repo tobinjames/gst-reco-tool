@@ -2,6 +2,7 @@
 // (Tally Ledger Vouchers, Zoho Account Transactions, Zoho Manual Journals, any "Date · Particulars · Vch type · Debit · Credit" layout), pick the GST accounts by name.
 import { AccHead, AccType, BookFile, BookLine, Head } from './types';
 import { ddmmyyyy } from './portal';
+import { r2 } from '../util';
 
 const txt = (v: any) =>
   String(v ?? '')
@@ -22,7 +23,6 @@ const num = (v: any) => {
   const x = parseFloat(s);
   return isFinite(x) ? (neg ? -x : x) : 0;
 };
-const r2 = (x: number) => Math.round(x * 100) / 100;
 
 /** vouchers that do not post to the books (Tally keeps them in the same dump) */
 export const NON_ACCOUNTING =

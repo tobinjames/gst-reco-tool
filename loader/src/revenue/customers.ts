@@ -7,6 +7,7 @@
 import { nameKey, nameScore } from '../suppliers';
 import { normNo } from '../recon';
 import type { RawRow } from '../util';
+import { r2 } from '../util';
 
 export interface G1Customer {
   gstin: string;
@@ -21,7 +22,6 @@ export interface G1Customer {
   tx: number;
 }
 const DOC = /^(B2B|B2BA|CDNR|CDNRA)$/;
-const r2 = (x: number) => Math.round(x * 100) / 100;
 
 /** customers (GSTINs) in GSTR-1 with their documents; names from the customer list and the books rows that carry a GSTIN */
 export function customersFromG1(

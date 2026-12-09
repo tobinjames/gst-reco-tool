@@ -136,4 +136,4 @@ export const INTERNAL = 'internal';
 export const UNMAPPED = 'unmapped';
 
 export const zeroHeads = (): Record<Head, number> => ({ IGST: 0, CGST: 0, SGST: 0, CESS: 0 });
-export const r2 = (x: number) => Math.round(x * 100) / 100;
+export { r2 } from '../util';

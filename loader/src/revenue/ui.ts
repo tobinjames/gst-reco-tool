@@ -245,7 +245,6 @@ export class RevenueTab {
   compareRows(): { rows: any[][]; unexplained: number } | null {
     const r = this.res;
     if (!r) return null;
-    const n2 = (v: number) => Math.round(v * 100) / 100;
     const items = [...r.items].sort(
       (a, b) =>
         REASONS.findIndex(x => x.code === a.reason) - REASONS.findIndex(x => x.code === b.reason) ||
@@ -265,12 +264,12 @@ export class RevenueTab {
       ymLabel(it.bYm),
       it.gSection,
       ymLabel(it.gYm),
-      it.hasB ? n2(it.b[0]) : 0,
-      it.hasB ? n2(it.b[1]) : 0,
-      n2(it.g[0]),
-      n2(it.g[1]),
-      it.reason === 'B2C' ? 0 : n2(it.g[0] - it.b[0]),
-      it.reason === 'B2C' ? 0 : n2(it.g[1] - it.b[1]),
+      it.hasB ? r2(it.b[0]) : 0,
+      it.hasB ? r2(it.b[1]) : 0,
+      r2(it.g[0]),
+      r2(it.g[1]),
+      it.reason === 'B2C' ? 0 : r2(it.g[0] - it.b[0]),
+      it.reason === 'B2C' ? 0 : r2(it.g[1] - it.b[1]),
       REASON[it.reason].label,
       ymLabel(it.kind === 'nil' ? (it.hasB ? it.cm : '') : it.b2cMonth),
       it.remark,
