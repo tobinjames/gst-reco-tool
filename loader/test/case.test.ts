@@ -12,20 +12,29 @@ const mk = () => newCase({ gstin: '27AABCS1234F1Z5', fy: '2025-26', name: 'Demo 
 // ---- commands do not touch the case they are given, and record history
 {
   const c0 = mk();
-  const c1 = addFiles(c0, [{ name: 'a.json', source: 'portal', periods: ['042025'], hash: 'h1', where: 'folder' }], 'tobin', T);
+  const c1 = addFiles(
+    c0,
+    [{ name: 'a.json', kind: 'GSTR-2B', source: 'portal', periods: ['042025'], hash: 'h1', where: 'folder' }],
+    'tobin',
+    T,
+  );
   assert.equal(c0.files.length, 0);
   assert.equal(c1.files.length, 1);
   assert.equal(c1.files[0].id, 'f1');
   assert.equal(
-    addFiles(c1, [{ name: 'a-copy.json', source: 'portal', periods: ['042025'], hash: 'h1', where: 'folder' }], 'tobin', T).files
-      .length,
+    addFiles(
+      c1,
+      [{ name: 'a-copy.json', kind: 'GSTR-2B', source: 'portal', periods: ['042025'], hash: 'h1', where: 'folder' }],
+      'tobin',
+      T,
+    ).files.length,
     1,
     'same content is not added twice',
   );
   const c2 = replaceFile(
     c1,
     'f1',
-    { name: 'a2.json', source: 'portal', periods: ['042025'], hash: 'h2', where: 'folder' },
+    { name: 'a2.json', kind: 'GSTR-2B', source: 'portal', periods: ['042025'], hash: 'h2', where: 'folder' },
     'tobin',
     T,
   );

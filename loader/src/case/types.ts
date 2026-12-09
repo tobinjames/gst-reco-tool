@@ -41,6 +41,8 @@ export type FileStatus = 'confirmed' | 'needs-confirmation' | 'excluded' | 'repl
 export interface FileRef {
   id: string;
   name: string;
+  /** what the tool read it as (GSTR-2B, Register...): for a portal file this is certain, for a books file it only words the check */
+  kind: string;
   /** 'portal' for a GSTN file, otherwise the books slot the person chose */
   source: string;
   periods: string[];

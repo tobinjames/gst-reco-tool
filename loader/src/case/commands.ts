@@ -20,9 +20,14 @@ export function newCase(client: Partial<Client> & { gstin: string; fy: string },
 }
 const log = (c: Case, e: CaseEvent): Case => ({ ...c, history: [...c.history, e] });
 
-export function addFiles(c: Case, refs: Omit<FileRef, 'id' | 'status'>[], by: string, at: string): Case {
+export function addFiles(
+  c: Case,
+  refs: (Omit<FileRef, 'id' | 'status'> & { status?: FileStatus })[],
+  by: string,
+  at: string,
+): Case {
   let n = c.files.length;
-  const added = refs.map(r => ({ ...r, id: `f${++n}`, status: 'confirmed' as FileStatus }));
+  const added = refs.map(r => ({ ...r, id: `f${++n}`, status: r.status ?? ('confirmed' as FileStatus) }));
   // the same content already in the case is not added twice
   const fresh = added.filter(a => !c.files.some(f => f.hash === a.hash && f.status !== 'replaced'));
   return log({ ...c, files: [...c.files, ...fresh] }, { at, by, what: 'files added', detail: fresh.map(f => f.name).join(', ') });
@@ -33,6 +38,15 @@ export function setFileStatus(c: Case, fileId: string, status: FileStatus, by: s
   return log(
     { ...c, files: c.files.map(x => (x.id === fileId ? { ...x, status } : x)) },
     { at, by, what: `file ${status}`, detail: f.name },
+  );
+}
+/** the person chose the books slot a file belongs to (or sets it right): the file becomes confirmed */
+export function setFileSource(c: Case, fileId: string, source: string, by: string, at: string): Case {
+  const f = c.files.find(x => x.id === fileId);
+  if (!f) throw new Error(`No file ${fileId} in the case`);
+  return log(
+    { ...c, files: c.files.map(x => (x.id === fileId ? { ...x, source, status: 'confirmed' as FileStatus } : x)) },
+    { at, by, what: 'file slot set', detail: `${f.name} → ${source}` },
   );
 }
 /** a new copy of a file takes the place of an old one: the old stays in the list as 'replaced' */
