@@ -20,12 +20,12 @@ One `Decision` record (`section`, `kind`, `key`, `value`, `by`, `at`, optional `
 | `jjrev:cls:<g>` | `revenue-class` | sales | ledger name | class | yes |
 | `jjrev:cust:<g>` | `customer-match` | sales | customer name | matched name | depends on spelling |
 | `jjflow:acc:<g>` | `books-account` | ledgers | account name | type / head | yes |
-| `jjflow:<g>:<fy>` `ov` | `line-change` | ledgers | `B:<file>#<row>` line id | the change | **positional**: breaks if a corrected export reorders rows |
+| `jjflow:<g>:<fy>` `ov` | `line-change` | ledgers | `B:<file>#<row>` line id | the change | **was positional**: now keyed by date, voucher type and no., account, party and amounts (`engine/ledgers/linekey.ts`); old keys are moved when the ledger loads |
 | `jjgl:<g>` `vouchers` | `voucher` | purchases | voucher signature | decision | yes |
 
 ## Rules of the migration (`case/legacy.ts`)
 
-- Keys are migrated exactly as they were. The positional ones are **not** remapped; a decision whose key no longer matches an item is reported as "no longer applies". Whether to give them stable keys is for Tobin to decide.
+- Keys are migrated exactly as they were, with one exception decided by Tobin: ledger line changes (`B:<file>#<row>`) are moved to a stable line key once the books ledger is loaded (the old decision is undone and a new one made, so the history shows it). A change whose line is no longer in the books is kept and reported as "no longer applies"; it is never applied to whatever now sits at that row. Sales reasons are keyed by invoice number (`B|I|<no>`), not by position, so they stay as they are.
 - Everything that is not a decision family stays in `setup.legacy`, keyed by its old store key, until a section takes it over: GL roles and periods, flow balances and months, column maps, file-type picks, audit lists, the list of workbooks already read back. Matching settings (`jjset:<tab>`) and ignored files (`jjign:<tab>`) have typed homes, and step notes become `notes`.
 - `toLegacyKeys(case)` rebuilds the browser-storage keys that engines and screens read today, so the old UI and the new case can run side by side. The test proves keys → case → keys changes nothing, for every family above.
 - A second workpaper of the same client and year adds to the same case; for an item in both, the later one wins.
