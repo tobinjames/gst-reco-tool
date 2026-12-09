@@ -76,7 +76,7 @@ Matching says whether 2B and books agree; the filed-return category says how the
 
 | Code | Step | Rule |
 | --- | --- | --- |
-| S-A | Category | Every books document has one sales category: B2B, B2CL, B2CS, Export (with or without payment), SEZ (with or without payment), Deemed export, Nil rated, Exempt, Non-GST, Not a supply. Source: the user; then the account class (ledger-dump route) or the register's type column; then GSTIN present = B2B, absent = B2C by value |
+| S-A | Category | Every books document has one sales category: B2B, B2CL, B2CS, Export (with or without payment), SEZ (with or without payment), Deemed export, Nil rated, Exempt, Non-GST, Not a supply. Source: the user; then the account class (ledger-dump route) or the register's type column; then GSTIN present = B2B; absent = B2CL or B2CS decided on invoice value against the B2CL threshold for the period (the tool may decide this on value alone) |
 | S-B | Customer GSTIN | In this order: the user's choice; customer list or chart of accounts; the same name carrying a GSTIN in the books; invoice number and amount agreeing with GSTR-1 documents of exactly one GSTIN (applied or only suggested, per Set-up) |
 | S-C | Next-year window | Documents of this year reported in next year's GSTR-1 (April to October) are found and shown as reported late |
 
@@ -129,7 +129,7 @@ When a side's books come from the ledger dump (see `books-from-ledger-dump.md`),
 | Code | Name | Pairs when |
 | --- | --- | --- |
 | P4L | Party + date + amount | The party's GSTIN (from the chart of accounts) or name, dates within the window, amounts agree. Documents with no supplier party match on date and amount only, and are shown as such |
-| P8L | Party-month total | A party's documents in one month add up to its 2B (or GSTR-1) documents of that month |
+| P8L | Party-month total | A party's documents in one month add up to its 2B (or GSTR-1) documents of that month. Paired automatically but marked **to confirm**: they appear in a review list where the user confirms or breaks them, one by one or in bulk |
 
 ## 7. Changing a rule
 
@@ -139,8 +139,5 @@ A rule changes only through a pull request that updates this file, the rule's te
 
 1. P5 and S5 (same number, different GSTIN) pair automatically; the user can switch them off.
 2. P8 (supplier total) is on in Standard.
-
-## 9. Open questions
-
-1. Sales: should the tool ever decide B2CL vs B2CS on value alone, or always follow the books or GSTR-1?
-2. Ledger-dump route: is a party-month total (P8L) acceptable as a match, or only as a suggestion?
+3. Without a GSTIN, the tool decides B2CL or B2CS on invoice value.
+4. P8L (party-month total) pairs, marked "to confirm", with a review list for bulk confirmation.
