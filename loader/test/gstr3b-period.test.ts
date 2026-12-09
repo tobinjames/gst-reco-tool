@@ -26,5 +26,7 @@ assert.equal(per(['Jul-Sep']), '092025');
 const q = parse3b(mk(['Apr-', 'Jun']), 'x.pdf');
 assert.ok(!q.problems.some(p => /period/i.test(p)), 'no period problem');
 assert.equal(q.rows.find(r => r.key === '3.1a')!.amt[0], 100);
+assert.equal(q.quarterly, true);
+assert.ok(!parse3b(mk(['June']), 'x.pdf').quarterly);
 assert.ok(parse3b(mk(['Foo']), 'x.pdf').problems.includes('Return period not found'));
 console.log('gstr3b-period ok');
