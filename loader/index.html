@@ -741,6 +741,89 @@
         color: var(--err);
         font-weight: 600;
       }
+      /* Check the GL dump */
+      .glc .gl-tabs {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin: 8px 0;
+      }
+      .glc .gl-tab {
+        color: var(--brand);
+        box-shadow: none;
+        border: 1px solid var(--line-2);
+        background: #fff;
+        border-radius: 8px;
+        padding: 6px 12px;
+        font: inherit;
+        cursor: pointer;
+      }
+      .glc .gl-tab:hover {
+        background: var(--brand-100);
+      }
+      .glc .gl-tab.on {
+        background: var(--brand);
+        color: #fff;
+        border-color: var(--brand);
+      }
+      .glc .gl-n {
+        font-size: 11px;
+        opacity: 0.8;
+        margin-left: 4px;
+      }
+      .glc .gl-bar {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+        margin: 8px 0;
+      }
+      .glc .gl-bar input,
+      .glc .gl-bar select {
+        font: inherit;
+        padding: 4px 8px;
+        border: 1px solid var(--line-2);
+        border-radius: 6px;
+      }
+      .glc table.cov {
+        width: 100%;
+      }
+      .glc td .pill {
+        display: inline-block;
+      }
+      .glc .pill {
+        padding: 2px 9px;
+        font-size: 12px;
+        white-space: normal;
+      }
+      .glc .pill.warn {
+        color: var(--warn);
+        background: var(--warn-bg);
+      }
+      .glc .pill.bad {
+        color: var(--err);
+        background: var(--err-bg);
+      }
+      .glc .pill.grey {
+        color: var(--muted);
+        background: #eef0f6;
+      }
+      .glc tr.gl-on td {
+        background: var(--brand-100);
+      }
+      .glc tr.gl-tot td,
+      .glc .gl-strong {
+        font-weight: 600;
+      }
+      .glc tr.gl-grp td {
+        background: #f3f4fa;
+      }
+      .glc .gl-list {
+        margin-top: 14px;
+        padding: 10px;
+        border: 1px solid var(--line-2);
+        border-radius: 8px;
+      }
       .gaps {
         margin-top: 12px;
         font-size: 13.5px;

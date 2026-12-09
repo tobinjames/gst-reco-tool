@@ -15,7 +15,7 @@ import {
   typeChoosable,
 } from './build';
 import { linesFromItems, parse3b } from './gstr3b';
-import { esc, fyShift, inr, store } from './util';
+import { esc, fyShift, inr, r2, store } from './util';
 import { step, withProgress } from './progress';
 import { generate9 } from './gen9';
 import { readDash9, dash9Html, wireDash9 } from './dash9';
@@ -37,7 +37,8 @@ import { Reader } from './xlsx';
 import { attachFullscreen } from './fullscreen';
 import { attachColResize } from './colresize';
 import { isAutoHeader, zohoPrepare, ZohoKind } from './zoho';
-import { AccMap, GlPurchases, effectiveAccMap, purchasesFromGl } from './glpurchases';
+import { AccMap, GlCtl, GlPurchases, PUR_ROLE_LABEL, PurRole, effectiveAccMap, purchasesFromGl } from './glpurchases';
+import { Api as GlApi, Vm as GlVm, mountGlControl } from './glctl-ui';
 import { accountsOf, guessAccount } from './flow/books';
 import { ACC_TYPE_LABEL, AccType, BookFile } from './flow/types';
 import { applyAliases, nameKey, supplierSuggestions, suppliersFrom2B } from './suppliers';
@@ -536,12 +537,17 @@ function renderCoverage() {
         glNote = `<div class="gaps"><span class="ok-text">No purchase register: ${g.rows.length} purchase invoices built from the GL dump (${g.vouchers} vouchers with input GST).</span>
           ${g.rows.length && g.noGstin ? `<br><span class="warn-warn">${g.noGstin} of them have no supplier GSTIN: add the Tally ledger master (ledger, group, GSTIN) to match by GSTIN. Until then they are matched to 2B by supplier name.</span>` : ''}
           ${g.nonInvoice.length ? `<br><span class="warn-warn">${g.nonInvoice.length} voucher(s) with input GST have no supplier (tax set-off, refunds, adjustments between GST ledgers) and are left out (net ${inr(Math.abs(g.nonInvoice.reduce((a, x) => a + x.tax, 0)))} tax).</span>` : ''}
-          <br><span class="muted">The GL has no supplier invoice number, so the voucher number is used: matching goes by supplier, amount and date.</span></div>${glAccountsHtml(files.filter(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger').map(f => f.books!))}`;
+          <br><span class="muted">The GL has no supplier invoice number, so the voucher number is used: matching goes by supplier, amount and date.</span></div><details class="gaps" open style="margin-top:8px"><summary><b>Check the GL dump</b> <span class="muted">(which ledgers and vouchers become purchase invoices: change any of it, it is saved for this client)</span></summary><div id="glctl"></div></details>`;
     }
     el.innerHTML = `<table class="cov"><tr><th class="cvl">Return</th>${MON.map(m => `<th class="cvh">${m}</th>`).join('')}</tr>
       <tr><th class="cvl">GSTR-2B<span>${fy}</span></th>${ps.map((p, i) => (g2.has(p) ? `<td class="cv ok">✓</td>` : i > first && i < last ? `<td class="cv miss">✕</td>` : `<td class="cv na">·</td>`)).join('')}</tr></table>
       <div class="gaps">${!loaded.length ? '<span class="warn-error">Add the GSTR-2B JSON for the month(s) you are reconciling.</span>' : gaps.length ? `<span class="warn-error">Gap in 2B months:</span> ${gaps.map(p => MON[ps.indexOf(p)]).join(', ')}` : `<span class="ok-text">2B loaded for ${loaded.map(p => MON[ps.indexOf(p)]).join(', ')}.</span>`}
       ${regs || glNote ? '' : ' · <span class="warn-error">Add the purchase register, or the GL dump.</span>'}</div>${glNote}${othHtml}`;
+    const glHost = el.querySelector('#glctl') as HTMLElement | null;
+    if (glHost && glPurch) {
+      const bks = files.filter(f => f.kind === 'Books ledger' && f.books).map(f => f.books!);
+      mountGlControl(glHost, 'itc', glPurchaseVm(glPurch, bks), glApi(bks));
+    }
     el.querySelectorAll('select[data-glacc]').forEach(sel =>
       sel.addEventListener('change', () => {
         const name = (sel as HTMLSelectElement).dataset.glacc!;
@@ -1421,6 +1427,166 @@ function renderRegisters() {
 /** the GST accounts of the GL dump: the choices saved for the client (shared with the GST ledger flow tab), the rest guessed from the names */
 const glAccKey = () => `jjflow:acc:${clientGstin() || '-'}`;
 const glAccMap = (books: BookFile[]): AccMap => effectiveAccMap(books, (store.get(glAccKey()) as AccMap) || {});
+/** the user's choices about the GL dump (ledger roles, voucher types, single vouchers, period), saved per client */
+const glCtlKey = () => `jjgl:${clientGstin() || '-'}`;
+const glCtl = (): GlCtl => (store.get(glCtlKey()) as GlCtl) || {};
+const glCtlSave = (c: GlCtl) => {
+  for (const k of ['roles', 'types', 'vouchers'] as const) if (c[k] && !Object.keys(c[k]!).length) delete c[k];
+  if (!c.from) delete c.from;
+  if (!c.to) delete c.to;
+  store.set(glCtlKey(), c);
+};
+const GL_ROLES = [
+  { id: 'input', label: 'Input GST (ITC)' },
+  { id: 'rcm', label: 'RCM payable (GST)' },
+  { id: 'gst', label: 'Other GST account' },
+  ...(Object.keys(PUR_ROLE_LABEL) as PurRole[]).map(id => ({ id, label: PUR_ROLE_LABEL[id] })),
+];
+/** the view model of the GL dump panel (purchases) */
+function glPurchaseVm(g: GlPurchases, books: BookFile[]): GlVm {
+  const sumTax = (f: (v: GlPurchases['list'][0]) => boolean) => r2(g.list.filter(f).reduce((a, v) => a + v.tax, 0));
+  const invTax = r2(g.rows.reduce((a, r) => a + (r[13] || 0) + (r[14] || 0) + (r[15] || 0) + (r[16] || 0), 0));
+  const skipped = new Map<string, number>();
+  for (const v of g.list.filter(v => v.outcome === 'skip' || v.outcome === 'reversal'))
+    skipped.set(v.reason, r2((skipped.get(v.reason) || 0) + v.tax));
+  const am = glAccMap(books);
+  // an input-GST ledger exported on its own (Tally ledger view): its movement is a second source for the same number
+  const own = books
+    .filter(b => b.format === 'ledger' && b.ledger && am[b.ledger]?.type === 'input')
+    .flatMap(b => b.lines)
+    .reduce((a, l) => a + l.dr - l.cr, 0);
+  const hasOwn = books.some(b => b.format === 'ledger' && b.ledger && am[b.ledger]?.type === 'input');
+  const recon: GlVm['recon'] = [
+    { label: 'Input GST on all vouchers with input GST in the dump', value: g.dumpInput },
+    ...[...skipped.entries()].map(([k, v]) => ({ label: `Left out: ${k}`, value: v })),
+    {
+      label: `Input GST in the ${g.rows.length} invoices / debit notes created`,
+      value: invTax,
+      strong: true,
+      ok: r2(g.dumpInput - r2([...skipped.values()].reduce((a, x) => a + x, 0))) === invTax,
+    },
+    {
+      label: 'of which blocked credit (17(5)) marked not claimable',
+      value: sumTax(v => v.blocked && (v.outcome === 'invoice' || v.outcome === 'review' || v.outcome === 'debit')),
+    },
+    {
+      label: 'of which reverse charge (not in 2B)',
+      value: sumTax(v => v.rcm && (v.outcome === 'invoice' || v.outcome === 'review' || v.outcome === 'debit')),
+    },
+    { label: 'Invoices with no supplier GSTIN (matched to 2B by name)', value: String(g.noGstin) },
+    hasOwn
+      ? {
+          label: 'Input GST ledger export loaded: movement in the period',
+          value: r2(own),
+          strong: true,
+          ok: r2(own) === g.dumpInput,
+          note: 'a separate ledger export of the same books: it should equal the dump line above',
+        }
+      : {
+          label: 'No separate input GST ledger export loaded',
+          value: '–',
+          note: 'load the Tally ledger view of the input GST accounts to get a second control on the dump',
+        },
+  ];
+  return {
+    noun: 'purchase',
+    doc: 'invoice',
+    roles: GL_ROLES,
+    outcomes: [
+      { id: 'review', label: 'Needs a look', cls: 'warn', exception: true },
+      { id: 'skip', label: 'Skipped', cls: 'grey', exception: true },
+      { id: 'reversal', label: 'Nil', cls: 'bad', exception: true },
+      { id: 'invoice', label: 'Invoice', cls: 'ok', exception: false },
+      { id: 'debit', label: 'Debit note', cls: 'ok', exception: false },
+    ],
+    decisions: [
+      { id: 'include', label: 'Make it an invoice' },
+      { id: 'exclude', label: 'Exclude' },
+      { id: 'rcm', label: 'Mark reverse charge' },
+      { id: 'blocked', label: 'Mark blocked credit (no ITC)' },
+    ],
+    ledgers: g.ledgers,
+    types: g.types,
+    vouchers: g.list.map(v => ({
+      key: v.key,
+      date: v.date,
+      vchType: v.vchType,
+      vchNo: v.vchNo,
+      party: v.supplier,
+      taxable: v.taxable,
+      tax: v.tax,
+      outcome: v.outcome,
+      reason: v.reason,
+      candidates: v.candidates,
+      narration: v.narration,
+    })),
+    recon,
+    note: `Every voucher with input GST in the dump. A voucher that debits input GST becomes an invoice with the party on the credit side as supplier.`,
+  };
+}
+function glApi(books: BookFile[]): GlApi {
+  const after = () => {
+    flow.reload();
+    render();
+    review.refresh();
+  };
+  const c = glCtl();
+  return {
+    period: { from: c.from || '', to: c.to || '' },
+    saved: {
+      roles: Object.keys(c.roles || {}).length,
+      types: Object.keys(c.types || {}).length,
+      vouchers: Object.keys(c.vouchers || {}).length,
+    },
+    setRole(names, role) {
+      const ctl = glCtl();
+      const acc = (store.get(glAccKey()) as AccMap) || {};
+      for (const n of names) {
+        delete ctl.roles?.[n];
+        delete acc[n];
+        if (role === 'input' || role === 'rcm' || role === 'gst') {
+          const g = guessAccount(n);
+          acc[n] = { type: role === 'input' ? 'input' : role === 'rcm' ? 'rcm_payable' : 'output', head: g.head };
+        } else if (role) {
+          (ctl.roles ||= {})[n] = role as PurRole;
+          if (glAccMap(books)[n]) acc[n] = { type: 'ignore', head: '' }; // a GST-looking name the user says is not GST
+        }
+      }
+      store.set(glAccKey(), acc);
+      glCtlSave(ctl);
+      after();
+    },
+    setType(type, use) {
+      const ctl = glCtl();
+      (ctl.types ||= {})[type] = use ?? 'in';
+      if (!use) delete ctl.types[type];
+      glCtlSave(ctl);
+      after();
+    },
+    setVoucher(keys, d) {
+      const ctl = glCtl();
+      for (const k of keys) {
+        if (!d) delete ctl.vouchers?.[k];
+        else (ctl.vouchers ||= {})[k] = d as any;
+      }
+      glCtlSave(ctl);
+      after();
+    },
+    setPeriod(from, to) {
+      const ctl = glCtl();
+      const ok = (x: string) => !x || /^\d{2}-\d{2}-\d{4}$/.test(x);
+      if (!ok(from) || !ok(to)) return void alert('Dates are written dd-mm-yyyy, for example 01-04-2025');
+      ctl.from = from;
+      ctl.to = to;
+      glCtlSave(ctl);
+      after();
+    },
+    resetAll() {
+      glCtlSave({});
+      after();
+    },
+  };
+}
 /** card: which GL accounts are GST and which carry the ITC availed (the purchase invoices come from the vouchers that debit the input ones) */
 function glAccountsHtml(books: BookFile[]): string {
   const m = glAccMap(books);
@@ -1461,6 +1627,7 @@ function registerRows(fy: string, lenient = false, t: Tab = tab) {
         fy,
         activeFiles(t).flatMap(f => f.master ?? []),
         glAccMap(gl.map(f => f.books!)),
+        glCtl(),
       );
       if (g.rows.length) out.purchases = g.rows;
       glPurch = g;
