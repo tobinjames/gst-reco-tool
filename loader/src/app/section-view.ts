@@ -86,7 +86,9 @@ export function sectionHtml<Inp, R extends { items: { key: string; month: string
       .filter(d => d.key === x.key)
       .map(d => d.kind)
       .join(', ');
-    const act = `<td>${mark ? `<span class="tag">${esc(mark)}</span> ` : ''}<select data-act="${esc(x.key)}"><option value="">Decide…</option>${def.actions.map(a => `<option value="${a.kind}">${esc(a.label)}</option>`).join('')}</select></td>`;
+    const act = !def.actions.length
+      ? ''
+      : `<td>${mark ? `<span class="tag">${esc(mark)}</span> ` : ''}<select data-act="${esc(x.key)}"><option value="">Decide…</option>${def.actions.map(a => `<option value="${a.kind}">${esc(a.label)}</option>`).join('')}</select></td>`;
     return `<tr>${x.cells.map((v, i) => cell(v, tbl.columns[i].kind)).join('')}${act}</tr>`;
   });
   const decList = dec.length
@@ -95,7 +97,7 @@ export function sectionHtml<Inp, R extends { items: { key: string; month: string
   const filt = ui.status || ui.gstin ? `<span class="tag">filtered <button class="link" id="pcClear">clear</button></span>` : '';
   return `${head}<div class="cs-tiles">${tiles}</div>${excHtml}
   <h3>Items ${filt}</h3><input id="pcSearch" placeholder="Search supplier, invoice no…" value="${esc(ui.search)}">
-  <table class="cs-list"><tr>${tbl.columns.map(c => `<th>${esc(c.label)}</th>`).join('')}<th>Decision</th></tr>${rows.join('') || `<tr><td colspan="${tbl.columns.length + 1}" class="muted">No items.</td></tr>`}</table>
+  <table class="cs-list"><tr>${tbl.columns.map(c => `<th>${esc(c.label)}</th>`).join('')}${def.actions.length ? '<th>Decision</th>' : ''}</tr>${rows.join('') || `<tr><td colspan="${tbl.columns.length + 1}" class="muted">No items.</td></tr>`}</table>
   ${shown.length > ui.limit ? `<button id="pcMore" class="ghost">Show more (${shown.length - ui.limit} left)</button>` : ''}${decList}`;
 }
 export type { ItemFilter };
