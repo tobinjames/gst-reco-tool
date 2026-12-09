@@ -14,7 +14,7 @@ const COLS = {
   final: ['Y', 'Z', 'AA', 'AB', 'AC'],
 } as const;
 type Src = keyof typeof COLS;
-const SRC_LABEL: Record<Src, string> = {
+export const SRC_LABEL: Record<Src, string> = {
   portal: 'Portal pre-filled',
   returns: 'As per returns',
   books: 'As per books',
