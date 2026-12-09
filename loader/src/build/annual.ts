@@ -9,7 +9,6 @@ import { Reader, Workbook } from '../xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from '../integrity';
 import {
   LEGACY,
-  cs,
   fixReconLayout,
   helperHeaderCells,
   salesMonthRows,

@@ -2,7 +2,7 @@
 // Match codes. (Moved out of build.ts, which re-exports everything here.)
 import { SALES_TYPE_CODES } from '../register';
 import { Warn } from '../util';
-import { Reader, Workbook, colLetter as colLetterOf } from '../xlsx';
+import { Reader, colLetter as colLetterOf } from '../xlsx';
 import { readRows } from '../integrity';
 import { cs, layoutOf, type Reviewer } from '../reconsheets';
 import { CatChoices } from '../gstr9cat';

@@ -3,7 +3,7 @@
 import { G1File, processGstr1 } from '../gstr1';
 import { process2b } from '../gstr2b';
 import { Warn, fyShift } from '../util';
-import { Reader, Workbook } from '../xlsx';
+import { Reader } from '../xlsx';
 import { readRows } from '../integrity';
 import { layoutOf } from '../reconsheets';
 import { DEFAULT_MATCH, reconPurchases, reconSales } from '../recon';
