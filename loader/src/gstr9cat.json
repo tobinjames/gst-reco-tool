@@ -273,5 +273,42 @@
       "group": "Not taken",
       "net": 0
     }
+  ],
+  "positions": [
+    {
+      "label": "Eligible",
+      "excl": false,
+      "note": "Credit is allowable as taken (default for credit taken in 3B)."
+    },
+    {
+      "label": "Blocked u/s 17(5)",
+      "excl": true,
+      "line": "1",
+      "note": "Blocked credit (motor vehicles, food, club, construction ...): must be reversed, 3B 4B(1)."
+    },
+    {
+      "label": "Ineligible - other",
+      "excl": true,
+      "line": "2",
+      "note": "Not eligible for another reason (personal use, gifts, no business purpose ...): reverse, 3B 4B(2)."
+    },
+    {
+      "label": "Not in GSTR-2B (rule 36(4))",
+      "excl": true,
+      "line": "2",
+      "note": "Taken but not in the supplier's GSTR-2B: reverse until it appears, 3B 4B(2)."
+    },
+    {
+      "label": "Unpaid 180 days (rule 37)",
+      "excl": true,
+      "line": "2",
+      "note": "Supplier not paid within 180 days: reverse with interest, claim again on payment. Set by you."
+    },
+    {
+      "label": "Time-barred (section 16(4))",
+      "excl": true,
+      "line": "2",
+      "note": "Claimed after the section 16(4) time limit: reverse, 3B 4B(2). Set by you."
+    }
   ]
 }

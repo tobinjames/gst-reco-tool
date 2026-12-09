@@ -937,6 +937,7 @@ export async function readReconState(baseRd: Reader | null) {
       if (hdrCode !== 'Match code') continue; // workbook from an older template: no manual matching columns
       const hasCat =
         sh === 'Recon_Purchases' && String((await baseRd.get(sh, colLetterOf(40 + co) + L.ph)).v ?? '') === 'GSTR-9 nature';
+      const hasPos = hasCat && String((await baseRd.get(sh, colLetterOf(52 + co) + L.ph)).v ?? '') === 'Correct position';
       for (const r of await readRows(baseRd, sh, start, co)) {
         const id = String(r[idCol - 1] ?? ''),
           code = String(r[codeCol - 1] ?? '')
@@ -956,10 +957,12 @@ export async function readReconState(baseRd: Reader | null) {
           // GSTR-9 category: a value that differs from what the Loader suggested (columns AP, AQ) is the user's choice
           const first = id.split('~').find(Boolean) ?? '';
           const t = (i: number) => String(r[i] ?? '').trim();
-          const ch: { nature?: string; treatment?: string } = {};
+          const ch: { nature?: string; treatment?: string; position?: string } = {};
           if (t(39) && t(39) !== t(41)) ch.nature = t(39);
           if (t(40) && t(40) !== t(42)) ch.treatment = t(40);
-          if (first && (ch.nature || ch.treatment)) cat.set(first, ch);
+          // correct position (AZ, added Dec 2026; absent in older workpapers): yours when it differs from the suggestion in BA
+          if (hasPos && t(51) && t(51) !== t(52)) ch.position = t(51);
+          if (first && (ch.nature || ch.treatment || ch.position)) cat.set(first, ch);
         }
         if (sh === 'Recon_Purchases') {
           const em = eligMarkOf(String(r[23] ?? '').trim());
@@ -992,6 +995,8 @@ export async function readReconState(baseRd: Reader | null) {
 export const BRIDGE_MONTH_ROW = 52;
 /** Rule42 (B2 layout): row of the first of the twelve month rows of section A */
 export const RULE42_MONTH_ROW = 9;
+/** ITC_Summary (B2 layout): row of the first of the twelve month rows; C6 head shown, C7 interest rate, C8 interest runs up to */
+export const SUMMARY_MONTH_ROW = 42;
 /** the twelve months of an FY as MM/YYYY, April first */
 export const bridgeMonths = (fy: string) =>
   [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(
@@ -1074,6 +1079,28 @@ export async function buildItc(
       cells[`C${BRIDGE_MONTH_ROW + i}`] = m;
     });
     await wb.setCells('GSTR9_Bridge', cells);
+  }
+  if (wb.has('ITC_Summary')) {
+    // month labels; the head, interest rate and date you set carry over from the saved workpaper (default: 18% to 31 March after the year)
+    const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const cells: Record<string, V> = {};
+    bridgeMonths(fy).forEach((m, i) => {
+      cells[`B${SUMMARY_MONTH_ROW + i}`] = `${MN[+m.slice(0, 2) - 1]} ${m.slice(3)}`;
+      cells[`C${SUMMARY_MONTH_ROW + i}`] = m;
+    });
+    const old = async (ref: string) =>
+      baseRd?.has('ITC_Summary') && (await layoutOf(baseRd)) === B2 ? (await baseRd.get('ITC_Summary', ref)).v : undefined;
+    const head = await old('C6'),
+      rate = await old('C7'),
+      asof = await old('C8');
+    cells.C6 = typeof head === 'string' && head ? head : 'All';
+    cells.C7 = typeof rate === 'number' && rate > 0 ? rate : 0.18;
+    // Excel date serial of 31 March after the year (days since 1899-12-30)
+    cells.C8 =
+      typeof asof === 'number' && asof > 40000
+        ? asof
+        : Math.round((Date.UTC(+fy.slice(0, 4) + 1, 2, 31) - Date.UTC(1899, 11, 30)) / 86400000);
+    await wb.setCells('ITC_Summary', cells);
   }
   if (wb.has('Rule42')) {
     const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
