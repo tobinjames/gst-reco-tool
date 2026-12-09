@@ -188,6 +188,19 @@ near(rg.books.turnover, r.books.turnover, 'same turnover as the register');
 near(line(rg, 'B2C'), [-2000 - 40000 + 10000, -360 - 7200 + 1800], 'GL: entries without GSTIN not in GSTR-1 are taken as B2C');
 near(line(rg, 'NEXT_FY'), [-30000, -5400], 'GL: next year by invoice no.');
 near(line(rg, 'unx'), [0, 0], 'GL: ties');
+// a category the user set by hand is not overridden by the "no GSTIN: taken as B2C" guess
+{
+  const guessed = rg.items.filter(i => i.kind === 'doc' && i.b2cDefault && i.bIds.length);
+  assert.ok(guessed.length, 'GL: some entries are guessed as B2C');
+  const g0 = guessed[0];
+  const key = rg.docs.find(d => d.no === g0.bNo)!.key;
+  const uk = emptyUser();
+  uk.cat = { [key]: { t: 'B2B', note: 'registered customer, GSTIN missing in books' } };
+  const rk = runRevenue({ fy: FY, books: { rows: gl.docs.map(d => d.row), source: 'gl' }, g1, threeB, user: uk });
+  const same = rk.items.find(i => i.id === g0.id)!;
+  assert.equal(same.b2cDefault, '', 'user chose B2B: not guessed as B2C');
+  assert.equal(same.derived, 'NOT_REPORTED', 'it is a B2B invoice missing from GSTR-1');
+}
 // customer names: GSTR-1 has no names, the GL dump has no GSTINs; a customer is mapped when its invoice no. AND amount agree
 const glRows = gl.docs.map(d => d.row);
 const dirC = customersFromG1(g1, glRows);
