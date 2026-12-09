@@ -19,11 +19,16 @@ import { classify } from '../../engine/annual/build/classify';
 import { GSTIN_RE } from '../../lib/util';
 import { LOADER_VERSION } from '../../lib/version';
 import { createCache } from '../../case/section';
-import { derivePurchases, type PurchasesResult } from '../../engine/purchases/section';
+import { derivePurchases } from '../../engine/purchases/section';
+import { deriveSales } from '../../engine/sales/section';
 import { hashOf } from '../../lib/hash';
-import { loadPurchases, type Loaded } from '../purchases/load';
-import { purchasesSection } from '../purchases/section';
-import { initialUi, purchasesHtml, type PurchasesUi } from '../purchases/view';
+import { loadPurchases } from '../purchases/load';
+import { purchasesDef } from '../purchases/def';
+import { purchasesSection, type PurchasesParsed } from '../purchases/section';
+import { loadSales } from '../sales/load';
+import { salesDef } from '../sales/def';
+import { salesSection, type SalesParsed } from '../sales/section';
+import { initialUi, sectionHtml, type SectionUi } from '../section-view';
 import { caseFileName, readCaseFile, writeCaseFile } from '../../io/casefile';
 import { caseId, clearDraft, listDrafts, readDraft, writeDraft } from '../../io/draft';
 import { takeCaseLock } from '../../io/lock';
@@ -35,6 +40,42 @@ import { CSS, filesHtml, menuHtml, overviewHtml, setupHtml, startHtml, topBarHtm
 
 const PORTAL_KINDS: Kind[] = ['GSTR-1', 'GSTR-2B', 'GSTR-3B', 'GSTR-9 (portal)', 'GSTR-9 8A (portal)', 'Portal ledger'];
 const BY = 'user';
+
+type SectionKey = 'purchases' | 'sales';
+type Items = { items: { key: string; month: string }[] };
+/** a section as the shell runs it: read its files, derive, draw (typed inside, plain here) */
+interface Run {
+  load(c: Case): Promise<{ parsed: unknown; problems: string[]; warnings: string[] }>;
+  derive(c: Case, parsed: unknown): Items;
+  html(c: Case, r: Items | null, ui: SectionUi, problems: string[], warnings: string[]): string;
+}
+interface SecState {
+  ui: SectionUi;
+  loaded: { parsed: unknown; problems: string[]; warnings: string[] } | null;
+  loadedKey: string;
+  result: Items | null;
+}
+const freshSec = (): Record<SectionKey, SecState> => ({
+  purchases: { ui: initialUi(), loaded: null, loadedKey: '', result: null },
+  sales: { ui: initialUi(), loaded: null, loadedKey: '', result: null },
+});
+function makeRuns(): Record<SectionKey, Run> {
+  const pc = createCache(hashOf, derivePurchases);
+  const sc = createCache(hashOf, deriveSales);
+  return {
+    purchases: {
+      load: c => loadPurchases(c, S.bytes, S.parsed, parsePdf),
+      derive: (c, p) => pc.get(purchasesSection.inputs(c, p as PurchasesParsed)).r,
+      html: (c, r, ui, pr, w) => sectionHtml(purchasesDef, c, r as ReturnType<typeof derivePurchases> | null, ui, pr, w),
+    },
+    sales: {
+      load: c => loadSales(c, S.bytes, S.parsed, parsePdf),
+      derive: (c, p) => sc.get(salesSection.inputs(c, p as SalesParsed)).r,
+      html: (c, r, ui, pr, w) => sectionHtml(salesDef, c, r as ReturnType<typeof deriveSales> | null, ui, pr, w),
+    },
+  };
+}
+const isSection = (x: string): x is SectionKey => x === 'purchases' || x === 'sales';
 
 interface State {
   c: Case | null;
@@ -48,13 +89,8 @@ interface State {
   releaseLock: () => void;
   /** classified files by content hash (so a file is read once) */
   parsed: Map<string, InFile>;
-  pur: {
-    ui: PurchasesUi;
-    loaded: Loaded | null;
-    loadedKey: string;
-    result: PurchasesResult | null;
-    cache: ReturnType<typeof createCache<ReturnType<typeof purchasesSection.inputs>, PurchasesResult>>;
-  };
+  sec: Record<SectionKey, SecState>;
+  runs: Record<SectionKey, Run>;
 }
 const S: State = {
   c: null,
@@ -66,7 +102,8 @@ const S: State = {
   saver: createSaver(),
   releaseLock: () => undefined,
   parsed: new Map(),
-  pur: { ui: initialUi(), loaded: null, loadedKey: '', result: null, cache: createCache(hashOf, derivePurchases) },
+  sec: freshSec(),
+  runs: makeRuns(),
 };
 const root = () => document.getElementById('caseApp')!;
 const now = () => new Date().toISOString();
@@ -183,7 +220,8 @@ async function openCase(c: Case, bytes: Map<string, Uint8Array>, fresh: boolean,
   S.screen = 'overview';
   S.messages = [];
   S.parsed = new Map();
-  S.pur = { ui: initialUi(), loaded: null, loadedKey: '', result: null, cache: createCache(hashOf, derivePurchases) };
+  S.sec = freshSec();
+  S.runs = makeRuns();
   S.save =
     save === 'unsaved' ? { kind: 'unsaved' } : fresh ? { kind: 'new' } : { kind: 'saved', at: clock(), how: 'opened from file' };
   render();
@@ -194,7 +232,7 @@ function change(fn: (c: Case) => Case) {
   S.c = fn(S.c);
   S.save = { kind: 'unsaved' };
   render();
-  if (S.screen === 'purchases') void refreshPurchases();
+  if (isSection(S.screen)) void refreshSection(S.screen);
 }
 async function autosave() {
   if (S.c && !S.readOnly && S.save.kind === 'unsaved') await writeDraft(S.c, now());
@@ -245,11 +283,20 @@ function render() {
         ? filesHtml(c, S.messages)
         : S.screen === 'setup'
           ? setupHtml(c)
-          : `<h2>${S.screen}</h2><p class="muted">This section comes in a later step.</p>`;
+          : isSection(S.screen)
+            ? S.runs[S.screen].html(
+                c,
+                S.sec[S.screen].result,
+                S.sec[S.screen].ui,
+                S.sec[S.screen].loaded?.problems ?? [],
+                S.sec[S.screen].loaded?.warnings ?? [],
+              )
+            : `<h2>${S.screen}</h2><p class="muted">This section comes in a later step.</p>`;
   root().innerHTML = `<div class="cs-app">${topBarHtml(c, S.save, S.readOnly)}${menuHtml(S.screen)}<main class="cs-main">${body}</main></div>`;
   const el = root();
   el.querySelectorAll<HTMLElement>('[data-go]').forEach(
-    b => (b.onclick = () => ((S.screen = b.dataset.go as Screen), render(), S.screen === 'purchases' && void refreshPurchases())),
+    b =>
+      (b.onclick = () => ((S.screen = b.dataset.go as Screen), render(), isSection(S.screen) && void refreshSection(S.screen))),
   );
   (document.getElementById('csSave') as HTMLButtonElement).onclick = () => void save(false);
   (document.getElementById('csExport') as HTMLButtonElement).onclick = () => void save(true);
@@ -274,40 +321,39 @@ function render() {
   if (preset)
     preset.onchange = () =>
       change(x => setSetup(x, { matching: { ...x.setup.matching, itc: { preset: preset.value } } }, BY, now()));
-  if (S.screen === 'purchases') wirePurchases(el);
+  if (isSection(S.screen)) wireSection(el, S.screen);
 }
 
-/** read the files and derive Purchases when the screen opens or the files change; decisions only re-derive */
-async function refreshPurchases() {
+/** read the files and derive a section when its screen opens or the files change; decisions only re-derive */
+async function refreshSection(id: SectionKey) {
   const c = S.c;
   if (!c) return;
+  const st = S.sec[id];
   const key = hashOf(c.files.filter(f => f.status === 'confirmed').map(f => [f.hash, f.source]));
-  if (key !== S.pur.loadedKey) {
-    S.pur.loadedKey = key;
-    S.pur.loaded = await loadPurchases(c, S.bytes, S.parsed, parsePdf);
+  if (key !== st.loadedKey) {
+    st.loadedKey = key;
+    st.loaded = await S.runs[id].load(c);
   }
-  const p = S.pur.loaded?.parsed;
-  S.pur.result = p ? S.pur.cache.get(purchasesSection.inputs(c, p)).r : null;
-  if (S.screen === 'purchases' && S.c === c) renderBody();
+  st.result = st.loaded?.parsed ? S.runs[id].derive(c, st.loaded.parsed) : null;
+  if (S.screen === id && S.c === c) renderBody(id);
 }
-function renderBody() {
+function renderBody(id: SectionKey) {
   const c = S.c;
   const main = root().querySelector('.cs-main');
   if (!c || !main) return;
-  main.innerHTML = purchasesHtml(c, S.pur.result, S.pur.ui, S.pur.loaded?.problems ?? [], S.pur.loaded?.warnings ?? []);
-  wirePurchases(root());
+  const st = S.sec[id];
+  main.innerHTML = S.runs[id].html(c, st.result, st.ui, st.loaded?.problems ?? [], st.loaded?.warnings ?? []);
+  wireSection(root(), id);
 }
-function wirePurchases(el: HTMLElement) {
-  const ui = S.pur.ui;
-  const again = () => renderBody();
+function wireSection(el: HTMLElement, id: SectionKey) {
+  const ui = S.sec[id].ui;
+  const again = () => renderBody(id);
   const month = document.getElementById('pcMonth') as HTMLSelectElement | null;
   if (month) month.onchange = () => ((ui.month = month.value), (ui.limit = 200), again());
   const rev = document.getElementById('pcReview');
   if (rev)
     rev.onclick = () =>
-      change(x =>
-        markReviewed(x, 'purchases', ui.month || undefined, !isReviewed(x, 'purchases', ui.month || undefined), BY, now()),
-      );
+      change(x => markReviewed(x, id, ui.month || undefined, !isReviewed(x, id, ui.month || undefined), BY, now()));
   el.querySelectorAll<HTMLElement>('[data-drill]').forEach(
     b =>
       (b.onclick = () => {
@@ -327,8 +373,7 @@ function wirePurchases(el: HTMLElement) {
   el.querySelectorAll<HTMLSelectElement>('[data-act]').forEach(
     sel =>
       (sel.onchange = () =>
-        sel.value &&
-        change(x => decide(x, { section: 'purchases', kind: sel.value as 'keep-apart', key: sel.dataset.act! }, BY, now()))),
+        sel.value && change(x => decide(x, { section: id, kind: sel.value as 'keep-apart', key: sel.dataset.act! }, BY, now()))),
   );
   el.querySelectorAll<HTMLElement>('[data-undo]').forEach(
     b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),

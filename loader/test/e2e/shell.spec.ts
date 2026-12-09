@@ -101,3 +101,31 @@ test('purchases: summary, exceptions, a decision, undo, review, saved in the cas
   expect(saved.decisions.some(d => d.undoes)).toBe(true);
   expect(saved.reviews.at(-1)?.reviewed).toBe(true);
 });
+
+test('sales: the sales register against GSTR-1, a decision, saved in the case file', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const dir = new URL('../../src/app/demo/revenue/', import.meta.url);
+  await page.setInputFiles(
+    '#csAdd',
+    readdirSync(dir)
+      .filter(f => /gstr1_/.test(f) || /sales_register/.test(f))
+      .map(f => new URL(f, dir).pathname),
+  );
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('sales-register');
+  await page.click('[data-go=overview]');
+  await expect(page.locator('.cs-grid tr', { hasText: 'GSTR-1' }).locator('td.ok').first()).toBeVisible();
+  await page.click('[data-go=sales]');
+  const tile = (label: string) => page.locator('.cs-tile', { hasText: label });
+  await expect(tile('Documents').locator('b')).toHaveText('30', { timeout: 30_000 });
+  await expect(tile('Matched').first().locator('b')).toHaveText('26');
+  await expect(page.locator('.cs-status')).toContainText('need a look');
+  await tile('In books, not in GSTR-1').click();
+  await expect(page.locator('.cs-list').last().locator('tr')).toHaveCount(3); // header + the two items
+  await page.locator('select[data-act]').first().selectOption('keep-apart');
+  await expect(page.locator('[data-undo]')).toHaveCount(1);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csSave')]);
+  const saved = (await readCaseFile(new Uint8Array(readFileSync((await dl.path())!))))!.case;
+  expect(saved.decisions.map(d => [d.section, d.kind])).toEqual([['sales', 'keep-apart']]);
+});

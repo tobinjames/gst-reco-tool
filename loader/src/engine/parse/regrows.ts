@@ -2,6 +2,7 @@
 // (sheet, header row, column mapping, defaults). The new shell uses it so both give the same rows.
 import {
   PURCHASE_FIELDS,
+  SALES_FIELDS,
   detectHeader,
   fieldsOf,
   guessMappingFull,
@@ -20,14 +21,15 @@ export interface RegisterRows {
   /** set when the columns could not be recognised: the person has to map them */
   problem?: string;
 }
-/** `asPurchases`: read it as a purchase register whatever it looks like (the person chose that slot) */
-export async function purchaseRows(name: string, bytes: Uint8Array, fy: string, asPurchases = true): Promise<RegisterRows> {
+/** Books rows of a register file for the section that reads it. `as`: the slot the person chose, whatever the file looks like.
+ *  For sales, the defaults are the ones the old page makes for the Annual return. */
+export async function registerRows(name: string, bytes: Uint8Array, fy: string, as: RegKind): Promise<RegisterRows> {
   const sheets = await readTable(name, bytes);
   let { sheet, header, kind } = pickRegister(name, sheets);
   const rows = sheets[sheet].rows;
-  if (asPurchases && kind !== 'purchases') {
-    kind = 'purchases' as RegKind;
-    header = detectHeader(rows, PURCHASE_FIELDS);
+  if (kind !== as) {
+    kind = as;
+    header = detectHeader(rows, as === 'sales' ? SALES_FIELDS : PURCHASE_FIELDS);
   }
   const map = guessMappingFull(rows, header, fieldsOf(kind));
   const missing = fieldsOf(kind)
@@ -39,8 +41,10 @@ export async function purchaseRows(name: string, bytes: Uint8Array, fy: string, 
     itcType: 'Inputs',
     status: 'Availed',
     claimFy: fy,
-    purNoGstin: isMapped(map.gstin) ? 'RCM-UNREG' : 'B2B',
+    purNoGstin: kind === 'purchases' && isMapped(map.gstin) ? 'RCM-UNREG' : 'B2B',
   };
   const n = normalise(kind, rows, header, map, defaults, fy);
   return { rows: n.rows, note: `${n.stats.lines} line(s) from sheet "${sheets[sheet].name}"` };
 }
+export const purchaseRows = (name: string, bytes: Uint8Array, fy: string) => registerRows(name, bytes, fy, 'purchases');
+export const salesRows = (name: string, bytes: Uint8Array, fy: string) => registerRows(name, bytes, fy, 'sales');
