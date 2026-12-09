@@ -1,6 +1,6 @@
 // How sure the tool is about what an uploaded file is, in plain words, for the "Check what you added" panel.
 // Pure: no DOM, no storage. Detection itself stays in build.ts / register.ts; this only grades it and says why.
-import type { InFile } from './build';
+import type { InFile } from './types/files';
 import { fieldsOf, guessMappingFull, colsOf } from './register';
 import type { RegKind } from './register';
 

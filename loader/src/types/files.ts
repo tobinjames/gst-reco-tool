@@ -1,0 +1,47 @@
+// What the tool knows about a file the user added. Lives here (not in build.ts) so the modules that only need the type
+// (annualwp, detect, pack, ...) do not import build.ts, which imports them.
+import type { ThreeB } from '../gstr3b';
+import type { LedgerInfo } from '../glpurchases';
+import type { BookFile, PortalLedger } from '../flow/types';
+import type { SavedState } from '../state';
+
+export type Kind =
+  | 'GSTR-1'
+  | 'GSTR-2B'
+  | 'GSTR-3B'
+  | 'GSTR-9 (portal)'
+  | 'GSTR-9 8A (portal)'
+  | 'Workbook'
+  | 'Register'
+  | 'Portal ledger'
+  | 'Books ledger'
+  | 'Revenue workbook'
+  | 'Flow workbook'
+  | 'Customer list'
+  | 'Unknown';
+export interface InFile {
+  name: string;
+  hash?: string;
+  kind: Kind;
+  json?: any;
+  threeB?: ThreeB;
+  bytes?: Uint8Array;
+  gstin?: string;
+  period?: string;
+  fy?: string;
+  note?: string;
+  portal?: PortalLedger;
+  books?: BookFile;
+  /** customer list (name + GSTIN), for the revenue reco */
+  customers?: { name: string; gstin: string }[];
+  /** ledger master (ledger, group, GSTIN): says which ledgers are suppliers and gives their GSTIN, for purchases built from a GL dump */
+  master?: LedgerInfo[];
+  /** first rows of a table file, for the check panel */
+  preview?: any[][];
+  /** the file as dropped (kept so a workbook can carry its source files; not for workbooks) */
+  raw?: Uint8Array;
+  /** a workbook written by the tool: the settings, choices and source files saved in it */
+  saved?: SavedState;
+  /** set on files that came out of a saved workpaper: its file name */
+  fromWp?: string;
+}

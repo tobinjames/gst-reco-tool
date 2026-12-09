@@ -1,7 +1,7 @@
 // Client pack: one zip holding the saved workpaper of every tab for a client and year. Each workpaper carries its own settings,
 // choices and source files (state.ts), so dropping the zip into the Loader restores every tab at once; nothing new is stored.
 import JSZip from 'jszip';
-import type { InFile } from './build';
+import type { InFile } from './types/files';
 import type { TabId } from './tabs';
 
 export interface PackEntry {
