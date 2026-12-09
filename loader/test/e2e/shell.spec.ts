@@ -90,7 +90,7 @@ test('purchases: summary, exceptions, a decision, undo, review, saved in the cas
   await expect(page.locator('.cs-status')).toContainText('need a look');
   // an exception drills to its items
   await tile('In books, not in 2B').click();
-  await expect(page.locator('.cs-list', { hasText: 'Tax in books' }).locator('tr')).toHaveCount(2); // header + the one item
+  await expect(page.locator('#csItems tr')).toHaveCount(2); // header + the one item
   // a decision through the case: it shows in the list of decisions and the row says so; undo takes it out
   await page.locator('select[data-act]').first().selectOption('ineligible');
   await expect(page.locator('[data-undo]')).toHaveCount(1);
@@ -127,7 +127,10 @@ test('sales: the sales register against GSTR-1, a decision, saved in the case fi
   await expect(tile('Matched').first().locator('b')).toHaveText('26');
   await expect(page.locator('.cs-status')).toContainText('need a look');
   await tile('In books, not in GSTR-1').click();
-  await expect(page.locator('.cs-list').last().locator('tr')).toHaveCount(3); // header + the two items
+  await expect(page.locator('#csItems tr')).toHaveCount(3); // header + the two items
+  // the revenue statements are on the same screen: books to GSTR-1, and a reason can be picked for a difference
+  await expect(page.locator('h2', { hasText: 'Revenue statements' })).toBeVisible();
+  await expect(page.locator('h3', { hasText: 'Books to GSTR-1' })).toBeVisible();
   await page.locator('select[data-act]').first().selectOption('keep-apart');
   await expect(page.locator('[data-undo]')).toHaveCount(1);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csSave')]);
@@ -371,4 +374,30 @@ test('review & export: the GST ledger flow workbook from the case', async ({ pag
   const [wb] = await Promise.all([page.waitForEvent('download'), page.click('#rvFlow')]);
   expect(wb.suggestedFilename()).toMatch(/^GST_Flow_27AABCS1234F1Z5_2025-26\.xlsx$/);
   expect(readFileSync((await wb.path())!).length).toBeGreaterThan(20_000);
+});
+
+test('review & export: the Revenue reconciliation workbook from the case, with a reason chosen on the Sales screen', async ({
+  page,
+}) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const dir = new URL('../../src/app/demo/revenue/', import.meta.url);
+  await page.setInputFiles(
+    '#csAdd',
+    readdirSync(dir)
+      .filter(f => /gstr1_/.test(f) || /sales_register/.test(f))
+      .map(f => new URL(f, dir).pathname),
+  );
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('sales-register');
+  await page.click('[data-go=sales]');
+  await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('30', { timeout: 30_000 });
+  const reason = page.locator('select[data-dec*="\\"kind\\":\\"reason\\""]').first();
+  await reason.selectOption('CANCELLED');
+  await expect(page.locator('#csItems').locator('..').locator('.cs-list', { hasText: 'reason' }).first()).toBeVisible();
+  await page.click('[data-go=review]');
+  await expect(page.locator('.cs-list tr', { hasText: 'reason' }).first()).toContainText('in force');
+  const [wb] = await Promise.all([page.waitForEvent('download'), page.click('#rvRev')]);
+  expect(wb.suggestedFilename()).toMatch(/^Revenue_Reco_27AABCS1234F1Z5_2025-26\.xlsx$/);
+  expect(readFileSync((await wb.path())!).length).toBeGreaterThan(10_000);
 });

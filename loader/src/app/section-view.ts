@@ -126,7 +126,7 @@ export function sectionHtml<Inp, R extends { items: { key: string; month: string
     .join('');
   return `${head}${dls ? `<p>${dls}</p>` : ''}${tools ? `<div class="cs-drop">${tools}<div id="csToolOut"></div></div>` : ''}<div class="cs-tiles">${tiles}</div>${excHtml}
   <h3>Items ${filt}</h3><input id="pcSearch" placeholder="Search supplier, invoice no…" value="${esc(ui.search)}">
-  <table class="cs-list"><tr>${def.pairing ? '<th></th>' : ''}${tbl.columns.map(c => `<th>${esc(c.label)}</th>`).join('')}${def.actions.length ? '<th>Decision</th>' : ''}</tr>${rows.join('') || `<tr><td colspan="${tbl.columns.length + 2}" class="muted">No items.</td></tr>`}</table>
+  <table class="cs-list" id="csItems"><tr>${def.pairing ? '<th></th>' : ''}${tbl.columns.map(c => `<th>${esc(c.label)}</th>`).join('')}${def.actions.length ? '<th>Decision</th>' : ''}</tr>${rows.join('') || `<tr><td colspan="${tbl.columns.length + 2}" class="muted">No items.</td></tr>`}</table>
   ${def.pairing ? `<p><button id="pcPair" class="ghost" disabled>Match the selected rows</button> <span id="pcPairHint" class="muted">Tick at least one row on each side (in the books, and on the other side) that are the same document.</span></p>` : ''}${shown.length > ui.limit ? `<button id="pcMore" class="ghost">Show more (${shown.length - ui.limit} left)</button>` : ''}${decList}${def.panels?.(c, r) ?? ''}`;
 }
 export type { ItemFilter };

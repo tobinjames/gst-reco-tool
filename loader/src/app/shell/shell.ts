@@ -31,6 +31,7 @@ import { annualDef } from '../annual/def';
 import { annualSection, type AnnualParsed } from '../annual/section';
 import { buildItcFromCase, itcFileName } from '../review/itc';
 import { flowWorkbookFromCase } from '../review/flow';
+import { revenueWorkbookFromCase } from '../review/revenue';
 import { reviewHtml } from './review';
 import itcTemplateUrl from '../../../template/ITC_Recon_Template.xlsx?inline';
 import { derivePurchases } from '../../engine/purchases/section';
@@ -516,14 +517,20 @@ function wireSection(el: HTMLElement, id: SectionKey) {
     pairBtn.onclick = () => change(x => matchByHand(x, id, chosen('books'), chosen('other'), BY, now()));
   }
 }
-type DecAttr = { section: SectionId; kind: DecisionKind; key: string; value?: unknown };
+type DecAttr = { section: SectionId; kind: DecisionKind; key: string; value?: unknown; wrap?: string };
 /** controls that record a decision: a select (an empty choice takes the decision back) or a button (its own value; null takes it back) */
 function wireDecisions(el: HTMLElement) {
   el.querySelectorAll<HTMLElement>('[data-dec]').forEach(node => {
     const d = JSON.parse(node.dataset.dec!) as DecAttr;
     const record = (value: unknown) =>
       change(x => setDecision(x, { section: d.section, kind: d.kind, key: d.key }, value, BY, now()));
-    if (node instanceof HTMLSelectElement) node.onchange = () => record(node.value === '' ? null : node.value);
+    // a select: '' takes the decision back, '-' is a real "nothing" ('' for the engine), `wrap` makes the value an object
+    if (node instanceof HTMLSelectElement)
+      node.onchange = () => {
+        if (node.value === '') return record(null);
+        const v = node.value === '-' ? '' : node.value;
+        record(d.wrap ? { [d.wrap]: v } : v);
+      };
     else node.onclick = () => record(d.value === undefined ? null : d.value);
   });
   el.querySelectorAll<HTMLElement>('[data-alias-ok]').forEach(b => {
@@ -554,6 +561,36 @@ function wireReview(el: HTMLElement) {
     add.onclick = () => {
       const t = text.value.trim();
       if (t) change(x => addNote(x, scope.value, t, BY, now()));
+    };
+  const rev = document.getElementById('rvRev');
+  if (rev)
+    rev.onclick = async () => {
+      const c = S.c;
+      const out = document.getElementById('rvOut');
+      if (!c || !out) return;
+      out.innerHTML = '<span class="muted">Building the workbook…</span>';
+      try {
+        const sl = await S.runs.sales.load(c);
+        const parsed = sl.parsed as SalesParsed | null;
+        const msgs = sl.problems.map(p => `<div class="cs-msg">${esc(p)}</div>`).join('');
+        if (!parsed?.g1) {
+          out.innerHTML = `${msgs}<div class="cs-msg">The revenue workbook needs the sales register and the GSTR-1 files. Add them on the Files screen.</div>`;
+          return;
+        }
+        const inp = salesSection.inputs(c, parsed);
+        const used = c.files
+          .filter(f => f.status === 'confirmed' && ['Register', 'GSTR-1', 'GSTR-3B', 'Customer list'].includes(f.kind))
+          .map(f => ({ name: f.name, kind: f.kind, note: S.parsed.get(f.hash)?.note ?? '' }));
+        const r = await revenueWorkbookFromCase(c, inp, deriveSales(inp), { files: used, builtAt: nowTxt() });
+        out.innerHTML = msgs;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([r.bytes as BufferSource], { type: 'application/octet-stream' }));
+        a.download = r.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (e) {
+        out.innerHTML = `<div class="cs-msg">${esc((e as Error).message)}</div>`;
+      }
     };
   const flow = document.getElementById('rvFlow');
   if (flow)
