@@ -3,7 +3,7 @@
 // (the layout register.ts normalise() writes and recon.ts reconSales() reads).
 import type { BookFile, BookLine } from '../flow/types';
 import { guessAccount, headOfName, isGstName } from '../flow/books';
-import { AccMap, LedgerInfo, effectiveAccMap, ledgerMasterMap } from '../glpurchases';
+import { AccMap, GlCtl, LedgerInfo, effectiveAccMap, ledgerMasterMap, voucherKey } from '../glpurchases';
 import { serial } from '../xlsxbook';
 import { fyOfDate, r2 } from '../util';
 
@@ -63,6 +63,28 @@ export interface GlResult {
   unclassed: number;
   /** taxable invoices whose customer has no GSTIN in the ledger master (B2C unless GSTR-1 says otherwise) */
   noGstin: number;
+  /** every voucher with output GST or a revenue line, and what became of it (also the left-out ones) */
+  list: GlSaleVoucher[];
+  /** every ledger of the dump, with the output GST on its vouchers (for the shared "Check the GL dump" panel) */
+  all: { name: string; group: string; vouchers: number; dr: number; cr: number; gst: number }[];
+  /** voucher types found, with how many carry output GST */
+  types: { type: string; vouchers: number; withGst: number }[];
+  /** output GST of all vouchers with output GST (net credit), before anything is left out */
+  dumpOutput: number;
+}
+export interface GlSaleVoucher {
+  key: string;
+  date: string;
+  vchType: string;
+  vchNo: string;
+  party: string;
+  taxable: number;
+  /** output GST of the voucher (net credit) */
+  tax: number;
+  outcome: 'invoice' | 'credit' | 'review' | 'skip' | 'reversal';
+  reason: string;
+  candidates: string[];
+  narration: string;
 }
 
 const norm = (s: string) =>
@@ -79,9 +101,12 @@ export function glDocs(
   files: BookFile[],
   classes: Record<string, RevClass>,
   fy: string,
-  opts: { acc?: AccMap; master?: LedgerInfo[] } = {},
+  opts: { acc?: AccMap; master?: LedgerInfo[]; ctl?: GlCtl } = {},
 ): GlResult {
   const mm = ledgerMasterMap(opts.master ?? []);
+  const ctl = opts.ctl ?? {};
+  const tkey = (x: string) => x.slice(6) + x.slice(3, 5) + x.slice(0, 2);
+  const inPeriod = (d: string) => (!ctl.from || tkey(d) >= tkey(ctl.from)) && (!ctl.to || tkey(d) <= tkey(ctl.to));
   // the GST account mapping shared with the flow and Input Reco tabs: output-tax accounts and their head
   const am = effectiveAccMap(
     files.filter(f => f.format !== 'ledger'),
@@ -132,7 +157,53 @@ export function glDocs(
     taxOnly: 0,
     unclassed: 0,
     noGstin: 0,
+    list: [],
+    all: [],
+    types: [],
+    dumpOutput: 0,
   };
+  {
+    // every ledger and voucher type, with the output GST on its vouchers (the whole dump, whatever is left out later)
+    const al = new Map<string, GlResult['all'][number]>();
+    const seen = new Map<string, Set<string>>();
+    const ty = new Map<string, { type: string; vouchers: number; withGst: number }>();
+    for (const [vk, vl] of byV) {
+      const net = r2(vl.filter(l => outHead(l.account)).reduce((a, l) => a + l.cr - l.dr, 0));
+      const t =
+        ty.get(vl[0].vchType) || ty.set(vl[0].vchType, { type: vl[0].vchType, vouchers: 0, withGst: 0 }).get(vl[0].vchType)!;
+      t.vouchers++;
+      if (vl.some(l => outHead(l.account))) {
+        t.withGst++;
+        out.dumpOutput = r2(out.dumpOutput + net);
+      }
+      for (const l of vl) {
+        let a = al.get(l.account);
+        if (!a)
+          al.set(
+            l.account,
+            (a = {
+              name: l.account,
+              group: mm.get(norm(l.account))?.group || l.accGroup || '',
+              vouchers: 0,
+              dr: 0,
+              cr: 0,
+              gst: 0,
+            }),
+          );
+        a.dr = r2(a.dr + l.dr);
+        a.cr = r2(a.cr + l.cr);
+        let sv = seen.get(l.account);
+        if (!sv) seen.set(l.account, (sv = new Set()));
+        if (!sv.has(vk)) {
+          sv.add(vk);
+          a.vouchers++;
+          if (!isGstAcc(l.account)) a.gst = r2(a.gst + net);
+        }
+      }
+    }
+    out.all = [...al.values()];
+    out.types = [...ty.values()];
+  }
   const used = new Set<string>();
   const nk = (x: string) =>
     x
@@ -149,14 +220,55 @@ export function glDocs(
       return g && DEBTOR_GROUP.test(g) && !NOT_CUSTOMER_GROUP.test(g.replace(/sundry debtors?/i, ''));
     });
     const f = vl[0];
+    const dec = ctl.vouchers?.[voucherKey(f)];
+    const tOver = ctl.types?.[f.vchType];
+    const sv: GlSaleVoucher = {
+      key: voucherKey(f),
+      date: f.date,
+      vchType: f.vchType,
+      vchNo: f.vchNo,
+      party: '',
+      taxable: 0,
+      tax: r2(tax.reduce((a, l) => a + l.cr - l.dr, 0)),
+      outcome: 'skip',
+      reason: '',
+      candidates: [],
+      narration: vl.find(l => l.narration)?.narration ?? '',
+    };
+    if (tax.length || rev.length) out.list.push(sv);
+    const skipV = (reason: string) => {
+      sv.outcome = 'skip';
+      sv.reason = reason;
+    };
+    if (dec === 'exclude') {
+      skipV('Excluded by you');
+      continue;
+    }
+    if (tOver === 'out' && !dec) {
+      skipV(`Voucher type "${f.vchType}" is excluded`);
+      continue;
+    }
+    if (!inPeriod(f.date)) {
+      skipV('Outside the period you set');
+      continue;
+    }
     let review = '';
     if (!rev.length) {
       // output tax credited with no classed revenue ledger: a sale booked to some other ledger (journals): count it, flag it
       const net = tax.reduce((a, l) => a + l.cr - l.dr, 0);
       const sg = net >= 0 ? 1 : -1;
       const cand = vl.filter(l => others(l) && sg * (l.cr - l.dr) > 0 && l.account !== (debtor?.account ?? l.party));
-      if (!tax.length || !net || NOT_VOUCHER.test(f.vchType) || !cand.length) {
+      if (!tax.length || !net || (NOT_VOUCHER.test(f.vchType) && !(tOver === 'in' || dec)) || !cand.length) {
         if (tax.length) out.taxOnly++;
+        if (tax.length)
+          skipV(
+            !net
+              ? 'Output GST nets to nil'
+              : !cand.length
+                ? 'Output GST with no revenue ledger (tax journal)'
+                : `Voucher type "${f.vchType}" is not a sale`,
+          );
+        if (tax.length && !net) sv.outcome = 'reversal';
         continue;
       }
       rev = cand;
@@ -174,6 +286,7 @@ export function glDocs(
     }
     if (fyOfDate(f.date) !== fy) {
       out.outsideFy++;
+      skipV(`Outside ${fy}`);
       continue;
     }
     const party =
@@ -185,6 +298,11 @@ export function glDocs(
         .map(l => l.account)[0] ||
       '';
     const gstin = mm.get(norm(party))?.gstin ?? '';
+    sv.party = party;
+    sv.outcome = review ? 'review' : 'invoice';
+    sv.reason = review
+      ? `Ledger not classed as revenue: counted as taxable (${[...new Set(rev.map(l => l.account))].join(', ')})`
+      : 'Sales invoice';
     const vt = f.vchType.toLowerCase();
     const classes2: RevClass[] = [...new Set(rev.map(l => clsOf(l.account) ?? ('taxable' as RevClass)))];
     classes2.forEach((c, ci) => {
@@ -241,6 +359,12 @@ export function glDocs(
         review,
       ];
       if (c === 'taxable' && !gstin) out.noGstin++;
+      sv.taxable = r2(sv.taxable + (dt === 'CN' ? -1 : 1) * ab(tx));
+      if (dt === 'CN' && !review) {
+        sv.outcome = 'credit';
+        sv.reason = 'Credit note';
+      }
+      if (c !== 'taxable' && !review) sv.reason = `${sv.outcome === 'credit' ? 'Credit note' : 'Invoice'}: ${REV_CLASS_LABEL[c]}`;
       out.docs.push({ row, cls: c });
       for (const l of ls) out.lines.push({ l, cls: c, doc: no });
     });

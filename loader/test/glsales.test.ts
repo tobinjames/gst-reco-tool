@@ -70,3 +70,31 @@ assert.equal(g.docs.filter(d => /INV-1$/.test(String(d.row[1]))).length, 2);
 // customers without GSTIN in the master
 assert.equal(g.noGstin, 2);
 console.log('glsales ok');
+
+// ---- the shared GL dump control: every voucher gets an outcome, and the user's choices change what is built
+const gc = (ctl: any) => glDocs([bf], { Sales: 'taxable' }, '2025-26', { master, acc, ctl });
+const v = (r: ReturnType<typeof gc>, no: string, type?: string) =>
+  r.list.find(x => x.vchNo === no && (!type || x.vchType === type))!;
+const base = gc({});
+assert.equal(v(base, 'INV-1', 'Sales').outcome, 'invoice');
+assert.equal(v(base, 'CN-1').outcome, 'credit');
+assert.equal(v(base, '21').outcome, 'review');
+assert.equal(v(base, '22').outcome, 'reversal');
+assert.match(v(base, '22').reason, /nets to nil/);
+assert.equal(v(base, '23').outcome, 'skip');
+// the list adds up: output GST of the dump = sales lines + what was left out
+const left = base.list.filter(x => x.outcome === 'skip' || x.outcome === 'reversal').reduce((a, x) => a + x.tax, 0);
+const made = base.docs.reduce((a, d) => a + (d.row[6] === 'CN' ? -1 : 1) * (d.row[12] + d.row[13] + d.row[14] + d.row[15]), 0);
+assert.equal(Math.round((base.dumpOutput - left) * 100), Math.round(made * 100));
+// a voucher type switched off, a single voucher excluded, a period
+assert.equal(gc({ types: { 'Credit Note': 'out' } }).docs.length, 3);
+assert.equal(v(gc({ types: { 'Credit Note': 'out' } }), 'CN-1').outcome, 'skip');
+assert.equal(gc({ vouchers: { 'Sales|INV-1|02-04-2025': 'exclude' } }).docs.length, 3);
+const per = gc({ from: '01-04-2025', to: '08-04-2025' });
+assert.equal(per.docs.length, 2);
+assert.equal(v(per, 'CN-1').reason, 'Outside the period you set');
+// a journal type switched on brings a voucher in that is a tax journal by default: the payment with output tax has no revenue line, still none
+assert.equal(gc({ types: { Payment: 'in' } }).docs.length, 4);
+// every ledger and voucher type is listed
+assert.ok(base.all.some(l => l.name === 'Sales' && l.vouchers === 3));
+assert.ok(base.types.some(t => t.type === 'Journal' && t.vouchers === 3));
