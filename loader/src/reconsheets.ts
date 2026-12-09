@@ -68,7 +68,16 @@ export const HELPER_HEADERS = [
   'Net ITC SGST',
   'Net ITC IGST',
   'Net ITC cess',
+  'Correct position',
+  'Suggested position',
+  'Taken in 3B 4A (1/0)',
+  'Reversed as classified (3B 4B line)',
+  'Short reversal (3B 4B line)',
+  'Interest u/s 50 (estimate)',
 ];
+/** ITC_Summary (B2 layout): interest rate and the date interest runs up to, read by the interest column of Recon_Purchases */
+export const SUMMARY_RATE = 'ITC_Summary!$C$7';
+export const SUMMARY_ASOF = 'ITC_Summary!$C$8';
 /** the cell of each helper header (AD-AK in LEGACY) */
 export const helperHeaderCells = (L: Layout): Record<string, string> =>
   Object.fromEntries(HELPER_HEADERS.map((h, i) => [`${cs(L, colLetter(30 + i))}${L.ph}`, h]));
@@ -114,6 +123,19 @@ export function withHelpers(rows: any[][], L: Layout = LEGACY, rev: Reviewer = n
       f(`IF(${cx('AO')}="","",IFERROR(${hit('C')}&"",""))`),
       f(`IF(${cx('U')}<>"",${cx('U')},${cx('AK')})`),
       ...BK.map(b => f(`IF(${cx('AO')}="",0,IFERROR(${hit('D')},0)*${c(b, r)})`)),
+      // correct position (AZ yours, BA suggested), then the helpers of ITC_Summary: credit taken in 3B 4A, the 3B 4B line of a
+      // reversal made as classified, the 3B 4B line of a reversal that should have been made (position not allowable, credit
+      // taken, no reversal) and the interest u/s 50 estimate on it (claim month to the 'interest up to' date)
+      cat?.pos || null,
+      cat?.pos || null,
+      f(`IF(${cx('AO')}="",0,IFERROR(${hit('I')},0))`),
+      f(`IF(${cx('AO')}="","",IFERROR(${hit('G')}&"",""))`),
+      f(
+        `IF(OR(${cx('AZ')}="",${cx('BB')}<>1,${cx('BC')}<>""),"",IFERROR(IF(INDEX(Lists!$L$2:$L$12,MATCH(${cx('AZ')},Lists!$K$2:$K$12,0))=1,"4B"&INDEX(Lists!$M$2:$M$12,MATCH(${cx('AZ')},Lists!$K$2:$K$12,0)),""),""))`,
+      ),
+      f(
+        `IF(OR(${cx('BD')}="",${cx('AU')}=""),0,ROUND(SUM(${c('J', r)}:${c('M', r)})*${SUMMARY_RATE}*MAX(0,(YEAR(${SUMMARY_ASOF})-VALUE(RIGHT(${cx('AU')},4)))*12+MONTH(${SUMMARY_ASOF})-VALUE(LEFT(${cx('AU')},2)))/12,0))`,
+      ),
     );
     return out;
   });

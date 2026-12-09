@@ -13,6 +13,7 @@ TREATS = CAT['treatments']
 NREC = 20000
 # legacy (pre-B2) coordinates; the re-layout moves every cell one column right and two rows down
 BRIDGE_MONTH_ROW = 50   # first of the 12 month rows (legacy row)
+SUMMARY_MONTH_ROW = 40  # ITC_Summary: first of the 12 month rows (legacy row)
 
 
 def rg(col):
@@ -48,8 +49,18 @@ def build(wb, S):
             cell(ls, f'G{2 + i}', '4B' + t['rev'])
     for k, i in enumerate(rev_rows):
         cell(ls, f'H{2 + k}', TREATS[i]['label'])
+    cell(ls, 'I1', 'Credit taken in 3B 4A (1 yes, 0 no)', f_hdr, fill_hdr, align=center)
+    for i, t in enumerate(TREATS):
+        cell(ls, f'I{2 + i}', 1 if t['taken'] else 0)
+    for j, h in enumerate(['Correct position', 'Not allowable (1 yes)', '3B 4B line of the reversal (1 = 4B(1), 2 = 4B(2))', 'Meaning']):
+        cell(ls, f'{"KLMN"[j]}1', h, f_hdr, fill_hdr, align=center)
+    for i, p in enumerate(CAT['positions']):
+        cell(ls, f'K{2 + i}', p['label'])
+        cell(ls, f'L{2 + i}', 1 if p['excl'] else 0)
+        cell(ls, f'M{2 + i}', p.get('line') or None)
+        cell(ls, f'N{2 + i}', p['note'])
     REV_LIST = f'=Lists!$H$2:$H${1 + len(rev_rows)}'
-    for c, w in zip('ABCDEFGH', [44, 30, 12, 40, 3, 60, 30, 44]):
+    for c, w in zip('ABCDEFGHIJKLMN', [44, 30, 12, 40, 3, 60, 30, 44, 18, 3, 30, 14, 20, 80]):
         ls.column_dimensions[c].width = w
     ls.sheet_state = 'hidden'
 
@@ -329,6 +340,127 @@ def build(wb, S):
     for c in range(3, 19):
         cell(ws, f'{CL(c)}{rT}', f'=SUM({CL(c)}{R0}:{CL(c)}{rT - 1})' if c < 18 else None, f_bold, fill_sub, NUM)
     cell(ws, f'A{rT + 1}', 'Credit classified in a month outside the twelve above, or with no claim month, is not in this table: the total on the left of section A is the full figure.', f_sub, border=False)
+    build_summary(wb, S)
+    return ws
+
+
+def build_summary(wb, S):
+    """ITC_Summary (Dec 2026, Tobin): credit taken per invoice comparison vs GSTR-3B 4A and reversals vs 4B, by month and head, against
+    what the credit should have been (Correct position, Recon_Purchases AZ). GSTR-9 never reads it."""
+    cell, title, CL, NUM = S['cell'], S['title'], S['CL'], S['NUM']
+    f_norm, f_bold, f_sub, f_hdr, f_input = S['f_norm'], S['f_bold'], S['f_sub'], S['f_hdr'], S['f_input']
+    fill_hdr, fill_sub, fill_input, center, wrap = S['fill_hdr'], S['fill_sub'], S['fill_input'], S['center'], S['wrap']
+    ws = wb.create_sheet('ITC_Summary')
+    title(ws, 'ITC Summary', 'Credit taken as per the invoice comparison (books, by claim month) against GSTR-3B 4A, and reversals against 4B, with what the credit should have been (Correct position). Independent of the GSTR-9 category: GSTR-9 reports what was taken and reversed.')
+    for c, w in zip('ABCDEFGHIJKLMNOP', [58, 13, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15]):
+        ws.column_dimensions[c].width = w
+    heads = ['CGST', 'SGST', 'IGST', 'Cess']
+    bk = ['J', 'K', 'L', 'M']
+    rawc = ['C', 'D', 'E', 'F']
+    rev = ['D', 'E', 'F', 'G']
+    cell(ws, 'A4', 'Head shown in the monthly table (section D)', f_bold, fill_sub)
+    cell(ws, 'B4', 'All', f_input, fill_input)
+    dv = DataValidation(type='list', formula1='"All,CGST,SGST,IGST,Cess"', allow_blank=False)
+    ws.add_data_validation(dv)
+    dv.add('B4')
+    for j, h in enumerate(heads):
+        cell(ws, f'{CL(4 + j)}3', h, f_sub, border=False)
+        cell(ws, f'{CL(4 + j)}4', f'=IF(OR($B$4="All",$B$4="{h}"),1,0)', f_sub, border=False)
+    cell(ws, 'C4', 'Shown (1):', f_sub, border=False)
+    cell(ws, 'A5', 'Interest rate u/s 50(1), per year', f_bold, fill_sub)
+    cell(ws, 'B5', 0.18, f_input, fill_input, '0%')
+    cell(ws, 'A6', 'Interest runs up to (month end of the reversal)', f_bold, fill_sub)
+    cell(ws, 'B6', None, f_input, fill_input, 'dd-mmm-yyyy')
+
+    def hdr(r, first, extra=('Total',)):
+        cell(ws, f'A{r}', first, f_hdr, fill_hdr, align=center)
+        for j, h in enumerate(heads + list(extra)):
+            cell(ws, f'{CL(2 + j)}{r}', h, f_hdr, fill_hdr, align=center)
+
+    def sec(r, text):
+        cell(ws, f'A{r}', text, f_bold, fill_sub)
+        for j in range(1, 6):
+            cell(ws, f'{CL(1 + j)}{r}', None, f_bold, fill_sub)
+
+    def line(r, label, fn, bold=False, total=True):
+        cell(ws, f'A{r}', label, f_bold if bold else f_norm, fill_sub if bold else None)
+        for j in range(4):
+            cell(ws, f'{CL(2 + j)}{r}', '=' + fn(j), f_bold if bold else f_norm, fill_sub if bold else None, NUM)
+        if total:
+            cell(ws, f'F{r}', f'=SUM(B{r}:E{r})', f_bold if bold else f_norm, fill_sub if bold else None, NUM)
+
+    sumifs = lambda j, *crit: 'SUMIFS(' + rg(bk[j]) + ''.join(f',{rg(c)},{v}' for c, v in crit) + ')'
+    raw3b = lambda j, k: f'SUMIFS(RAW_3B!${rawc[j]}$6:${rawc[j]}$2000,RAW_3B!$A$6:$A$2000,"{k}")'
+    rev_lines = lambda j, k: f'SUMIFS(Reversals!${rev[j]}$6:${rev[j]}$105,Reversals!$J$6:$J$105,"{k}")'
+    rule42 = lambda j: f'SUMIFS(Rule42!$N$23:$N$70,Rule42!$C$23:$C$70,"{heads[j]}")'
+
+    sec(8, 'A. ITC availed: invoices (books, by claim month) against GSTR-3B 4A, and what was allowable')
+    hdr(9, 'Line')
+    line(10, 'Credit taken as per invoices (books)', lambda j: sumifs(j, ('BB', '1')))
+    line(11, 'Credit taken as per GSTR-3B 4A', lambda j: '+'.join(raw3b(j, f'4A{i}') for i in range(1, 6)))
+    line(12, 'In 3B, not mapped to an invoice (3B less invoices)', lambda j: f'{CL(2 + j)}11-{CL(2 + j)}10', True)
+    line(13, 'Not allowable: taken, but the correct position says it should not be', lambda j: sumifs(j, ('BD', '"4B*"')))
+    line(14, 'Allowable (invoices less not allowable)', lambda j: f'{CL(2 + j)}10-{CL(2 + j)}13')
+    line(15, 'Excess taken in 3B (3B 4A less allowable)', lambda j: f'{CL(2 + j)}11-{CL(2 + j)}14', True)
+
+    sec(17, 'B. ITC reversed: books against GSTR-3B 4B, and what should have been reversed')
+    hdr(18, 'Line')
+    line(19, 'Reversed in books: 4B(1) rules 38, 42, 43, 17(5)', lambda j: sumifs(j, ('BC', '"4B1"')) + '+' + rev_lines(j, '4B1') + '+' + rule42(j))
+    line(20, 'Reversed in books: 4B(2) others', lambda j: sumifs(j, ('BC', '"4B2"')) + '+' + rev_lines(j, '4B2'))
+    line(21, 'Reversed in books, total', lambda j: f'{CL(2 + j)}19+{CL(2 + j)}20', True)
+    line(22, 'Reversed as per GSTR-3B 4B', lambda j: raw3b(j, '4B1') + '+' + raw3b(j, '4B2'))
+    line(23, 'Books less GSTR-3B (reversed in books, not in 3B)', lambda j: f'{CL(2 + j)}21-{CL(2 + j)}22')
+    line(24, 'Short reversal: credit taken that should be reversed', lambda j: f'{CL(2 + j)}13')
+    line(25, 'Should be reversed (books reversals + short reversal)', lambda j: f'{CL(2 + j)}21+{CL(2 + j)}24', True)
+    line(26, 'Reversal still to make against 3B (should be less 3B)', lambda j: f'{CL(2 + j)}25-{CL(2 + j)}22')
+    cell(ws, 'A27', 'Interest u/s 50(1) on the short reversal (estimate, from the claim month)', f_norm)
+    cell(ws, 'F27', f'=SUM({rg("BE")})', f_bold, fill_sub, NUM)
+
+    sec(29, 'C. Net ITC (4A less 4B)')
+    hdr(30, 'Line')
+    line(31, 'As per invoices and books reversals', lambda j: f'{CL(2 + j)}10-{CL(2 + j)}21')
+    line(32, 'As per GSTR-3B', lambda j: f'{CL(2 + j)}11-{CL(2 + j)}22')
+    line(33, 'As it should be (allowable less books reversals)', lambda j: f'{CL(2 + j)}14-{CL(2 + j)}21', True)
+    line(34, 'Net excess in 3B (3B less should be)', lambda j: f'{CL(2 + j)}32-{CL(2 + j)}33', True)
+    cell(ws, 'A35', 'Where to look: invoices with a short reversal are on Recon_Purchases, column BD (filter it), or tick "Should be reversed" in Compare invoices. Credit with no claim month, or in a month outside the year, is not in the monthly table; the totals above are the full figures.', f_sub, align=wrap, border=False)
+    ws.merge_cells('A35:H35')
+    ws.row_dimensions[35].height = 40
+
+    R0 = SUMMARY_MONTH_ROW
+    sec(R0 - 3, 'D. Month by month (head shown: see B4). Credit by claim month (Recon_Purchases AV: 2B period, else invoice month; overtype it if taken in another month)')
+    hd = ['3B 4A credit', 'Mapped to invoices', 'In 3B, no invoice', '% mapped', 'Not allowable (short reversal)', 'Allowable', '3B 4B reversed', 'Books reversed', 'Books, not in 3B', 'Interest (est.)', 'Net as per 3B', 'Net as it should be', 'Net excess in 3B']
+    cell(ws, f'A{R0 - 1}', 'Month', f_hdr, fill_hdr, align=center)
+    cell(ws, f'B{R0 - 1}', 'Period', f_hdr, fill_hdr, align=center)
+    for k, h in enumerate(hd):
+        cell(ws, f'{CL(3 + k)}{R0 - 1}', h, f_hdr, fill_hdr, align=center)
+    flag = ['$D$4', '$E$4', '$F$4', '$G$4']
+    mix = lambda per: lambda fn: '+'.join(f'{flag[j]}*({fn(j, per)})' for j in range(4))
+    for i in range(12):
+        r = R0 + i
+        per = f'$B{r}'
+        m = mix(per)
+        cell(ws, f'A{r}', None)
+        cell(ws, f'B{r}', None, f_norm)
+        raw_m = lambda j, k: f'SUMIFS(RAW_3B!${rawc[j]}$6:${rawc[j]}$2000,RAW_3B!$H$6:$H$2000,SUBSTITUTE({per},"/",""),RAW_3B!$A$6:$A$2000,"{k}*")'
+        f4a = m(lambda j, p: raw_m(j, '4A'))
+        f4b = m(lambda j, p: raw_m(j, '4B'))
+        fmap = m(lambda j, p: sumifs(j, ('AU', p), ('BB', '1')))
+        fna = m(lambda j, p: sumifs(j, ('AU', p), ('BD', '"4B*"')))
+        fbr = m(lambda j, p: sumifs(j, ('AU', p), ('BC', '"4B*"')) + f'+SUMIFS(Reversals!${rev[j]}$6:${rev[j]}$105,Reversals!$A$6:$A$105,{p})+SUMIFS(Rule42!$N$23:$N$70,Rule42!$B$23:$B$70,{p},Rule42!$C$23:$C$70,"{heads[j]}")')
+        fin = f'SUMIFS({rg("BE")},{rg("AU")},{per})'
+        F = {
+            'C': f'=IF({per}="",0,{f4a})', 'D': f'=IF({per}="",0,{fmap})', 'E': f'=C{r}-D{r}', 'F': f'=IF(C{r}=0,"",D{r}/C{r})',
+            'G': f'=IF({per}="",0,{fna})', 'H': f'=D{r}-G{r}', 'I': f'=IF({per}="",0,{f4b})', 'J': f'=IF({per}="",0,{fbr})',
+            'K': f'=J{r}-I{r}', 'L': f'=IF({per}="",0,{fin})', 'M': f'=C{r}-I{r}', 'N': f'=H{r}-J{r}', 'O': f'=M{r}-N{r}'}
+        for c, fx in F.items():
+            cell(ws, f'{c}{r}', fx, f_norm, None, '0%' if c == 'F' else NUM)
+    rT = R0 + 12
+    cell(ws, f'A{rT}', 'Total', f_bold, fill_sub)
+    cell(ws, f'B{rT}', None, f_bold, fill_sub)
+    for c in range(3, 16):
+        L = CL(c)
+        cell(ws, f'{L}{rT}', f'=IF(C{rT}=0,"",D{rT}/C{rT})' if L == 'F' else f'=SUM({L}{R0}:{L}{rT - 1})', f_bold, fill_sub, '0%' if L == 'F' else NUM)
+    cell(ws, f'A{rT + 1}', 'Interest is not split by head: it is the same for every head shown. Credit in a claim month outside the twelve above is not in this table.', f_sub, border=False)
     return ws
 
 
@@ -356,6 +488,10 @@ def finish(wb):
     rv.add_data_validation(dv2)
     dv2.add('C8:C107')
     rp = wb['Recon_Purchases']
+    dvp = DataValidation(type='list', formula1=f'=Lists!$K$2:$K${1 + len(CAT["positions"])}', allow_blank=True)
+    rp.add_data_validation(dvp)
+    dvp.add(f'BA19:BA{NREC + 3}')
+    wb['ITC_Summary'].freeze_panes = 'C8'
     for col, src in (('AO', f'=Lists!$F$2:$F${1 + len(NATURES)}'), ('AP', f'=Lists!$A$2:$A${1 + len(TREATS)}')):
         dv = DataValidation(type='list', formula1=src, allow_blank=True)
         rp.add_data_validation(dv)
