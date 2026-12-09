@@ -7,7 +7,7 @@ import type { InFile } from './types/files';
 import { readRows } from './integrity';
 import { layoutOf } from './reconsheets';
 import { Reader, V } from './xlsx';
-import { Warn, r2 } from './util';
+import { Warn, r2, n } from './util';
 import WP from './wprows.json';
 
 const ROW = WP as Record<string, number>;
@@ -24,7 +24,7 @@ export const wpTabOf = (f: InFile): WpTab | null =>
           ? 'itc'
           : null;
 
-const num = (v: any) => (typeof v === 'number' && isFinite(v) ? v : v === null || v === undefined || v === '' ? 0 : +v || 0);
+const num = n;
 const findRow = (rows: any[][], label: string) => rows.find(r => r && String(r[0] ?? '').trim() === label);
 
 /** ITC position from the workpaper's Recon_Purchases rows (values written by the tool; status and amounts as saved) */
