@@ -16,11 +16,13 @@ import { fromLegacyState } from '../../case/legacy';
 import { readSavedFiles, readState } from '../../case/state';
 import type { Case } from '../../case/types';
 import { classify } from '../../engine/annual/build/classify';
-import { GSTIN_RE } from '../../lib/util';
+import { GSTIN_RE, esc } from '../../lib/util';
 import { LOADER_VERSION } from '../../lib/version';
 import { createAsyncCache, createCache } from '../../case/section';
 import templateUrl from '../../../template/GST_Annual_Return_Workbook.xlsx?inline';
 import { annualHash, deriveAnnual } from '../../engine/annual/section';
+import { generate9 } from '../../engine/annual/gen9';
+import { jsonPanel } from '../annual/json';
 import { loadAnnual } from '../annual/load';
 import { annualDef } from '../annual/def';
 import { annualSection, type AnnualParsed } from '../annual/section';
@@ -57,6 +59,8 @@ interface Run {
   load(c: Case): Promise<{ parsed: unknown; problems: string[]; warnings: string[] }>;
   derive(c: Case, parsed: unknown): Items | Promise<Items>;
   downloads(c: Case, r: Items | null): { label: string; name: string; bytes: Uint8Array }[];
+  /** a dropped file turned into something to show (and maybe a text file to download) */
+  tool?(id: string, bytes: Uint8Array): Promise<{ html: string; text?: { name: string; text: string }; needsAck?: boolean }>;
   html(c: Case, r: Items | null, ui: SectionUi, problems: string[], warnings: string[]): string;
 }
 interface SecState {
@@ -102,6 +106,10 @@ function makeRuns(): Record<SectionKey, Run> {
       derive: (c, p) => ac.get(annualSection.inputs(c, p as AnnualParsed)).r,
       html: (c, r, ui, pr, w) => sectionHtml(annualDef, c, r as Awaited<ReturnType<typeof deriveAnnual>> | null, ui, pr, w),
       downloads: (c, r) => (r ? (annualDef.downloads?.(c, r as Awaited<ReturnType<typeof deriveAnnual>>) ?? []) : []),
+      tool: async (_id, bytes) => {
+        const p = jsonPanel(await generate9(bytes, await template()));
+        return { html: p.html, text: p.download ?? undefined, needsAck: p.needsAck };
+      },
     },
   };
 }
@@ -420,6 +428,33 @@ function wireSection(el: HTMLElement, id: SectionKey) {
         a.download = d.name;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }),
+  );
+  el.querySelectorAll<HTMLInputElement>('[data-tool]').forEach(
+    inp =>
+      (inp.onchange = async () => {
+        const f = inp.files?.[0];
+        const out = document.getElementById('csToolOut');
+        if (!f || !out) return;
+        out.innerHTML = '<span class="muted">Reading the workbook…</span>';
+        try {
+          const r = await S.runs[id].tool!(inp.dataset.tool!, new Uint8Array(await f.arrayBuffer()));
+          out.innerHTML = r.html;
+          const dl = out.querySelector<HTMLElement>('[data-json-dl]');
+          const wrap = document.getElementById('csJsonWrap');
+          const ack = document.getElementById('csAck') as HTMLInputElement | null;
+          if (ack && wrap) ack.onchange = () => (wrap.hidden = !ack.checked);
+          if (dl && r.text)
+            dl.onclick = () => {
+              const a = document.createElement('a');
+              a.href = URL.createObjectURL(new Blob([r.text!.text], { type: 'application/json' }));
+              a.download = r.text!.name;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+            };
+        } catch (e) {
+          out.innerHTML = `<p class="cs-msg">${esc((e as Error).message)}</p>`;
+        }
       }),
   );
   el.querySelectorAll<HTMLElement>('[data-undo]').forEach(

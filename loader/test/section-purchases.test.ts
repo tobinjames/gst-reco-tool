@@ -116,6 +116,22 @@ const r1 = derivePurchases(purchasesSection.inputs(c1, { bookRows, rows2b }));
 assert.notDeepEqual(r1.items.find(i => i.key === bo.key)!.row, bo.row, 'marking it ineligible changes its row');
 assert.equal(r.items.find(i => i.key === bo.key)!.status, 'In books, not in 2B', 'the first result is untouched');
 
+// ---- a credit note keeps its engine id (`...|CN`), so a decision made on it reaches the engine
+{
+  const cn = book('CN-7', 'CREDIT NOTE CO', '27AACCC1234A1Z1', -2000, -180, -180, 0);
+  const withCn = [...bookRows, cn];
+  const base = derivePurchases({ ...inp(), bookRows: withCn });
+  const note = base.items.find(i => i.booksNo === 'CN-7')!;
+  assert.ok(note.key.endsWith('|CN'), 'the item key is the id the engine uses: ' + note.key);
+  const marked = decide(c, { section: 'purchases', kind: 'ineligible', key: note.key }, 'tobin', T);
+  const after = derivePurchases({ ...purchasesSection.inputs(marked, { bookRows: withCn, rows2b }) });
+  assert.notDeepEqual(
+    after.items.find(i => i.booksNo === 'CN-7')!.row,
+    note.row,
+    'marking the credit note ineligible changes its row',
+  );
+}
+
 // ---- cache: same inputs hit, changed inputs recompute, stale is known before running
 const cache = createCache(hashOf, derivePurchases);
 const a = cache.get(inp());

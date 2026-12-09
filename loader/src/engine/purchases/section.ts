@@ -4,7 +4,7 @@ import { r2 } from '../../lib/util';
 import type { Decisions } from '../../types/build';
 import type { Exception, Figure, Table } from '../../types/section';
 import { DEFAULT_KW, type Keywords } from './gstr9cat';
-import { DEFAULT_MATCH, normNo, reconPurchases, type MatchOptions, type ReconRow } from './recon';
+import { DEFAULT_MATCH, reconPurchases, type MatchOptions, type ReconRow } from './recon';
 
 export interface PurchasesInputs {
   fy: string;
@@ -67,7 +67,10 @@ export function derivePurchases(inp: PurchasesInputs): PurchasesResult {
   );
   const items = out.rows.map((r): PurchaseItem => {
     const g = String(r[2] ?? '').toUpperCase();
-    const key = r[4] ? `B|${g}|${normNo(r[4])}` : `R|${g}|${normNo(r[5])}`;
+    // the id the engine gave the pair (`B-id~2B-id`): credit notes end in `|CN` and merged documents join their ids, so it is
+    // read from the row, never rebuilt
+    const [bid, rid] = String(r[28] ?? '').split('~');
+    const key = bid || rid;
     const period = String(r[20] ?? '');
     return {
       key,
