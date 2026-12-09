@@ -56,6 +56,12 @@ From `loader/`: `npm ci` once, then
 - Workbook template change: `python3 workbook/build_workbook.py` (or build_itc_template.py) from anywhere; it writes straight into loader/template and loader/src.
 - Release: the built HTML is not committed. Run the Release workflow from the Actions tab with a version (e.g. `v0.10`), or push that tag; .github/workflows/release.yml publishes a GitHub Release with GST_Reco_Loader_<tag>.html. Copies for Tobin also go to the project files (releases/).
 
+## Release channel
+- `main` is the working branch. A push to `main` runs the Check workflow only; it does not publish anything on GitHub Pages.
+- A release tag (`v*`, e.g. `v0.21`) is what clients use. Pushing the tag runs both Release (GitHub Release with the HTML) and Deploy to Pages (https://tobinjames.github.io/gst-reco-tool/).
+- To release: finish the checklist under "Old workpapers keep working", then `git tag v0.21 && git push origin v0.21`. To republish an existing tag, Actions > Deploy to Pages > Run workflow and type the tag.
+- Cloudflare Pages (project `gst-reco-tool`) also builds the repo; its production and preview rules are set in the Cloudflare dashboard, not in the repo. See the manual settings in the WP0 pull request.
+
 ## Help & guide (v0.16)
 `loader/src/help.ts` is the in-app manual: a **Help & guide** button in the top bar (and a "How this tab works" link under each tab's title) opens a full-page view with a side menu: start here, shared steps, one section per tab (matching logic, reasons, workbook), matching settings, saving and reusing a workpaper, getting the files, FAQ. Deep links: `#help/h-itc`, `h-flow`, `h-rev`, `h-annual`, `h-settings`, `h-wp`, `h-files`. The export steps are rendered from `flow/guide.ts` and `revenue/guide.ts`, and the reasons table from `revenue/engine.ts`, the presets from `recon.ts`: when logic or menu paths change, update the prose in help.ts too.
 
