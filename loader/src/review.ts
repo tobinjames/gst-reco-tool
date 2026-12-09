@@ -2,7 +2,19 @@
 // filter suppliers / invoices with totals, match or unmatch by hand, and download the filtered view.
 import { Decisions, InFile, ReconExtra, reconPreview } from './build';
 import { DEFAULT_MATCH, MatchOptions } from './recon';
-import { Category, DEFAULT_KW, Keywords, NATURES, TREATMENTS, TREAT, natureOf, treatByLabel } from './gstr9cat';
+import {
+  Category,
+  DEFAULT_KW,
+  Keywords,
+  NATURES,
+  POSITIONS,
+  POS,
+  TREATMENTS,
+  TREAT,
+  natureOf,
+  posByLabel,
+  treatByLabel,
+} from './gstr9cat';
 import { describeInvoices } from './settings';
 import { simpleXlsx } from './xlsxbook';
 import { esc, inr, keepScroll, store } from './util';
@@ -71,6 +83,9 @@ const GROUPS = [
 ];
 /** a category the user should look at: a guessed nature, a keyword tag, or an item still to classify */
 const needsLook = (c: Category) => c.nsrc === 'Assumed' || c.tsrc === 'Keyword' || c.treatment === TREAT.TOCLASS;
+/** credit taken whose correct position says it should be reversed, and that is not reversed already (a row of ITC_Summary's short reversal) */
+const isShort = (c: Category) =>
+  !!posByLabel(c.pos)?.excl && !!treatByLabel(c.treatment)?.taken && !treatByLabel(c.treatment)?.rev;
 const catTextOf = (c?: Category) => (c ? `${natureOf(c.nature)?.code ?? ''} ${c.treatment}` : '');
 /** the GSTR-9 category column: nature code and treatment; marked when it is yours, or when it needs a look */
 const catCell = (x: Item) => {
@@ -81,13 +96,14 @@ const catCell = (x: Item) => {
   const tip = [
     `Nature: ${c.nature}`,
     `Treatment: ${c.treatment}`,
+    c.pos ? `Correct position: ${c.pos}${c.psrc === 'You' ? ' (set by you)' : ''}` : '',
     c.why,
     you ? 'Set by you' : look ? 'Suggested - please check' : 'Suggested',
   ]
     .filter(Boolean)
     .join('\n');
   const t = treatByLabel(c.treatment);
-  return `<td class="catc" title="${esc(tip)}"><span class="tag ${you ? 'you' : look ? 'look' : ''}">${esc(natureOf(c.nature)?.code ?? '')}</span> <span class="${t?.excl || c.treatment === TREAT.TOCLASS ? 'neg' : ''}">${esc(c.treatment)}</span>${c.tsrc === 'Keyword' && c.why ? `<div class="muted small">${esc(c.why)}</div>` : ''}</td>`;
+  return `<td class="catc" title="${esc(tip)}"><span class="tag ${you ? 'you' : look ? 'look' : ''}">${esc(natureOf(c.nature)?.code ?? '')}</span> <span class="${t?.excl || c.treatment === TREAT.TOCLASS ? 'neg' : ''}">${esc(c.treatment)}</span>${c.pos && c.pos !== POS.OK ? `<div class="small ${posByLabel(c.pos)?.excl ? 'neg' : ''}" title="Correct position (ITC summary only, not GSTR-9)">Should be: ${esc(c.pos)}</div>` : ''}${c.tsrc === 'Keyword' && c.why ? `<div class="muted small">${esc(c.why)}</div>` : ''}</td>`;
 };
 const groupOf = (s: string) => GROUPS.find(g => g.test(s))?.id ?? 'other';
 const n2 = (v: any) => (typeof v === 'number' ? v : v === null || v === undefined || v === '' ? null : +v || 0);
@@ -185,6 +201,8 @@ interface Filters {
   gnat: string;
   gtre: string;
   greview: boolean;
+  /** purchases: credit taken that should be reversed (correct position not allowable, not already reversed) */
+  gshort: boolean;
 }
 const newFilters = (): Filters => ({
   groups: new Set(),
@@ -200,6 +218,7 @@ const newFilters = (): Filters => ({
   gnat: '',
   gtre: '',
   greview: false,
+  gshort: false,
 });
 
 export class Review {
@@ -337,6 +356,7 @@ export class Review {
       if (f.gnat && natureOf(x.cat?.nature ?? '')?.code !== f.gnat) return false;
       if (f.gtre && x.cat?.treatment !== f.gtre) return false;
       if (f.greview && !(x.cat && needsLook(x.cat))) return false;
+      if (f.gshort && !(x.cat && isShort(x.cat))) return false;
       return true;
     });
     if (this.sort.k) {
@@ -537,15 +557,15 @@ export class Review {
     this.refresh(0);
   }
   /** set the GSTR-9 nature and / or treatment of the selected invoices (and of every invoice of their suppliers when asked) */
-  private setCat(items: Item[], nature: string, treatment: string, bySupplier: boolean) {
+  private setCat(items: Item[], nature: string, treatment: string, bySupplier: boolean, position = '') {
     let k = items.filter(x => x.cat);
     if (bySupplier) {
       const g = new Set(k.map(x => x.gstin).filter(Boolean));
       k = (this.items[this.side] || []).filter(x => x.cat && (g.has(x.gstin) || k.includes(x)));
     }
-    if (!k.length || (!nature && !treatment)) return;
+    if (!k.length || (!nature && !treatment && !position)) return;
     this.push(
-      `Set GSTR-9 ${[nature && 'nature', treatment && 'treatment'].filter(Boolean).join(' and ')} on ${k.length} invoice(s)`,
+      `Set ${[nature && 'GSTR-9 nature', treatment && 'GSTR-9 treatment', position && 'correct position'].filter(Boolean).join(' and ')} on ${k.length} invoice(s)`,
     );
     const d = this.d();
     d.cat ||= new Map();
@@ -555,6 +575,7 @@ export class Review {
       const cur = { ...(d.cat.get(id) ?? {}) };
       if (nature) cur.nature = nature;
       if (treatment) cur.treatment = treatment;
+      if (position) cur.position = position;
       d.cat.set(id, cur);
     }
     this.sel.clear();
@@ -875,7 +896,8 @@ export class Review {
       this.side === 'purchases'
         ? `<label>GSTR-9 nature<select data-f="gnat"><option value="">All</option>${NATURES.map(n => `<option value="${n.code}" ${n.code === f.gnat ? 'selected' : ''}>${esc(n.label)}</option>`).join('')}</select></label>
           <label>GSTR-9 treatment<select data-f="gtre"><option value="">All</option>${TREATMENTS.map(t => `<option ${t.label === f.gtre ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
-          <label class="tg" title="Guessed nature, vendor-name tag, or still to classify"><input type="checkbox" data-f="greview" ${f.greview ? 'checked' : ''}/> GSTR-9 needs a look (${all.filter(x => x.cat && needsLook(x.cat)).length})</label>`
+          <label class="tg" title="Guessed nature, vendor-name tag, or still to classify"><input type="checkbox" data-f="greview" ${f.greview ? 'checked' : ''}/> GSTR-9 needs a look (${all.filter(x => x.cat && needsLook(x.cat)).length})</label>
+          <label class="tg" title="Credit taken that the correct position says should be reversed (ITC summary: short reversal)"><input type="checkbox" data-f="gshort" ${f.gshort ? 'checked' : ''}/> Should be reversed (${all.filter(x => x.cat && isShort(x.cat)).length})</label>`
         : '';
     const filters =
       this.view === 'invoices'
@@ -953,6 +975,7 @@ export class Review {
                     .join('')}</optgroup>`,
               )
               .join('')}</select>
+            <select id="rvCatPos" title="What the credit should be in law, for the ITC summary (not GSTR-9): e.g. taken but blocked, or not in 2B"><option value="">Correct position…</option>${POSITIONS.map(p => opt(p.label, p.label)).join('')}</select>
             <label class="tg"><input type="checkbox" id="rvCatSup"/> all invoices of these suppliers</label>
             <button class="small" id="rvCatSet">Set GSTR-9 category</button>${canCatReset ? '<button class="small ghost" id="rvCatReset">Reset to suggested</button>' : ''}</span>`
         : '';
@@ -1135,7 +1158,7 @@ export class Review {
     on('rvUnRcm', () => this.markRcm(selItems(), false));
     on('rvCatSet', () => {
       const v = (id: string) => (b.querySelector('#' + id) as any)?.value ?? '';
-      this.setCat(selItems(), v('rvCatNat'), v('rvCatTre'), !!(b.querySelector('#rvCatSup') as any)?.checked);
+      this.setCat(selItems(), v('rvCatNat'), v('rvCatTre'), !!(b.querySelector('#rvCatSup') as any)?.checked, v('rvCatPos'));
     });
     on('rvCatReset', () => this.resetCat(selItems()));
     on('rvInelig', () => this.markElig(selItems(), 'INELIG'));

@@ -132,8 +132,9 @@ def status_summary(statuses, status_col, sum_cols, labels):
 
 HELPER = ['Books tax', '2B tax', 'Claimable CGST', 'Claimable SGST', 'Claimable IGST', 'Claimable cess', 'Claimable tax', 'Books month', 'Reviewer note', 'Reviewed by / date',
           'GSTR-9 nature', 'GSTR-9 treatment', 'Suggested nature', 'Suggested treatment', 'Why suggested', 'GSTR-9 key (Table 6/8/13)', 'Table 7 key', 'Claim month (3B)',
-          'Net ITC CGST', 'Net ITC SGST', 'Net ITC IGST', 'Net ITC cess']
-HELPER_NUM = {'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AV', 'AW', 'AX', 'AY'}
+          'Net ITC CGST', 'Net ITC SGST', 'Net ITC IGST', 'Net ITC cess',
+          'Correct position', 'Suggested position', 'Taken in 3B 4A (1/0)', 'Reversed as classified (3B 4B line)', 'Short reversal (3B 4B line)', 'Interest u/s 50 (estimate)']
+HELPER_NUM = {'AD', 'AE', 'AF', 'AG', 'AH', 'AI', 'AJ', 'AV', 'AW', 'AX', 'AY', 'BE'}
 P_STATUS = ['Matched', 'Matched - value difference', 'Matched - invoice no. differs', 'Matched - supplier GSTIN differs',
             'Matched - in next FY 2B', 'Matched - supplier total', 'Matched - manual', 'In books, not in 2B', 'In 2B, not in books', 'Not compared (RCM / ISD / imports)']
 recon_sheet('Recon_Purchases', 'Purchase register vs GSTR-2B, invoice by invoice. Manual match: give the rows that belong together the same Match code (e.g. M1), save, and drop the workbook into the Loader. Codes and remarks are kept on refresh.',
@@ -141,7 +142,7 @@ recon_sheet('Recon_Purchases', 'Purchase register vs GSTR-2B, invoice by invoice
              'Books taxable', 'Books CGST', 'Books SGST', 'Books IGST', 'Books cess', '2B taxable', '2B CGST', '2B SGST', '2B IGST', '2B cess',
              'Diff taxable (books - 2B)', 'Diff tax (books - 2B)', '2B period', '2B section', '2B ITC available', 'Books ITC status', 'Books ITC claimed FY',
              'GSTR-9 effect', 'Match code', 'Remarks', 'ID'] + HELPER,
-            [26, 20, 17, 26, 16, 16, 11, 11] + [12] * 12 + [9, 8, 8, 16, 10, 30, 10, 30, 22] + [12] * 7 + [10, 34, 20] + [40, 40, 34, 34, 40, 12, 10, 11, 12, 12, 12, 12],
+            [26, 20, 17, 26, 16, 16, 11, 11] + [12] * 12 + [9, 8, 8, 16, 10, 30, 10, 30, 22] + [12] * 7 + [10, 34, 20] + [40, 40, 34, 34, 40, 12, 10, 11, 12, 12, 12, 12, 30, 30, 10, 14, 14, 14],
             set('IJKLMNOPQRST') | HELPER_NUM,
             status_summary(P_STATUS, 'A', ['I', 'N', 'S', 'T'], ['Books taxable', '2B taxable', 'Diff taxable', 'Diff tax']))
 wb['Recon_Purchases']['G3'] = 'Tax = CGST + SGST + IGST + cess. Tolerance Rs 1.'
@@ -271,6 +272,8 @@ jjfront.add_instructions(wb, 'ITC reconciliation: GSTR-2B vs purchase register',
         ('Month_wise', 'SUMIFS of Recon_Purchases by 2B period (column U) for the 2B side and by books month (column AK) for the books side.'),
         ('GSTR-9 category', 'Columns AO-AP of Recon_Purchases: the nature (Table 6 row: regular, RCM from unregistered / registered, import of goods or services, ISD; inputs, capital goods or input services) and the treatment (availed, reversed under a rule, not availed, ineligible, blocked u/s 17(5), claimed next year ...) of every invoice. They are separate from the 2B status. AQ-AR show what the Loader suggested and AS why (e.g. a vendor-name keyword); a value you change in AN-AO is kept. AT-AU are the GSTR-9 keys and AW-AZ the net credit, worked out from the Lists sheet.'),
         ('GSTR9_Bridge', 'A: credit taken less reversals as classified, by GSTR-3B line (SUMIFS on keys AT and AU). B: the same lines from GSTR-3B (RAW_3B). C: difference and OK / Check. D: blocked or ineligible credit still taken, and items not yet classified. E: month by month, by the claim month (AV: 2B period, else invoice month; overtype if the credit was taken in another month).'),
+        ('ITC_Summary', 'Credit taken as per the invoice comparison (books, by claim month, column AV) against GSTR-3B 4A, and reversals against 4B, by head and month. Section A: invoices vs 3B vs allowable (what the correct position leaves allowable), with the credit in 3B that no invoice explains. B: reversed in books vs 3B 4B and what should have been reversed, with an interest estimate (rate and date in C7 and C8). C: net ITC three ways. D: the same by month, for the head chosen in C6. It does not feed GSTR-9: the GSTR-9 category follows what was actually taken and reversed.'),
+        ('Correct position', 'Columns BA-BF of Recon_Purchases. BA is what the credit should be in law, which can differ from the treatment (what was taken): Eligible, Blocked u/s 17(5), Ineligible - other, Not in GSTR-2B (rule 36(4)), Unpaid 180 days (rule 37), Time-barred (section 16(4)). The Loader suggests it from the treatment (blocked / ineligible tags and vendor keywords) and from the 2B match (invoice not in 2B); you can overtype it, and it is kept on refresh. BB is the suggestion, BC 1 where the credit was taken in 3B 4A, BD the 3B 4B line of a reversal already made as classified, BE the 4B line of a reversal that should have been made (position not allowable, credit taken, not reversed) and BF the interest estimate on it. Rule 37 (180 days) needs payment dates, so it is set by you.'),
         ('Reversals / Rule42', 'Reversals: one line per month and rule for credit reversed that is not tied to one invoice; the rule decides the Table 7 key and the GSTR-3B line (4B(1) for rules 38, 42, 43 and 17(5), 4B(2) for the others). Rule42: section A holds the exempt and total turnover of each month; section B works out, for each head, C1 = T - (T1+T2+T3), C2 = C1 - T4, D1 = E/F x C2, D2 = 5% of C2 and the reversal D1 + D2; section C is the final calculation for the year and what remains to be reversed (with interest) or claimed by the September return. The monthly rule 42 reversal goes to GSTR9_Bridge on its own; do not also type it on Reversals. Rule 43 is typed on Reversals.'),
         ('Books_Purchase / RAW_2B / RAW_3B', 'The purchase register as mapped in the Loader, and the GSTR-2B documents read from the JSON files.')]),
     ('Working with the tool', [
@@ -287,6 +290,7 @@ jjfront.add_index(wb, 'ITC reconciliation: GSTR-2B vs purchase register',
                    ('Recon_Suppliers', 'Working', 'Supplier-wise totals and differences, for vendor follow-up.'),
                    ('Month_wise', 'Working', 'ITC position by month (2B by 2B period, books by invoice date).'),
                    ('GSTR9_Bridge', 'Working', 'Net credit as classified (GSTR-9 nature and treatment) against GSTR-3B Table 4, by head and by month, with the credit to look at (blocked, ineligible, not classified).'),
+                   ('ITC_Summary', 'Working', 'Credit taken per invoices vs GSTR-3B 4A and reversals vs 4B, by head and month, against the correct position; exposure and interest estimate.'),
                    ('Books_Purchase', 'Source data', 'The purchase register as mapped in the Loader.'),
                    ('Reversals', 'Working', 'Reversals not tied to one invoice (proportional rule 42 / 43, rule 37 and others), by month and rule. Yours to fill in; they feed GSTR9_Bridge 4B and the annual return Table 7.'),
                    ('Rule42', 'Working', 'Rule 42: monthly reversal by head from exempt and total turnover (T, T3 from the invoices; T1, T2, T4 yours), and the final calculation and true-up for the year.'),
@@ -309,7 +313,8 @@ jjlayout.relayout(wb, {
     'GSTR9_Bridge': lambda r, c: (r + 2, c + 1),
     'Reversals': lambda r, c: (r + 2, c + 1),
     'Rule42': lambda r, c: (r + 2, c + 1),
-}, banner_sheets=('Recon_Purchases', 'Recon_Suppliers', 'Books_Purchase', 'Month_wise', 'GSTR9_Bridge', 'Reversals', 'Rule42'))
+    'ITC_Summary': lambda r, c: (r + 2, c + 1),
+}, banner_sheets=('Recon_Purchases', 'Recon_Suppliers', 'Books_Purchase', 'Month_wise', 'GSTR9_Bridge', 'Reversals', 'Rule42', 'ITC_Summary'))
 itc_gstr9.finish(wb)
 wb['Index']['B2'] = 'JAMES & JAMES LLP'; wb['Summary']['B2'] = 'JAMES & JAMES LLP'
 # the Index and Summary titles are plain text on the white page; text that quotes columns / rows follows the move
@@ -319,7 +324,7 @@ for ref in ('B2', 'C2', 'D2', 'E2', 'F2', 'B3', 'C3', 'D3', 'E3', 'F3'):
 wb['Index']['B2'].font = _F(name='Aptos', size=12, bold=True)
 for r in (2, 3): wb['Index'].row_dimensions[r].height = None
 wb['Index']['B3'].font = _F(name='Aptos', size=10)
-for n in ('Recon_Purchases', 'Recon_Suppliers', 'Books_Purchase', 'Month_wise', 'GSTR9_Bridge', 'Reversals', 'Rule42'):
+for n in ('Recon_Purchases', 'Recon_Suppliers', 'Books_Purchase', 'Month_wise', 'GSTR9_Bridge', 'Reversals', 'Rule42', 'ITC_Summary'):
     v = wb[n]['B3'].value
     wb[n]['B3'].value = v.replace('&"  |  Prepared by James & James LLP"', '')   # RAW_2B keeps the full line
     wb[n].row_dimensions[4].height = 17.4

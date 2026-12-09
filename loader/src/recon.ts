@@ -301,7 +301,7 @@ const RCM_NOTE =
 const withCat = (row: any[], c: Category) => Object.assign(row, { cat: c });
 const noteCls = (r: any[]) => (nz(r[12]) + nz(r[13]) + nz(r[14]) + nz(r[15]) + nz(r[16]) < 0 ? 'N' : '');
 /** facts for the default GSTR-9 category of a document (books side, or 2B side when only 2B has it) */
-const factsOf = (b: Doc | undefined, r: Doc | undefined, marks: Set<string>): CatFacts => {
+const factsOf = (b: Doc | undefined, r: Doc | undefined, marks: Set<string>, compared = false): CatFacts => {
   const d = (b ?? r)!;
   const em = b ? (marks.has('BLOCKED:' + b.id) ? 'BLOCKED' : marks.has('INELIG:' + b.id) ? 'INELIG' : '') : '';
   return {
@@ -318,6 +318,7 @@ const factsOf = (b: Doc | undefined, r: Doc | undefined, marks: Set<string>): Ca
     rcmMarked: !!b?.extra.rcmMarked,
     elig: em,
     hasBooks: !!b,
+    no2b: compared && !!b && !r,
   };
 };
 export function reconPurchases(
@@ -612,7 +613,7 @@ export function reconPurchases(
     const B = b?.amt ?? [null, null, null, null, null],
       R = r?.amt ?? [null, null, null, null, null];
     const id = `${b?.id ?? ''}~${r?.id ?? ''}`;
-    const catg = categoryOf(((b ?? r) as Doc).id, cat, factsOf(b, r, rcm), cy, ny, kw);
+    const catg = categoryOf(((b ?? r) as Doc).id, cat, factsOf(b, r, rcm, true), cy, ny, kw);
     const basisTxt = b?.extra.gstinFrom ? `${basis}${basis ? '; ' : ''}GSTIN from 2B (${b.extra.gstinFrom})` : basis;
     out.push(
       withCat(

@@ -55,6 +55,25 @@ export const TREAT = {
   TOCLASS: 'To classify',
 } as const;
 
+/** Correct position (Tobin, 9 Dec 2026): what the credit should have been in law, which can differ from what was taken (Treatment) and
+ *  from GSTR-9 (which always follows what was actually taken and reversed). Used by the ITC summary only. */
+export interface Position {
+  label: string;
+  /** credit is not allowable (exposure when it was taken and not reversed) */
+  excl: boolean;
+  /** GSTR-3B 4B line the reversal belongs to */
+  line?: '1' | '2';
+  note: string;
+}
+export const POSITIONS: Position[] = CAT.positions as Position[];
+export const posByLabel = (l: string) => POSITIONS.find(p => p.label === l);
+export const POS = {
+  OK: 'Eligible',
+  BLOCKED: 'Blocked u/s 17(5)',
+  INELIG: 'Ineligible - other',
+  NOT2B: 'Not in GSTR-2B (rule 36(4))',
+} as const;
+
 /** where a row's category came from */
 export type CatSource = 'You' | 'Register' | 'Keyword' | 'Default' | 'Assumed';
 export interface Category {
@@ -63,6 +82,9 @@ export interface Category {
   /** source of the nature / of the treatment */
   nsrc: CatSource;
   tsrc: CatSource;
+  /** correct position ('' = credit not taken, so nothing to say) and where it came from */
+  pos: string;
+  psrc: CatSource;
   /** why (keyword hit, 2B section, ...) */
   why?: string;
 }
@@ -70,6 +92,7 @@ export interface Category {
 export interface CatChoice {
   nature?: string;
   treatment?: string;
+  position?: string;
 }
 export type CatChoices = Map<string, CatChoice>;
 
@@ -160,6 +183,8 @@ export interface CatFacts {
   /** marked by the user as ineligible / blocked (the older marks) */
   elig?: 'INELIG' | 'BLOCKED' | '';
   hasBooks: boolean;
+  /** books invoice with no 2B document (and a regular supplier: the invoice is compared with 2B) */
+  no2b?: boolean;
 }
 const ITC_OF: Record<string, string> = { inputs: 'Inputs', 'capital goods': 'Capital Goods', 'input services': 'Input Services' };
 const natCode = (supply: string, itc: string) => {
@@ -233,7 +258,17 @@ export function defaultCategory(f: CatFacts, fy: string, ny: string, kw: Keyword
       else if (i) [treatment, tsrc, twhy] = [TREAT.INELIG, 'Keyword', `Keyword: ${i}`];
     }
   }
-  return { nature, treatment, nsrc, tsrc, why: [why, twhy].filter(Boolean).join('; ') };
+  // correct position: what the credit should be, suggested from the treatment and the 2B match (credit not taken: none)
+  let pos = '',
+    pwhy = '';
+  const tr = treatByLabel(treatment);
+  if (tr?.taken && !tr.rev && tr.net === 1 && !tr.excl) {
+    pos = POS.OK;
+    if (f.no2b && f.hasBooks && !/^(RCM|ISD|IMP)/.test(supply)) [pos, pwhy] = [POS.NOT2B, 'Position: invoice not in 2B'];
+  } else if (tr?.taken && !tr.rev) {
+    pos = tr.excl === 'BLOCKED' ? POS.BLOCKED : POS.INELIG;
+  }
+  return { nature, treatment, nsrc, tsrc, pos, psrc: 'Default', why: [why, twhy, pwhy].filter(Boolean).join('; ') };
 }
 
 /** the category of an item: the user's choice over the default */
@@ -246,6 +281,8 @@ export function categoryOf(id: string, choices: CatChoices, f: CatFacts, fy: str
     treatment: c.treatment && treatByLabel(c.treatment) ? c.treatment : d.treatment,
     nsrc: c.nature && natureByLabel(c.nature) ? 'You' : d.nsrc,
     tsrc: c.treatment && treatByLabel(c.treatment) ? 'You' : d.tsrc,
+    pos: c.position && posByLabel(c.position) ? c.position : d.pos,
+    psrc: c.position && posByLabel(c.position) ? 'You' : d.psrc,
     why: d.why,
   };
 }
