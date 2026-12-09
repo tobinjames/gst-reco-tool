@@ -1,4 +1,4 @@
-# Runs on every pull request and on main: type check, all tests, and the build.
+# Runs on every pull request and on main: formatting, type check, lint ratchet, all tests, and the build.
 # The built Loader (one HTML file) is attached to the run as "GST_Reco_Loader" for download.
 name: Check
 
@@ -25,6 +25,8 @@ jobs:
         run: npm run format:check
       - name: Type check
         run: npm run typecheck
+      - name: Lint ratchet
+        run: npm run lint:setup && npm run lint
       - name: Tests
         run: npm test
       - name: Build

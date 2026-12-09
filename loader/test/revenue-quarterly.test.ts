@@ -7,22 +7,8 @@ import { readFileSync, readdirSync } from 'fs';
 import assert from 'assert/strict';
 import { SALES_FIELDS, detectHeader, guessMappingFull, normalise, readTable } from '../src/register';
 import { processGstr1 } from '../src/gstr1';
-import { parseBooks } from '../src/flow/books';
 import type { ThreeB } from '../src/gstr3b';
-import { RevResult, emptyUser, runRevenue } from '../src/revenue/engine';
-import { glDocs, guessRevenue } from '../src/revenue/ledgers';
-import {
-  applyCustomerAliases,
-  customerSuggestions,
-  customersFromG1,
-  parseCustomerList,
-  resolveCustomers,
-} from '../src/revenue/customers';
-import { nameKey } from '../src/suppliers';
-import { classify } from '../src/build';
-import { ITEMS_SHEET, readItemsSheet, revenueWorkbook } from '../src/revenue/workbook';
-import { Reader } from '../src/xlsx';
-import { readRows } from '../src/integrity';
+import { emptyUser, runRevenue } from '../src/revenue/engine';
 
 const dir = new URL('./fixtures/revenue/', import.meta.url);
 const fx = (f: string) => new Uint8Array(readFileSync(new URL(f, dir)));

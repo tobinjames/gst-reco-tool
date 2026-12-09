@@ -2,17 +2,7 @@
 // One set of choices per client (ledger roles, voucher types, single vouchers, period) is saved under `jjgl:<gstin>`; ledger classes of
 // revenue stay under `jjrev:cls:<gstin>` and GST account types under `jjflow:acc:<gstin>`, as before. Both tabs read the same keys, so a change
 // made on either tab changes both.
-import {
-  AccMap,
-  GlCtl,
-  GlPurchases,
-  PUR_ROLE_LABEL,
-  PurRole,
-  effectiveAccMap,
-  ledgerMasterMap,
-  purchasesFromGl,
-  LedgerInfo,
-} from './glpurchases';
+import { AccMap, GlCtl, GlPurchases, PUR_ROLE_LABEL, PurRole, effectiveAccMap, purchasesFromGl, LedgerInfo } from './glpurchases';
 import { BookFile } from './flow/types';
 import { guessAccount } from './flow/books';
 import { GlResult, REV_CLASS_LABEL, RevClass, glDocs, guessRevenue } from './revenue/ledgers';

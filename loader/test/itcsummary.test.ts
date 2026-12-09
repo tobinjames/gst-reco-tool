@@ -4,7 +4,7 @@
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
 import { buildItc, classify, readReconState } from '../src/build';
-import { CatFacts, POS, TREAT, defaultCategory, posByLabel } from '../src/gstr9cat';
+import { CatFacts, POS, defaultCategory, posByLabel } from '../src/gstr9cat';
 import { B2, layoutOf } from '../src/reconsheets';
 import { Reader, Workbook } from '../src/xlsx';
 

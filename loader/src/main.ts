@@ -15,7 +15,7 @@ import {
   typeChoosable,
 } from './build';
 import { linesFromItems, parse3b } from './gstr3b';
-import { esc, fyShift, inr, r2, store } from './util';
+import { esc, fyShift, inr, store } from './util';
 import { step, withProgress } from './progress';
 import { generate9 } from './gen9';
 import { readDash9, dash9Html, wireDash9 } from './dash9';
