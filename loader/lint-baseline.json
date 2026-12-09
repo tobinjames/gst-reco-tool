@@ -1,9 +1,9 @@
 {
   "about": "Lint ratchet baseline: warnings per rule and per file. A count may go down, never up. Update with: npm run lint -- --update",
   "totals": {
-    "@typescript-eslint/no-explicit-any": 566,
+    "@typescript-eslint/no-explicit-any": 555,
     "@typescript-eslint/no-floating-promises": 8,
-    "@typescript-eslint/no-unsafe-assignment": 386,
+    "@typescript-eslint/no-unsafe-assignment": 374,
     "@typescript-eslint/no-unused-vars": 6
   },
   "counts": {
@@ -30,7 +30,6 @@
       "src/glpurchases.ts": 3,
       "src/glshared.ts": 1,
       "src/gstr1.ts": 15,
-      "src/gstr2b.ts": 11,
       "src/integrity.ts": 5,
       "src/main.ts": 52,
       "src/miniformula.ts": 4,
@@ -89,7 +88,6 @@
       "src/gen9.ts": 9,
       "src/glshared.ts": 1,
       "src/gstr1.ts": 42,
-      "src/gstr2b.ts": 12,
       "src/integrity.ts": 6,
       "src/main.ts": 57,
       "src/miniformula.ts": 3,

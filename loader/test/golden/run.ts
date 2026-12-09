@@ -16,6 +16,7 @@ import { readDash9 } from '../../src/dash9';
 import { generate9 } from '../../src/gen9';
 import { processGstr1 } from '../../src/gstr1';
 import { process2b } from '../../src/gstr2b';
+import type { Gstn2bFile } from '../../src/types/gstn2b';
 import type { ThreeB } from '../../src/gstr3b';
 import { DEFAULT_MATCH } from '../../src/recon';
 import { RegDefaults, SALES_FIELDS, detectHeader, guessMappingFull, normalise, readTable } from '../../src/register';
@@ -237,7 +238,7 @@ scenario(
       bal: { books: {}, portal: {} },
     };
     const res = runFlow(inp);
-    const b2 = files.filter(f => f.kind === 'GSTR-2B' && f.json).map(f => ({ name: f.name, json: f.json as unknown }));
+    const b2 = files.filter(f => f.kind === 'GSTR-2B' && f.json).map(f => ({ name: f.name, json: f.json as Gstn2bFile }));
     const raw2b = process2b(b2, fy, fyShift(fy, -1), fyShift(fy, 1), []).rows.map(x => [x.key || null, ...x.amt, ...x.info]);
     const jed = { edits: {}, manual: [] };
     const year = yearRecon(res, inp, { has2b: raw2b.length > 0, journalEdits: jed });
