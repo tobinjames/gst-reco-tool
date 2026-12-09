@@ -26,6 +26,8 @@ export interface ReviewInputs {
   files: InFile[];
   fy: string;
   mode: 'itc' | 'annual';
+  /** the client's GSTIN: unregistered-supplier tags are kept per client, so they carry over between the ITC and Annual tabs */
+  gstin?: string;
   regs: { sales?: any[][]; purchases?: any[][] } | string;
 }
 
@@ -114,6 +116,8 @@ const dayNo = (d: string) => {
   return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000 : NaN;
 };
 const isoToDay = (s: string) => (s ? Date.parse(s) / 86400000 : NaN);
+/** store key of a client's unregistered-supplier tags (saved in the Input Reco and Annual workpapers) */
+export const urdStoreKey = (gstin: string) => `jjurd:${gstin.trim().toUpperCase() || '-'}`;
 const cloneD = (d: Decisions): Decisions => ({
   manual: new Map([...d.manual].map(([k, v]) => [k, { b: new Set(v.b), r: new Set(v.r) }])),
   keepApart: new Set(d.keepApart),
@@ -233,6 +237,7 @@ export class Review {
   private sel = new Set<string>();
   /** suppliers ticked in the Suppliers view (GSTIN, or name when there is none) */
   private selSup = new Set<string>();
+  private gstin = '';
   private sort: { k: string; dir: 1 | -1 } = { k: '', dir: 1 };
   private limit = 300;
   private timer: any = 0;
@@ -287,7 +292,7 @@ export class Review {
       this.draw();
       return;
     }
-    const sig = [inp.fy, inp.mode, ...inp.files.map(f => f.hash || f.name)].join('|');
+    const sig = [inp.fy, inp.mode, inp.gstin ?? '', ...inp.files.map(f => f.hash || f.name)].join('|');
     if (sig !== this.sig) {
       this.sig = sig;
       this.decisions = {};
@@ -298,13 +303,24 @@ export class Review {
     this.busy = true;
     this.err = '';
     try {
-      const res = await reconPreview(
-        inp.files.filter(f => f.kind !== 'Register'),
-        inp.fy,
-        inp.mode,
-        { ...inp.regs, match: this.match, keywords: this.keywordsOf(), decisions: this.decisionsOrUndefined() },
-      );
-      if (!this.decisions.purchases) this.decisions.purchases = cloneD(res.saved.purchases);
+      const regs = inp.regs;
+      const preview = () =>
+        reconPreview(
+          inp.files.filter(f => f.kind !== 'Register'),
+          inp.fy,
+          inp.mode,
+          { ...regs, match: this.match, keywords: this.keywordsOf(), decisions: this.decisionsOrUndefined() },
+        );
+      this.gstin = inp.gstin ?? '';
+      let res = await preview();
+      if (!this.decisions.purchases) {
+        // the unregistered-supplier tags kept for this client join those read from the loaded workpaper; the match is run again with them
+        const d = cloneD(res.saved.purchases);
+        const before = d.rcm?.size ?? 0;
+        for (const k of Object.keys(store.get(urdStoreKey(this.gstin)) || {})) (d.rcm ||= new Set()).add(k);
+        this.decisions.purchases = d;
+        if ((d.rcm?.size ?? 0) !== before) res = await preview();
+      }
       if (!this.decisions.sales) this.decisions.sales = cloneD(res.saved.sales);
       this.items = {
         purchases: res.purchases ? itemsOf('purchases', res.purchases.rows) : undefined,
@@ -551,7 +567,14 @@ export class Review {
         if (mode) d.rcm.add(`${mode}:${k}`);
       }
     this.selSup.clear();
+    this.saveUrd();
     this.refresh(0);
+  }
+  /** the tags are kept in the browser per client, so the Annual return tab applies the ones set in Input Reco (and the other way) */
+  private saveUrd() {
+    const o: Record<string, number> = {};
+    for (const k of this.d().rcm ?? []) if (/^URDN?:/.test(k)) o[k] = 1;
+    store.set(urdStoreKey(this.gstin), o);
   }
   /** bulk: mark the selected books invoices as ineligible / blocked u/s 17(5), or clear such a mark */
   private markElig(items: Item[], what: 'INELIG' | 'BLOCKED' | '') {
