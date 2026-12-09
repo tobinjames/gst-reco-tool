@@ -153,7 +153,7 @@ test('ledgers: portal ledgers against the books ledger from the flow demo files'
   await expect(tile('Reconciling items').locator('b')).toHaveText('14', { timeout: 30_000 });
   await expect(tile('Cross-checks failed').locator('b')).toBeVisible();
   await expect(page.locator('.cs-status')).toContainText('need a look');
-  await expect(page.locator('select[data-act]')).toHaveCount(0); // no row actions yet: line changes stay on the old page
+  await expect(page.locator('select[data-act]')).toHaveCount(0); // items have no actions: lines are moved in the lines panel
   await tile('Not explained').click();
   await expect(page.locator('.cs-list').last().locator('tr').nth(1)).toBeVisible();
 });
@@ -322,4 +322,34 @@ test('purchases: GSTR-9 category set for an item and taken back; an unregistered
   const urd = page.locator('select[data-dec*="urd"]').first();
   await urd.selectOption('URDN');
   await expect(page.locator('.cs-list tr', { hasText: 'urd' }).first()).toBeVisible();
+});
+
+test("ledgers: a books line moved to another bucket from the lines panel, taken back by choosing the tool's own", async ({
+  page,
+}) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const dir = new URL('../../src/app/demo/flow/', import.meta.url);
+  await page.setInputFiles(
+    '#csAdd',
+    readdirSync(dir)
+      .filter(f => /ledger\.csv|liability_register|tally_gl_dump/.test(f))
+      .map(f => new URL(f, dir).pathname),
+  );
+  const slot = page.locator('select[data-slot]').first();
+  await slot.waitFor({ timeout: 30_000 });
+  await slot.selectOption('gl-dump');
+  await page.click('[data-go=ledgers]');
+  await expect(page.locator('.cs-tile', { hasText: 'Reconciling items' }).locator('b')).toHaveText('14', { timeout: 30_000 });
+  const row = page.locator('tr[data-line]').first();
+  await expect(row).toBeVisible();
+  await row.locator('.lnBucket').selectOption({ index: 1 });
+  await expect(page.locator('tr[data-line]').first().locator('.tag', { hasText: 'changed' })).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csSave')]);
+  const saved = (await readCaseFile(new Uint8Array(readFileSync((await dl.path())!))))!.case;
+  const ch = saved.decisions.filter(d => d.kind === 'line-change');
+  expect(ch).toHaveLength(1);
+  expect(ch[0].key).not.toMatch(/^B:/); // keyed by the line, not its row
+  await page.locator('tr[data-line]').first().locator('.lnBucket').selectOption({ index: 0 });
+  await expect(page.locator('tr[data-line] .tag', { hasText: 'changed' })).toHaveCount(0);
 });
