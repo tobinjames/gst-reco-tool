@@ -921,7 +921,7 @@ for rr in range(6, 6 + NB):
 PUR_TYPES = ['B2B', 'RCM-REG', 'RCM-UNREG', 'IMPG', 'IMPG-SEZ', 'IMPS', 'SEZ-SERVICES', 'ISD', 'REVERSAL']  # REVERSAL: a reversal line not tied to an invoice (from the ITC workpaper's Reversals / Rule42 sheets); it feeds Table 7 / 12 only
 ITC_TYPES = ['Inputs', 'Capital Goods', 'Input Services']
 ITC_STATUS = ['Availed', 'Reclaimed-Rule37/37A', 'Reclaimed-Other', 'Not availed', 'Ineligible', 'Reversed-Rule37', 'Reversed-Rule37A', 'Reversed-Rule38', 'Reversed-Rule39',
-              'Reversed-Rule42', 'Reversed-Rule43', 'Reversed-17(5)', 'Reversed-Other', REV_NX, 'Reversed-PY ITC (Table 12)']
+              'Reversed-Rule42', 'Reversed-Rule43', 'Reversed-17(5)', 'Reversed-Other', REV_NX, 'Reversed-PY ITC (Table 12)', 'No ITC']
 pur_f = {
     'S': ('=IF(M{r}&N{r}&O{r}&P{r}&Q{r}="","",IF(H{r}=FY_NY,"13",IF(G{r}="Not availed","8E",IF(G{r}="Ineligible","8F",IF(G{r}="Reclaimed","6H",'
           'IF(LEFT(G{r},8)="Reversed",IF(G{r}="Reversed-PY ITC (Table 12)","",'
@@ -940,8 +940,8 @@ ws = data_sheet('Books_Purchase', 'Paste the purchase / ITC register (cols A-R).
 # Reclaims next FY: rule 37/37A -> neither 8C nor 13 (no key); other reclaims -> 13 only.
 NX = ('IF(G{r}="Reclaimed-Rule37/37A","",IF(G{r}="Reclaimed-Other","13",IF(OR(E{r}="IMPG",E{r}="IMPG-SEZ"),"8H1",'
       'IF(OR(E{r}="",E{r}="B2B",E{r}="SEZ-SERVICES"),"8C","13"))))')
-pur_f['S'] = ('=IF(M{r}&N{r}&O{r}&P{r}&Q{r}="","",IF(H{r}=FY_NY,' + NX + ',IF(G{r}="Not availed","8E",IF(G{r}="Ineligible","8F",IF(G{r}="Reclaimed-Rule37/37A","6H",IF(AND(G{r}="Reclaimed-Other",A{r}<>"",A{r}<FY_START),"6A1",IF(G{r}="Reclaimed-Other","6H",'
-              'IF(G{r}="Reversed-PY ITC (Table 12)","",IF(AND(A{r}<>"",A{r}<FY_START),"6A1",IFERROR(INDEX(Map!$H:$H,MATCH(E{r}&"|"&F{r},Map!$G:$G,0)),"?"))))))))))')
+pur_f['S'] = ('=IF(M{r}&N{r}&O{r}&P{r}&Q{r}="","",IF(G{r}="No ITC","",IF(H{r}=FY_NY,' + NX + ',IF(G{r}="Not availed","8E",IF(G{r}="Ineligible","8F",IF(G{r}="Reclaimed-Rule37/37A","6H",IF(AND(G{r}="Reclaimed-Other",A{r}<>"",A{r}<FY_START),"6A1",IF(G{r}="Reclaimed-Other","6H",'
+              'IF(G{r}="Reversed-PY ITC (Table 12)","",IF(AND(A{r}<>"",A{r}<FY_START),"6A1",IFERROR(INDEX(Map!$H:$H,MATCH(E{r}&"|"&F{r},Map!$G:$G,0)),"?")))))))))))')
 pur_f['T'] = '=IF(LEFT(G{r},8)<>"Reversed","",IFERROR(INDEX(Map!$K:$K,MATCH(G{r},Map!$J:$J,0)),"?"))'
 for rr in range(6, 6 + NB):
     ws[f'S{rr}'] = pur_f['S'].format(r=rr)
@@ -1068,7 +1068,7 @@ for i, (a, b) in enumerate(pmap):
     cell(ws, f'G{2 + i}', a); cell(ws, f'H{2 + i}', b)
 t7 = [('Availed', ''), ('Reclaimed-Rule37/37A', ''), ('Reclaimed-Other', ''), ('Not availed', ''), ('Ineligible', ''), ('Reversed-Rule37', '7A'), ('Reversed-Rule37A', '7A1'),
       ('Reversed-Rule38', '7A2'), ('Reversed-Rule39', '7B'), ('Reversed-Rule42', '7C'), ('Reversed-Rule43', '7D'), ('Reversed-17(5)', '7E'),
-      ('Reversed-Other', '7H'), (REV_NX, '7H'), ('Reversed-PY ITC (Table 12)', '12')]
+      ('Reversed-Other', '7H'), (REV_NX, '7H'), ('Reversed-PY ITC (Table 12)', '12'), ('No ITC', '')]
 for i, (a, b) in enumerate(t7):
     cell(ws, f'J{2 + i}', a); cell(ws, f'K{2 + i}', b)
 for i, a in enumerate(PUR_TYPES):
