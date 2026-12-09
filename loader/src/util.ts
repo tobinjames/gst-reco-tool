@@ -139,3 +139,11 @@ export function keepScroll<T>(fn: () => T): T {
     if (Math.abs(window.scrollY - y) > 1 || Math.abs(window.scrollX - x) > 1) window.scrollTo(x, y);
   }
 }
+
+/** SHA-1 of some bytes, as hex (identifies a file by its content) */
+export async function sha1(bytes: Uint8Array) {
+  const h = await crypto.subtle.digest('SHA-1', bytes as BufferSource);
+  return Array.from(new Uint8Array(h))
+    .map(b => b.toString(16).padStart(2, '0'))
+    .join('');
+}
