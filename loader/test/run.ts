@@ -8,6 +8,7 @@ const files = [
     .filter(f => f.endsWith('.test.ts'))
     .sort(),
   'cases.ts',
+  'golden/run.ts',
 ];
 const failed: string[] = [];
 for (const f of files) {
@@ -16,7 +17,7 @@ for (const f of files) {
   const secs = ((Date.now() - t) / 1000).toFixed(1);
   if (r.status === 0) {
     console.log(`✓ ${f} (${secs}s)`);
-    if (f === 'cases.ts')
+    if (f === 'cases.ts' || f === 'golden/run.ts')
       console.log(
         r.stdout
           .trim()
