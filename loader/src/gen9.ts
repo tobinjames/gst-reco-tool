@@ -1,13 +1,13 @@
 // Finished workbook → GSTR-9 upload JSON (same structure as the GSTN offline tool v2.2 "Generate JSON File to upload")
 import ROWMAP from './rowmap.json';
 import { Reader } from './xlsx';
+import { r2 } from './util';
 import { Integrity, checkIntegrity } from './integrity';
 
 type Msg = { level: 'error' | 'warn' | 'info'; msg: string };
 const TBF = ['Y', 'Z', 'AA', 'AB', 'AC']; // To be Filed: Taxable, CGST, SGST, IGST, Cess
 const PORTAL = ['E', 'F', 'G', 'H', 'I'];
 const FIELD_COL: Record<string, number> = { txval: 0, camt: 1, samt: 2, iamt: 3, csamt: 4 };
-const R = (x: number) => Math.round(x * 100) / 100;
 
 // per JSON object: [workbook key, fields] - field lists copied from the offline tool's export code
 const SIMPLE: Record<string, [string, string][]> = {
@@ -154,7 +154,7 @@ export async function generate9(bytes: Uint8Array, template?: Uint8Array): Promi
       msgs.push({ level: 'error', msg: `${sheet}!${ref} shows an error (${c.v.error})` });
       return 0;
     }
-    return typeof c.v === 'number' ? R(c.v) : c.v === null || c.v === '' ? 0 : R(+c.v || 0);
+    return typeof c.v === 'number' ? r2(c.v) : c.v === null || c.v === '' ? 0 : r2(+c.v || 0);
   };
   const str = async (sheet: string, ref: string) => {
     const c = await rd.get(sheet, ref);
