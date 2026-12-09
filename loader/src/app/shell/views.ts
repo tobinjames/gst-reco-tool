@@ -9,7 +9,7 @@ import { annualSection } from '../annual/section';
 import { ledgersSection } from '../ledgers/section';
 import { salesSection } from '../sales/section';
 
-export type Screen = 'overview' | 'files' | 'setup' | SectionId;
+export type Screen = 'overview' | 'files' | 'setup' | SectionId | 'review';
 export const MENU: { id: Screen; label: string; ready: boolean }[] = [
   { id: 'overview', label: 'Overview', ready: true },
   { id: 'files', label: 'Files', ready: true },
@@ -18,6 +18,7 @@ export const MENU: { id: Screen; label: string; ready: boolean }[] = [
   { id: 'sales', label: 'Sales', ready: true },
   { id: 'ledgers', label: 'GST ledgers', ready: true },
   { id: 'annual', label: 'Annual return', ready: true },
+  { id: 'review', label: 'Review & export', ready: true },
 ];
 /** books slots: where a person puts a file from their accounts software */
 export const SLOTS = [
