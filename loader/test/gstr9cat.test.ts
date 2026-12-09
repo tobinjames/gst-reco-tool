@@ -3,7 +3,7 @@
 // Run: npx tsx test/gstr9cat.test.ts (or npm test for all)
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
-import { buildItc, classify, readReconState, reconPreview } from '../src/build';
+import { buildItc, classify, readReconState, reconPreview } from '../src/engine/annual/build';
 import {
   CatFacts,
   NATURES,
@@ -15,9 +15,9 @@ import {
   keywordHit,
   natureByCode,
   natureOf,
-} from '../src/gstr9cat';
-import { B2, layoutOf } from '../src/reconsheets';
-import { Reader, Workbook } from '../src/xlsx';
+} from '../src/engine/purchases/gstr9cat';
+import { B2, layoutOf } from '../src/reports/reconsheets';
+import { Reader, Workbook } from '../src/io/xlsx';
 
 const facts = (o: Partial<CatFacts> = {}): CatFacts => ({
   gstin: '27AABCS1234F1Z5',
@@ -195,7 +195,7 @@ console.log('gstr9cat ok');
 
 // ---- the Annual return takes the category into Books_Purchase (Supply Type / ITC Type / ITC Status)
 {
-  const { buildWorkbook } = await import('../src/build');
+  const { buildWorkbook } = await import('../src/engine/annual/build');
   const atpl = new Uint8Array(readFileSync(new URL('../template/GST_Annual_Return_Workbook.xlsx', import.meta.url)));
   const g1 = await classify(
     'g1.json',
@@ -223,8 +223,8 @@ console.log('annual ok');
 
 // ---- reversal lines and rule 42 of the ITC workpaper reach the annual Books_Purchase as REVERSAL lines (Table 7 / 12 only)
 {
-  const { buildWorkbook } = await import('../src/build');
-  const { readReversals } = await import('../src/reversals');
+  const { buildWorkbook } = await import('../src/engine/annual/build');
+  const { readReversals } = await import('../src/engine/purchases/reversals');
   const wb = await Workbook.open(r1.bytes);
   await wb.setCells('Reversals', { B8: '10/2026', C8: 'Reversed - rule 43', D8: 'asset A', E8: 100, F8: 100 });
   await wb.setCells('Reversals', { B9: '13/2026', C9: 'Reversed - rule 43', E9: 5 }); // bad month: warned, not carried
@@ -257,7 +257,7 @@ console.log('reversals ok');
 
 // ---- Annual return: reversals typed in the Loader become REVERSAL lines when no Input Reco workpaper is loaded; the workpaper wins
 {
-  const { buildWorkbook } = await import('../src/build');
+  const { buildWorkbook } = await import('../src/engine/annual/build');
   const wb = await Workbook.open(r1.bytes);
   await wb.setCells('Reversals', { B8: '10/2026', C8: 'Reversed - rule 43', D8: 'from workpaper', E8: 100 });
   const [itcIn] = await classify('ITC_Recon_x.xlsx', await wb.save(), noPdf);
@@ -295,7 +295,7 @@ console.log('annual typed reversals ok');
 
 // ---- reversals typed in the Loader are written to the Reversals sheet (replacing lines already there) and read back
 {
-  const { readReversals } = await import('../src/reversals');
+  const { readReversals } = await import('../src/engine/purchases/reversals');
   const lines = [
     { period: '10/2026', rule: 'Reversed - rule 43', narration: 'asset A', amt: [100, 100, 0, 0] },
     { period: '11/2026', rule: 'Reversed - rule 38', narration: '', amt: [0, 0, 50, 0] },

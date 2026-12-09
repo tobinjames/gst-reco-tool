@@ -1,7 +1,7 @@
 // Several GSTR-3B PDFs: pdf.js can take over (detach) the buffer it is given. Different PDFs must still get different hashes.
 // Run: npx tsx test/classify-pdf.test.ts (or npm test for all)
 import assert from 'assert/strict';
-import { classify } from '../src/build';
+import { classify } from '../src/engine/annual/build';
 
 const detaching = async (b: Uint8Array, name: string) => {
   structuredClone(b.buffer, { transfer: [b.buffer] });

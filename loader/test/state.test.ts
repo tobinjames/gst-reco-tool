@@ -6,10 +6,10 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { spawnSync } from 'child_process';
 import assert from 'assert/strict';
-import { classify } from '../src/build';
-import { Workbook, Reader } from '../src/xlsx';
-import { writeBook } from '../src/xlsxbook';
-import { store } from '../src/util';
+import { classify } from '../src/engine/annual/build';
+import { Workbook, Reader } from '../src/io/xlsx';
+import { writeBook } from '../src/io/xlsxbook';
+import { store } from '../src/lib/util';
 import {
   FILES_SHEET,
   STATE_SHEET,
@@ -20,7 +20,7 @@ import {
   readSavedFiles,
   setStateProvider,
   undoState,
-} from '../src/state';
+} from '../src/case/state';
 
 const noPdf = async () => {
   throw new Error('no pdf here');

@@ -5,10 +5,10 @@
 // Run: npx tsx test/revenue.test.ts (or npm test for all)
 import { readFileSync, readdirSync } from 'fs';
 import assert from 'assert/strict';
-import { SALES_FIELDS, detectHeader, guessMappingFull, normalise, readTable } from '../src/register';
-import { processGstr1 } from '../src/gstr1';
-import type { ThreeB } from '../src/gstr3b';
-import { emptyUser, runRevenue } from '../src/revenue/engine';
+import { SALES_FIELDS, detectHeader, guessMappingFull, normalise, readTable } from '../src/engine/parse/register';
+import { processGstr1 } from '../src/engine/parse/gstr1';
+import type { ThreeB } from '../src/engine/parse/gstr3b';
+import { emptyUser, runRevenue } from '../src/engine/sales/engine';
 
 const dir = new URL('./fixtures/revenue/', import.meta.url);
 const fx = (f: string) => new Uint8Array(readFileSync(new URL(f, dir)));

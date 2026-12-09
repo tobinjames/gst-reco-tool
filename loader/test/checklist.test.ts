@@ -1,6 +1,6 @@
 // Client checklist: missing months between the first and last month loaded, missing required files, tabs that need attention.
 import assert from 'assert/strict';
-import { checklistHtml, periodsOfFy, todoOf } from '../src/checklist';
+import { checklistHtml, periodsOfFy, todoOf } from '../src/app/checklist';
 
 const ps = periodsOfFy('2025-26');
 assert.equal(ps[0], '042025');

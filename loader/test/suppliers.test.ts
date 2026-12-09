@@ -2,8 +2,8 @@
 // Run: npx tsx test/suppliers.test.ts (or npm test for all)
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
-import { applyAliases, nameKey, nameScore, supplierSuggestions, suppliersFrom2B } from '../src/suppliers';
-import { classify, buildItc } from '../src/build';
+import { applyAliases, nameKey, nameScore, supplierSuggestions, suppliersFrom2B } from '../src/engine/purchases/suppliers';
+import { classify, buildItc } from '../src/engine/annual/build';
 
 const j = JSON.parse(readFileSync(new URL('./fixtures/gstr2b_102026_synthetic.json', import.meta.url), 'utf8'));
 const sup = suppliersFrom2B([j]);

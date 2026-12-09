@@ -1,6 +1,6 @@
 // Settings: the Annual return tab's threshold for prior-workpaper differences defaults to 1, survives a merge and is described.
 import assert from 'assert/strict';
-import { defaults, describe, merge } from '../src/settings';
+import { defaults, describe, merge } from '../src/app/settings';
 
 assert.equal(defaults('annual').wpTol, 1);
 assert.equal(merge('annual', { wpTol: 5 }).wpTol, 5);

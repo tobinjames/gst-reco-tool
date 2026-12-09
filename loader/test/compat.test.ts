@@ -4,13 +4,13 @@
 // A fixture folder for the current LOADER_VERSION is required: see test/workpapers/README.md.
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'fs';
 import assert from 'assert/strict';
-import { buildItc, classify } from '../src/build';
-import { generate9 } from '../src/gen9';
-import { readItemsSheet, ITEMS_SHEET } from '../src/revenue/workbook';
-import { readSavedFiles, migrateState, NewerWorkpaperError, STATE_FORMAT } from '../src/state';
-import { LOADER_VERSION } from '../src/version';
-import { readRows } from '../src/integrity';
-import { Reader } from '../src/xlsx';
+import { buildItc, classify } from '../src/engine/annual/build';
+import { generate9 } from '../src/engine/annual/gen9';
+import { readItemsSheet, ITEMS_SHEET } from '../src/reports/revworkbook';
+import { readSavedFiles, migrateState, NewerWorkpaperError, STATE_FORMAT } from '../src/case/state';
+import { LOADER_VERSION } from '../src/lib/version';
+import { readRows } from '../src/io/integrity';
+import { Reader } from '../src/io/xlsx';
 
 const root = new URL('./workpapers/', import.meta.url);
 const expPath = new URL('expected.json', root);

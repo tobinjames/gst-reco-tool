@@ -1,10 +1,10 @@
 // GSTR-9 summary dashboard: reads a saved annual workbook (values in the To-be-filed / source columns and the Checks sheet)
 // Run: npx tsx test/dash9.test.ts (or npm test for all)
 import assert from 'assert/strict';
-import ROWMAP from '../src/rowmap.json';
-import { areaOf, dash9Html, readDash9 } from '../src/dash9';
-import { writeBook } from '../src/xlsxbook';
-import type { C } from '../src/xlsxbook';
+import ROWMAP from '../src/engine/annual/rowmap.json';
+import { areaOf, dash9Html, readDash9 } from '../src/engine/annual/dash9';
+import { writeBook } from '../src/io/xlsxbook';
+import type { C } from '../src/io/xlsxbook';
 
 const M = ROWMAP as unknown as Record<string, [string, number]>;
 const col = (c: string) => c.split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);

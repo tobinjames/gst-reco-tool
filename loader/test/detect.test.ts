@@ -1,8 +1,8 @@
 // Confidence grading of uploaded files (src/detect.ts): clear files are trusted, ambiguous ones must be confirmed.
 import assert from 'assert/strict';
-import { classify } from '../src/build';
-import { assess } from '../src/detect';
-import { pickRegister, readTable } from '../src/register';
+import { classify } from '../src/engine/annual/build';
+import { assess } from '../src/engine/parse/detect';
+import { pickRegister, readTable } from '../src/engine/parse/register';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const no3b = async () => {
