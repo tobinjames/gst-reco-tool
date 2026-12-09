@@ -1,5 +1,5 @@
 // Orchestrates: classify input files → parse → write workbook
-import { NewerWorkpaperError, SavedState, readState } from './state';
+import { NewerWorkpaperError, readState } from './state';
 import JSZip from 'jszip';
 import { step } from './progress';
 import { G1File, isGstr1, processGstr1 } from './gstr1';
@@ -11,10 +11,10 @@ import { LedgerInfo, parseLedgerMaster } from './glpurchases';
 import { parsePortal, portalKindOf } from './flow/portal';
 import { looksLikeBooks, parseBooks } from './flow/books';
 import { parseCustomerList } from './revenue/customers';
-import { BookFile, PORTAL_LABEL, PortalLedger } from './flow/types';
+import { PORTAL_LABEL } from './flow/types';
 import { isPortal9, processPortal9 } from './portal9';
 import { CHECK_8A, compare8A, isPortal8A, processPortal8A } from './check8a';
-import { RawRow, Warn, fyOfDate, fyOfPeriod, fyShift, r2 } from './util';
+import { RawRow, Warn, fyOfDate, fyOfPeriod, fyShift, r2, sha1 } from './util';
 import { Reader, V, Workbook, colLetter as colLetterOf } from './xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from './integrity';
 import {
@@ -72,54 +72,10 @@ export { LOADER_VERSION } from './version';
 import { LOADER_VERSION } from './version';
 import { WORKPAPERS_SHEET, workpaperCells } from './annualwp';
 
-export type Kind =
-  | 'GSTR-1'
-  | 'GSTR-2B'
-  | 'GSTR-3B'
-  | 'GSTR-9 (portal)'
-  | 'GSTR-9 8A (portal)'
-  | 'Workbook'
-  | 'Register'
-  | 'Portal ledger'
-  | 'Books ledger'
-  | 'Revenue workbook'
-  | 'Flow workbook'
-  | 'Customer list'
-  | 'Unknown';
-export interface InFile {
-  name: string;
-  hash?: string;
-  kind: Kind;
-  json?: any;
-  threeB?: ThreeB;
-  bytes?: Uint8Array;
-  gstin?: string;
-  period?: string;
-  fy?: string;
-  note?: string;
-  portal?: PortalLedger;
-  books?: BookFile;
-  /** customer list (name + GSTIN), for the revenue reco */
-  customers?: { name: string; gstin: string }[];
-  /** ledger master (ledger, group, GSTIN): says which ledgers are suppliers and gives their GSTIN, for purchases built from a GL dump */
-  master?: LedgerInfo[];
-  /** first rows of a table file, for the check panel */
-  preview?: any[][];
-  /** the file as dropped (kept so a workbook can carry its source files; not for workbooks) */
-  raw?: Uint8Array;
-  /** a workbook written by the tool: the settings, choices and source files saved in it */
-  saved?: SavedState;
-  /** set on files that came out of a saved workpaper: its file name */
-  fromWp?: string;
-}
+export type { InFile, Kind } from './types/files';
+import type { InFile, Kind } from './types/files';
 
 /** expand zips, parse JSON, detect kind. pdfs are parsed by the caller (pdf.js differs in browser / node) */
-export async function sha1(bytes: Uint8Array) {
-  const h = await crypto.subtle.digest('SHA-1', bytes as any);
-  return Array.from(new Uint8Array(h))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('');
-}
 
 /** workbooks written by the tool (never saved inside another workpaper) */
 /** what the user can say a table file is (file list): kinds that are read from the same Excel / CSV file */

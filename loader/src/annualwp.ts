@@ -3,7 +3,7 @@
 // Their source files, settings and choices come back through state.ts; this file reads their headline figures for the
 // Workpapers sheet of the GSTR-9 workbook (column B, "as per the workpaper", and F, "where in the workpaper"); the
 // template (workbook/build_workbook.py) holds the GSTR-9 side, the difference and what to do.
-import type { InFile } from './build';
+import type { InFile } from './types/files';
 import { readRows } from './integrity';
 import { layoutOf } from './reconsheets';
 import { Reader, V } from './xlsx';

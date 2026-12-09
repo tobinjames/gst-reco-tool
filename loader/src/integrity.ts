@@ -1,7 +1,7 @@
 // Edit detection between the workbook the Loader produced and the workbook dropped for JSON generation
 import ROWMAP from './rowmap.json';
 import { Reader, rc } from './xlsx';
-import { sha1 } from './build';
+import { sha1 } from './util';
 
 export const RAW_SHEETS = ['RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B'];
 // Signature over the fingerprint sheet: a change to it (or to the GSTIN / FY afterwards) breaks the seal
