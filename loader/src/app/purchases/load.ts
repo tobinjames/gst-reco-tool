@@ -12,8 +12,8 @@ import type { InFile } from '../../types/files';
 import type { ThreeB } from '../../engine/parse/gstr3b';
 import { BOOKS_SLOT, type PurchasesParsed } from './section';
 
-export interface Loaded {
-  parsed: PurchasesParsed | null;
+export interface Loaded<P = PurchasesParsed> {
+  parsed: P | null;
   /** files that could not be read, in words */
   problems: string[];
   warnings: string[];
