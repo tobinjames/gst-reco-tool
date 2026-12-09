@@ -12,8 +12,9 @@
       "scripts/e2e.ts": 1,
       "scripts/t3b.ts": 2,
       "src/annualwp.ts": 5,
-      "src/build.ts": 28,
+      "src/build.ts": 17,
       "src/build/classify.ts": 3,
+      "src/build/itc.ts": 11,
       "src/build/readstate.ts": 4,
       "src/check8a.ts": 8,
       "src/dash9.ts": 2,
@@ -78,8 +79,9 @@
       "src/revenue/ui.ts": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
-      "src/build.ts": 17,
+      "src/build.ts": 12,
       "src/build/classify.ts": 11,
+      "src/build/itc.ts": 5,
       "src/build/readstate.ts": 1,
       "src/check8a.ts": 5,
       "src/flow/ui.ts": 35,
