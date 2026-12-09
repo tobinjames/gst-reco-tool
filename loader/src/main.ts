@@ -206,6 +206,17 @@ const isConfirmed = (f: InFile) =>
   (!!f.hash && ((store.get(CONFIRM_KEY) as string[] | null) || []).includes(f.hash));
 const needsConfirm = (f: InFile) => !confirmOff() && f.kind !== 'Unknown' && !isConfirmed(f) && assessOf(f).needsConfirm;
 
+/** the demo files are ours, so the tool does not ask the user to confirm what they are (as if "This is right" was pressed) */
+function confirmDemo(demo: File[]) {
+  const names = new Set(demo.map(f => f.name));
+  const hashes = files.filter(f => f.hash && names.has(f.name.replace(/ \(.*\)$/, ''))).map(f => f.hash as string);
+  if (!hashes.length) return;
+  store.set(CONFIRM_KEY, [...new Set([...((store.get(CONFIRM_KEY) as string[] | null) || []), ...hashes])]);
+  render();
+  flow.refresh();
+  revenue.refresh();
+}
+
 /** the type of a table file as it is read now */
 const fileTypeOf = (f: InFile): FileType | undefined =>
   f.kind === 'Register'
@@ -267,7 +278,11 @@ const wiz = new Wizard({
   },
   openTab: t => setTab(t),
   summary: t => (t === 'flow' ? flow.summary() : t === 'revenue' ? revenue.summary() : review.summary()),
-  demo: t => addFiles(demoFiles(t)),
+  demo: async t => {
+    const demo = demoFiles(t);
+    await addFiles(demo);
+    confirmDemo(demo);
+  },
 });
 if (WIZ) document.body.classList.add('wiz');
 

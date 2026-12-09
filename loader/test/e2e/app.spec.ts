@@ -42,20 +42,12 @@ const TAB: Record<TabId, { build: string; golden: string; file: RegExp }> = {
   annual: { build: '#build', golden: 'annual-synthetic', file: /^GSTR9_.*\.xlsx$/ },
 };
 
-/** the demo files of the tab are read; a file the tool is unsure about (the purchase register) is confirmed like a user would */
+/** the demo files are read and accepted without asking: the Next button opens and no "Please check" panel appears */
 async function addDemoFiles(page: Page) {
   await page.click('#wizDemo');
   await expect(page.locator('#c-files')).toContainText('demo_');
-  await expect
-    .poll(
-      async () => {
-        const confirm = page.locator('button[data-confirm]');
-        if (await confirm.count()) await confirm.first().click();
-        return (await confirm.count()) === 0 && (await page.locator('#wizNext').isEnabled());
-      },
-      { message: 'demo files are accepted and the Next button opens', timeout: 20_000 },
-    )
-    .toBe(true);
+  await expect(page.locator('#wizNext'), 'demo files are accepted without a confirm click').toBeEnabled({ timeout: 20_000 });
+  await expect(page.locator('button[data-confirm]')).toHaveCount(0);
 }
 
 test.beforeAll(() => {
