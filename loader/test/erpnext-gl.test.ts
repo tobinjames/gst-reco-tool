@@ -1,6 +1,6 @@
 // A General Ledger export with Posting Date / Account / Debit (INR) / Credit (INR) is a GL dump, not a purchase register (synthetic rows).
 import assert from 'assert/strict';
-import { layoutOf, looksLikeBooks, parseBooks } from '../src/flow/books';
+import { layoutOf, looksLikeBooks, parseBooks } from '../src/engine/parse/flowbooks';
 
 const rows = [
   ['Query Report'],

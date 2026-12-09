@@ -3,8 +3,8 @@
 // Run: npx tsx test/hand-types.test.ts (or npm test for all)
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
-import { buildWorkbook, classify } from '../src/build';
-import { Reader, Workbook } from '../src/xlsx';
+import { buildWorkbook, classify } from '../src/engine/annual/build';
+import { Reader, Workbook } from '../src/io/xlsx';
 
 const noPdf = async () => {
   throw new Error('no pdf');

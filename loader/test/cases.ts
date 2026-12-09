@@ -7,7 +7,7 @@
 //   npx tsx test/cases.ts <name>   one case only
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { buildItc, buildWorkbook, reconPreview } from '../src/build';
+import { buildItc, buildWorkbook, reconPreview } from '../src/engine/annual/build';
 import { CaseDef, SKIP, diffs, loadCase, pretty } from './helpers';
 
 const ROOT = new URL('./cases/', import.meta.url).pathname;

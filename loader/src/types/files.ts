@@ -1,9 +1,9 @@
 // What the tool knows about a file the user added. Lives here (not in build.ts) so the modules that only need the type
 // (annualwp, detect, pack, ...) do not import build.ts, which imports them.
-import type { ThreeB } from '../gstr3b';
-import type { LedgerInfo } from '../glpurchases';
-import type { BookFile, PortalLedger } from '../flow/types';
-import type { SavedState } from '../state';
+import type { ThreeB } from '../engine/parse/gstr3b';
+import type { LedgerInfo } from '../engine/books/glpurchases';
+import type { BookFile, PortalLedger } from '../engine/ledgers/types';
+import type { SavedState } from '../case/state';
 
 export type Kind =
   | 'GSTR-1'

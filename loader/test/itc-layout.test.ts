@@ -4,11 +4,11 @@
 // Run: npx tsx test/itc-layout.test.ts (or npm test for all)
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
-import { buildItc, classify, readReconState, reconPreview } from '../src/build';
-import { workpaperCells } from '../src/annualwp';
-import { B2, LEGACY, layoutOf } from '../src/reconsheets';
-import { Reader, Workbook } from '../src/xlsx';
-import { readRows } from '../src/integrity';
+import { buildItc, classify, readReconState, reconPreview } from '../src/engine/annual/build';
+import { workpaperCells } from '../src/engine/annual/annualwp';
+import { B2, LEGACY, layoutOf } from '../src/reports/reconsheets';
+import { Reader, Workbook } from '../src/io/xlsx';
+import { readRows } from '../src/io/integrity';
 
 const noPdf = async () => {
   throw new Error('no pdf');

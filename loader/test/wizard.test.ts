@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { STEPS, NEEDS, canVisit, firstBlocked, Ctx } from '../src/wizard';
+import { STEPS, NEEDS, canVisit, firstBlocked, Ctx } from '../src/app/wizard';
 
 const ctx = (o: Partial<Ctx> = {}): Ctx => ({ kinds: new Set(), hasWorkpaper: false, gstin: '', nFiles: 0, ...o });
 

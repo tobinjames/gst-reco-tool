@@ -1,9 +1,9 @@
 // Sales invoices from a GL dump (no sales register): output tax from the shared GST account mapping, customer = party ledger,
 // GSTIN from the ledger master, journals to unclassed ledgers counted and flagged. Synthetic vouchers, Tally voucher-dump layout.
 import assert from 'assert/strict';
-import { parseBooks } from '../src/flow/books';
-import { parseLedgerMaster } from '../src/glpurchases';
-import { glDocs } from '../src/revenue/ledgers';
+import { parseBooks } from '../src/engine/parse/flowbooks';
+import { parseLedgerMaster } from '../src/engine/books/glpurchases';
+import { glDocs } from '../src/engine/books/revledgers';
 
 const H = ['voucher_id', 'vch_type', 'date', 'vouchernumber', 'partyname', 'gl_account', 'amount', 'narration'];
 // [id, type, date, no, party, account, amount] (Tally dump: debit negative, credit positive)

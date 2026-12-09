@@ -3,10 +3,10 @@
 // Run: npx tsx test/urd.test.ts (or npm test for all)
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
-import { buildItc, classify, readReconState } from '../src/build';
-import { NATURES, TREAT, keysOf, natureOf } from '../src/gstr9cat';
-import { urdKeys, urdMarkOf } from '../src/recon';
-import { Reader } from '../src/xlsx';
+import { buildItc, classify, readReconState } from '../src/engine/annual/build';
+import { NATURES, TREAT, keysOf, natureOf } from '../src/engine/purchases/gstr9cat';
+import { urdKeys, urdMarkOf } from '../src/engine/purchases/recon';
+import { Reader } from '../src/io/xlsx';
 
 // ---- keys
 assert.deepEqual(urdKeys('', 'Ravi Kumar & Sons'), ['N:ravikumarsons']);
@@ -16,7 +16,7 @@ assert.equal(urdMarkOf(new Set(['URDN:27AABCS1234F1Z5']), '27AABCS1234F1Z5', 'x'
 assert.equal(urdMarkOf(new Set(['RCM:B|x|1']), '', 'RAVI'), '');
 
 // ---- the tags are kept per client and saved in the ITC and Annual workpapers
-import { tabKeys } from '../src/state';
+import { tabKeys } from '../src/case/state';
 assert.ok(tabKeys('itc', '32aawfv0912e1z9', '2025-26').includes('jjurd:32AAWFV0912E1Z9'));
 assert.ok(tabKeys('annual', '32AAWFV0912E1Z9', '2025-26').includes('jjurd:32AAWFV0912E1Z9'));
 assert.ok(!tabKeys('flow', '32AAWFV0912E1Z9', '2025-26').some(k => k.startsWith('jjurd:')));

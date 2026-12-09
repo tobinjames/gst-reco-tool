@@ -1,9 +1,9 @@
 // Zoho Books exports: Bills and Expenses are recognised by their headings and the register mapping is pre-filled; Manual Journals
 // are read as a books ledger. Rows are synthetic (made up, same headings as a real Zoho export).
 import assert from 'assert/strict';
-import { PURCHASE_FIELDS, colsOf, guessMappingFull, normalise } from '../src/register';
-import { isAutoHeader, zohoKind, zohoPrepare } from '../src/zoho';
-import { layoutOf, parseBooks } from '../src/flow/books';
+import { PURCHASE_FIELDS, colsOf, guessMappingFull, normalise } from '../src/engine/parse/register';
+import { isAutoHeader, zohoKind, zohoPrepare } from '../src/engine/parse/zoho';
+import { layoutOf, parseBooks } from '../src/engine/parse/flowbooks';
 
 const GSTIN = '32AAAAA0000A1Z5';
 const dflt = { noGstinZeroTax: 'EXEMPT', itcType: 'Inputs', status: 'Availed', claimFy: '2025-26', purNoGstin: 'RCM-UNREG' };

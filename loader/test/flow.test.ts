@@ -2,10 +2,10 @@
 // Run: npx tsx test/flow.test.ts (or npm test for all)
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
-import { readTable } from '../src/register';
-import { parsePortal } from '../src/flow/portal';
-import { accountsOf, guessAccount, isGstName, parseBooks } from '../src/flow/books';
-import { HEAD_KEYS, Inputs, bucketLabel, run, ymLabel } from '../src/flow/engine';
+import { readTable } from '../src/engine/parse/register';
+import { parsePortal } from '../src/engine/parse/portalledgers';
+import { accountsOf, guessAccount, isGstName, parseBooks } from '../src/engine/parse/flowbooks';
+import { HEAD_KEYS, Inputs, bucketLabel, run, ymLabel } from '../src/engine/ledgers/engine';
 
 const fx = (f: string) => new Uint8Array(readFileSync(new URL('./fixtures/ledgers/' + f, import.meta.url)));
 const portal: Inputs['portal'] = [];
@@ -81,9 +81,9 @@ assert.ok(
 );
 
 // year view: comparison per movement, suggested journals, closing statement
-import { legSig, yearRecon } from '../src/flow/year';
-import { itcThreeWay } from '../src/flow/itc3';
-import { process2b } from '../src/gstr2b';
+import { legSig, yearRecon } from '../src/engine/ledgers/year';
+import { itcThreeWay } from '../src/engine/ledgers/itc3';
+import { process2b } from '../src/engine/parse/gstr2b';
 import { readdirSync } from 'fs';
 const y = yearRecon(r, inp, { has2b: true });
 const comp = (id: string) => y.comps.find(c => c.id === id)!;
@@ -268,8 +268,8 @@ if (process.env.SHOW) {
 console.log('flow: all checks passed', r.items.length, 'items');
 
 // workbook: written with cached values; scripts/flow_recalc.py recalculates it in LibreOffice and compares
-import { flowWorkbook } from '../src/flow/workbook';
-import { buildLinks } from '../src/flow/links';
+import { flowWorkbook } from '../src/reports/flowworkbook';
+import { buildLinks } from '../src/engine/ledgers/links';
 const LK = buildLinks(r, inp, { itc: i3, g1: null, salesReg: null, purReg: null });
 import { writeFileSync } from 'fs';
 const wbBytes = await flowWorkbook(r, {

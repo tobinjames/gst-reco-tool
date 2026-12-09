@@ -2,10 +2,10 @@
 // Run: npx tsx test/gstn.test.ts (or npm test for all)
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
-import { process2b } from '../src/gstr2b';
-import { processGstr1 } from '../src/gstr1';
-import { normalise, PURCHASE_FIELDS } from '../src/register';
-import { fyOfPeriod, fyShift } from '../src/util';
+import { process2b } from '../src/engine/parse/gstr2b';
+import { processGstr1 } from '../src/engine/parse/gstr1';
+import { normalise, PURCHASE_FIELDS } from '../src/engine/parse/register';
+import { fyOfPeriod, fyShift } from '../src/lib/util';
 
 const load = (f: string) => JSON.parse(readFileSync(new URL('./fixtures/gstn/' + f, import.meta.url), 'utf8'));
 const tax = (a: number[]) => Math.round((a[1] + a[2] + a[3] + a[4]) * 100) / 100;

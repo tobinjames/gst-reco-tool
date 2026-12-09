@@ -3,24 +3,24 @@
 // Run: npx tsx test/revenue.test.ts (or npm test for all)
 import { readFileSync, readdirSync } from 'fs';
 import assert from 'assert/strict';
-import { SALES_FIELDS, detectHeader, guessMappingFull, normalise, readTable } from '../src/register';
-import { processGstr1 } from '../src/gstr1';
-import { parseBooks } from '../src/flow/books';
-import type { ThreeB } from '../src/gstr3b';
-import { RevResult, emptyUser, runRevenue } from '../src/revenue/engine';
-import { glDocs, guessRevenue } from '../src/revenue/ledgers';
+import { SALES_FIELDS, detectHeader, guessMappingFull, normalise, readTable } from '../src/engine/parse/register';
+import { processGstr1 } from '../src/engine/parse/gstr1';
+import { parseBooks } from '../src/engine/parse/flowbooks';
+import type { ThreeB } from '../src/engine/parse/gstr3b';
+import { RevResult, emptyUser, runRevenue } from '../src/engine/sales/engine';
+import { glDocs, guessRevenue } from '../src/engine/books/revledgers';
 import {
   applyCustomerAliases,
   customerSuggestions,
   customersFromG1,
   parseCustomerList,
   resolveCustomers,
-} from '../src/revenue/customers';
-import { nameKey } from '../src/suppliers';
-import { classify } from '../src/build';
-import { ITEMS_SHEET, readItemsSheet, revenueWorkbook } from '../src/revenue/workbook';
-import { Reader } from '../src/xlsx';
-import { readRows } from '../src/integrity';
+} from '../src/engine/sales/customers';
+import { nameKey } from '../src/engine/purchases/suppliers';
+import { classify } from '../src/engine/annual/build';
+import { ITEMS_SHEET, readItemsSheet, revenueWorkbook } from '../src/reports/revworkbook';
+import { Reader } from '../src/io/xlsx';
+import { readRows } from '../src/io/integrity';
 
 const dir = new URL('./fixtures/revenue/', import.meta.url);
 const fx = (f: string) => new Uint8Array(readFileSync(new URL(f, dir)));

@@ -4,9 +4,9 @@
 // order, so a difference shows as "sheets.Summary: no longer B7 | 1200" / "now B7 | 1250". Numbers keep full precision.
 // The two hidden sheets the Loader adds (the saved settings and the zipped source files) are decoded: the settings are
 // shown as JSON, the zip as its list of file names and sizes (the zip bytes themselves are not compared).
-import { FILES_SHEET, STATE_SHEET } from '../../src/state';
-import { LOADER_VERSION } from '../../src/version';
-import { Cell, Reader, rc } from '../../src/xlsx';
+import { FILES_SHEET, STATE_SHEET } from '../../src/case/state';
+import { LOADER_VERSION } from '../../src/lib/version';
+import { Cell, Reader, rc } from '../../src/io/xlsx';
 
 /** The tool writes "built at" times into workbooks. Every snapshot runs with this clock so they are reproducible. */
 const FIXED_NOW = Date.UTC(2026, 11, 9, 10, 0, 0);

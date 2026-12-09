@@ -1,9 +1,9 @@
 // Annual return from saved workpapers (the recommended route), without the page: classify the workpapers, bring back their
 // source files and build the GSTR-9 workbook. Usage: npx tsx scripts/annual_wp.ts <folder with workpapers> <out.xlsx>
 import { readFileSync, writeFileSync, readdirSync } from 'fs';
-import { InFile, classify, buildWorkbook } from '../src/build';
-import { readSavedFiles } from '../src/state';
-import { Reader } from '../src/xlsx';
+import { InFile, classify, buildWorkbook } from '../src/engine/annual/build';
+import { readSavedFiles } from '../src/case/state';
+import { Reader } from '../src/io/xlsx';
 const dir = process.argv[2];
 const files: InFile[] = [];
 const nopdf = async () => {

@@ -1,7 +1,7 @@
 // Control over how a GL dump becomes purchases: ledger roles, voucher types, per-voucher decisions, outcomes and reconciliation.
 import assert from 'assert/strict';
-import { parseBooks } from '../src/flow/books';
-import { GlCtl, effectiveAccMap, purchasesFromGl } from '../src/glpurchases';
+import { parseBooks } from '../src/engine/parse/flowbooks';
+import { GlCtl, effectiveAccMap, purchasesFromGl } from '../src/engine/books/glpurchases';
 
 const H = ['voucher_id', 'vch_type', 'date', 'vouchernumber', 'partyname', 'gl_account', 'amount', 'narration'];
 type L = [string, string, string, string, string, string, number];
