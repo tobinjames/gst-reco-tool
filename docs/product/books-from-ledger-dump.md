@@ -95,11 +95,12 @@ The dump route does not feed matching directly. It **builds a sales register and
 Rules for building:
 
 1. **Every** voucher touching an in-scope sales, expense or fixed-asset account gives a line, with or without GST and with or without a party, so nothing in the books is missed (2B items booked without GST show up as "In 2B, booked without GST").
-2. A voucher with several in-scope accounts gives one line per account; the GST of the voucher is split over them in proportion to their amounts, and the lines are flagged "tax split" for review.
+2. A voucher with several in-scope accounts is **not** put in the register. It is listed as an exception ("several sales / purchase accounts in one voucher") with all its legs, and the user adds the register line or lines for it by hand.
 3. A voucher with GST lines but no in-scope account (for example GST posted against a balance-sheet ledger) gives a line flagged "no purchase / sales account" for the user to classify or exclude.
 4. Round-off, TDS and TCS legs are shown in their own columns and kept out of taxable value.
 5. Each line links back to its voucher and all its legs; every voucher that gave no line is listed with the reason.
-6. The user can exclude lines or change their category in bulk (by ledger, party, month, amount, search); those are decisions in the log, so rebuilding the register from a corrected dump keeps them.
+6. **Manual lines**: the user can add a line to the built sales or purchase register at any time, either from an exception (the form is prefilled from the voucher's legs and stays linked to it) or from scratch. Manual lines are marked as such, are decisions in the log, and survive a rebuild.
+7. The user can exclude lines or change their category in bulk (by ledger, party, month, amount, search); those are decisions in the log, so rebuilding the register from a corrected dump keeps them.
 
 ## 6. Step 5: matching
 
