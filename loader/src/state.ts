@@ -71,8 +71,8 @@ export function tabKeys(tab: TabId, gstin: string, fy: string): string[] {
   const g = gstin || '-';
   const k = [`jjset:${tab}`, `jjign:${tab}`, ...STEPS[tab].map(s => noteKey(tab, s.id, gstin, fy))];
   if (tab === 'flow') k.push(`jjflow:acc:${g}`, `jjflow:${g}:${fy}`);
-  if (tab === 'itc') k.push(`jjflow:acc:${g}`, `jjgl:${g}`); // the GST accounts chosen for purchases built from a GL dump (shared with the flow tab)
-  if (tab === 'revenue') k.push(`jjflow:acc:${g}`, `jjrev:${g}:${fy}`, `jjrev:cls:${g}`, `jjrev:cust:${g}`);
+  if (tab === 'itc') k.push(`jjflow:acc:${g}`, `jjgl:${g}`, `jjrev:cls:${g}`); // the GST accounts chosen for purchases built from a GL dump (shared with the flow tab)
+  if (tab === 'revenue') k.push(`jjflow:acc:${g}`, `jjgl:${g}`, `jjrev:${g}:${fy}`, `jjrev:cls:${g}`, `jjrev:cust:${g}`);
   return k;
 }
 /** keys whose value is a map of choices (name → choice): restoring adds to what the browser has, the workpaper winning */
