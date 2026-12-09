@@ -24,6 +24,12 @@ import {
 } from './types';
 import type { ThreeB } from '../gstr3b';
 import { inr } from '../util';
+import { isQuarterly, quarterLabel } from '../quarters';
+
+const shiftYm = (ym: string, d: number): string => {
+  const t = +ym.slice(0, 4) * 12 + (+ym.slice(5) - 1) + d;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+};
 
 export type HeadK = Head | 'ALL';
 export const HEAD_KEYS: HeadK[] = [...HEADS, 'ALL'];
@@ -1050,8 +1056,13 @@ function checks(inp: Inputs, P: PEntry[], months: Ym[], warns: Result['warns']):
         });
       }
     }
+    const qrmp = isQuarterly(inp.threeB ?? []);
     const tb = inp.threeB?.find(t => t.period === `${m.slice(5)}${m.slice(0, 4)}`);
     if (tb) {
+      // a quarterly (QRMP) 3B covers the quarter: the ledgers are summed over its three months
+      const qm = qrmp ? [-2, -1, 0].map(d => shiftYm(m, d)) : [m];
+      const inQ = (x: string) => qm.includes(x);
+      const qn = qrmp ? ` (quarter ${quarterLabel(m)}: ledgers of its three months added)` : '';
       const val = (key: string, h: Head) => {
         const r = tb.rows.find(x => x.key === key);
         if (!r) return 0;
@@ -1071,7 +1082,7 @@ function checks(inp: Inputs, P: PEntry[], months: Ym[], warns: Result['warns']):
               /itc_(availed|rcm|reclaimed)/.test(e.bucket) &&
               e.dir === 'Cr' &&
               e.head === h &&
-              e.month === m,
+              inQ(e.month),
           );
           if (a || net)
             push({
@@ -1080,12 +1091,12 @@ function checks(inp: Inputs, P: PEntry[], months: Ym[], warns: Result['warns']):
               head: h,
               a,
               b: net,
-              aLabel: 'Credit ledger: ITC accrued',
+              aLabel: `Credit ledger: ITC accrued${qn}`,
               bLabel: 'GSTR-3B 4A − 4B (+4D1)',
             });
         }
         if (have('liability')) {
-          const a = sum(e => e.kind === 'liability' && e.dir === 'Dr' && e.comp === 'tax' && e.head === h && e.month === m);
+          const a = sum(e => e.kind === 'liability' && e.dir === 'Dr' && e.comp === 'tax' && e.head === h && inQ(e.month));
           const b = pay(`9${L[h]}-GROSS`);
           if (a || b)
             push({
@@ -1094,7 +1105,7 @@ function checks(inp: Inputs, P: PEntry[], months: Ym[], warns: Result['warns']):
               head: h,
               a,
               b,
-              aLabel: 'Liability register: tax',
+              aLabel: `Liability register: tax${qn}`,
               bLabel: 'GSTR-3B 6.1 tax payable',
             });
           const ac = sum(
@@ -1104,7 +1115,7 @@ function checks(inp: Inputs, P: PEntry[], months: Ym[], warns: Result['warns']):
                 e.comp === 'tax' &&
                 /cash/i.test(e.used) &&
                 e.head === h &&
-                e.month === m,
+                inQ(e.month),
             ),
             bc = pay(`9${L[h]}-CASH`);
           if (ac || bc)
@@ -1114,7 +1125,7 @@ function checks(inp: Inputs, P: PEntry[], months: Ym[], warns: Result['warns']):
               head: h,
               a: ac,
               b: bc,
-              aLabel: 'Liability register: paid in cash',
+              aLabel: `Liability register: paid in cash${qn}`,
               bLabel: 'GSTR-3B 6.1 paid in cash',
             });
         }
