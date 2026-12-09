@@ -20,7 +20,7 @@ Not a problem: the engines (`recon.ts`, `flow/engine.ts`, `revenue/engine.ts`, t
 
 ## UX redesign (added 9 Dec 2026)
 
-Tobin wants the UX restructured, not only the code cleaned. The target behaviour is defined in `docs/product/how-the-app-works.md` (case file, one menu, the same screen anatomy in every section, decisions in the case). Waves 0 and 1 below stand as written. Wave 2 (WP9 to WP12) will be rewritten as work packages that build the screens of that spec, once Tobin has agreed it.
+Tobin wants the UX restructured, not only the code cleaned. The target behaviour is defined in `docs/product/how-the-app-works.md` (case file, one menu, the same screen anatomy in every section, decisions in the case). Waves 0 and 1 below stand as written. The code structure for it is in `docs/architecture/target-structure.md`: layers with a one-way dependency rule, a single Case model with commands and decisions, a section contract every screen is built on, and a strangler path (steps S1 and A1 to A10) that replaces WP4 and WP9 to WP12.
 
 ## Plan in four waves
 
