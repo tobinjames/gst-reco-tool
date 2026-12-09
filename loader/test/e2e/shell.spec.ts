@@ -302,3 +302,24 @@ test('purchases: two documents matched by hand, then separated', async ({ page }
   await page.locator('.cs-list tr', { hasText: 'M001' }).locator('[data-undo]').click();
   await expect(boxes).toHaveCount(2);
 });
+
+test('purchases: GSTR-9 category set for an item and taken back; an unregistered supplier', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.locator('#catItem').selectOption({ index: 1 });
+  await page.locator('#catTreat').selectOption({ label: 'Not taken: No ITC taken (unregistered, no RCM)' });
+  await page.click('#catSet');
+  await expect(page.locator('#catItem option').nth(1)).toContainText('(yours)');
+  await page.locator('#catItem').selectOption({ index: 1 });
+  await page.click('#catClear');
+  await expect(page.locator('#catItem option').nth(1)).not.toContainText('(yours)');
+  // an unregistered supplier is a decision too
+  const urd = page.locator('select[data-dec*="urd"]').first();
+  await urd.selectOption('URDN');
+  await expect(page.locator('.cs-list tr', { hasText: 'urd' }).first()).toBeVisible();
+});

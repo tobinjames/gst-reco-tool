@@ -3,7 +3,7 @@
 import { r2 } from '../../lib/util';
 import type { Decisions } from '../../types/build';
 import type { Exception, Figure, Table } from '../../types/section';
-import { DEFAULT_KW, type Keywords } from './gstr9cat';
+import { DEFAULT_KW, type Category, type Keywords } from './gstr9cat';
 import { supplierSuggestions, suppliersFromRows, type Suggestion } from './suppliers';
 import { DEFAULT_MATCH, reconPurchases, type MatchOptions, type ReconRow } from './recon';
 
@@ -41,6 +41,8 @@ export interface PurchaseItem {
   /** 2B period YYYY-MM, or '' */
   month: string;
   itcAvailable: string;
+  /** the GSTR-9 category the engine gave the item (nature, treatment, correct position, and where each came from) */
+  category?: Category;
   row: ReconRow;
 }
 export interface PurchasesResult {
@@ -96,6 +98,7 @@ export function derivePurchases(inp: PurchasesInputs): PurchasesResult {
       twoB: [14, 15, 16, 17].map(i => num(r[i])),
       month: monthOf2b(period) || monthOfDate(String(r[6] ?? '')),
       itcAvailable: String(r[22] ?? ''),
+      category: (r as { cat?: Category }).cat,
       row: r,
     };
   });

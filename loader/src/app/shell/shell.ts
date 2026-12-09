@@ -476,6 +476,21 @@ function wireSection(el: HTMLElement, id: SectionKey) {
     b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),
   );
   wireDecisions(el);
+  const catSet = document.getElementById('catSet');
+  if (catSet) {
+    const val = (i: string) => (document.getElementById(i) as HTMLSelectElement).value;
+    catSet.onclick = () => {
+      const key = val('catItem');
+      const v = { nature: val('catNature'), treatment: val('catTreat'), position: val('catPos') };
+      const choice = Object.fromEntries(Object.entries(v).filter(([, x]) => x));
+      if (key && Object.keys(choice).length)
+        change(x => setDecision(x, { section: 'purchases', kind: 'category', key }, choice, BY, now()));
+    };
+    document.getElementById('catClear')!.onclick = () => {
+      const key = val('catItem');
+      if (key) change(x => setDecision(x, { section: 'purchases', kind: 'category', key }, null, BY, now()));
+    };
+  }
   const pairBtn = document.getElementById('pcPair') as HTMLButtonElement | null;
   if (pairBtn) {
     const boxes = [...el.querySelectorAll<HTMLInputElement>('input[data-pair]')];
