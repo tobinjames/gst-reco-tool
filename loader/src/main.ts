@@ -1618,6 +1618,7 @@ const review = new Review(
       files: activeFiles().filter(f => f.kind !== 'Portal ledger' && f.kind !== 'Books ledger'),
       fy: $('fy').value,
       mode: mode(),
+      gstin: $('gstin').value.trim(),
       regs,
     };
   },
