@@ -19,7 +19,7 @@ import { fromLegacyState } from '../../case/legacy';
 import { readSavedFiles, readState } from '../../case/state';
 import type { Case, DecisionKind, SectionId } from '../../case/types';
 import { classify } from '../../engine/annual/build/classify';
-import { GSTIN_RE, esc } from '../../lib/util';
+import { GSTIN_RE, esc, nowTxt } from '../../lib/util';
 import { LOADER_VERSION } from '../../lib/version';
 import { createAsyncCache, createCache } from '../../case/section';
 import templateUrl from '../../../template/GST_Annual_Return_Workbook.xlsx?inline';
@@ -30,6 +30,7 @@ import { gather, loadAnnual } from '../annual/load';
 import { annualDef } from '../annual/def';
 import { annualSection, type AnnualParsed } from '../annual/section';
 import { buildItcFromCase, itcFileName } from '../review/itc';
+import { flowWorkbookFromCase } from '../review/flow';
 import { reviewHtml } from './review';
 import itcTemplateUrl from '../../../template/ITC_Recon_Template.xlsx?inline';
 import { derivePurchases } from '../../engine/purchases/section';
@@ -553,6 +554,40 @@ function wireReview(el: HTMLElement) {
     add.onclick = () => {
       const t = text.value.trim();
       if (t) change(x => addNote(x, scope.value, t, BY, now()));
+    };
+  const flow = document.getElementById('rvFlow');
+  if (flow)
+    flow.onclick = async () => {
+      const c = S.c;
+      const out = document.getElementById('rvOut');
+      if (!c || !out) return;
+      out.innerHTML = '<span class="muted">Building the workbook…</span>';
+      try {
+        const lg = await S.runs.ledgers.load(c);
+        const parsed = lg.parsed as LedgersParsed | null;
+        const msgs = lg.problems.map(p => `<div class="cs-msg">${esc(p)}</div>`).join('');
+        if (!parsed) {
+          out.innerHTML = `${msgs}<div class="cs-msg">The flow workbook needs the portal ledgers and the books ledgers. Add them on the Files screen.</div>`;
+          return;
+        }
+        const pu = (await S.runs.purchases.load(c)).parsed as PurchasesParsed | null;
+        const used = c.files
+          .filter(f => f.status === 'confirmed' && ['Portal ledger', 'Books ledger', 'GSTR-3B'].includes(f.kind))
+          .map(f => ({ name: f.name, kind: f.kind, note: S.parsed.get(f.hash)?.note ?? '' }));
+        const r = await flowWorkbookFromCase(c, ledgersSection.inputs(c, parsed), {
+          raw2b: pu?.rows2b,
+          files: used,
+          builtAt: nowTxt(),
+        });
+        out.innerHTML = msgs;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([r.bytes as BufferSource], { type: 'application/octet-stream' }));
+        a.download = r.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (e) {
+        out.innerHTML = `<div class="cs-msg">${esc((e as Error).message)}</div>`;
+      }
     };
   const itc = document.getElementById('rvItc');
   if (itc)

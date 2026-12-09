@@ -73,7 +73,7 @@ export function reviewHtml(c: Case, busy = ''): string {
   return `<h2>Review &amp; export</h2>
   <h3>Reviewed</h3><table class="cs-list"><tr><th>Section</th><th>State</th><th></th></tr>${sections.join('')}</table>
   <h3>Reports built from this case</h3>
-  <p><button id="rvItc">Download the ITC reconciliation workbook</button> <span class="muted">Built from the GSTR-2B files, the purchase register and your decisions. The GSTR-9 workbook is on the Annual return screen.</span></p>
+  <p><button id="rvItc">Download the ITC reconciliation workbook</button> <button id="rvFlow">Download the GST ledger flow workbook</button> <span class="muted">ITC: from the GSTR-2B files, the purchase register and your decisions. Flow: from the portal and books ledgers, your account types and line changes (with the 2B when it is loaded). The GSTR-9 workbook is on the Annual return screen.</span></p>
   <div id="rvOut">${busy ? `<span class="muted">${esc(busy)}</span>` : ''}</div>
   <h3>Notes</h3>
   <div class="cs-drop"><label>About <select id="rvScope"><option value="case">The whole case</option>${REVIEW_SECTIONS.map(s => `<option value="${s.id}">${esc(s.label)}</option>`).join('')}</select></label>
