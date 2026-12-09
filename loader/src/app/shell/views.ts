@@ -11,7 +11,7 @@ export const MENU: { id: Screen; label: string; ready: boolean }[] = [
   { id: 'overview', label: 'Overview', ready: true },
   { id: 'files', label: 'Files', ready: true },
   { id: 'setup', label: 'Set-up', ready: true },
-  { id: 'purchases', label: 'Purchases', ready: false },
+  { id: 'purchases', label: 'Purchases', ready: true },
   { id: 'sales', label: 'Sales', ready: false },
   { id: 'ledgers', label: 'GST ledgers', ready: false },
   { id: 'annual', label: 'Annual return', ready: false },
@@ -131,4 +131,12 @@ button:disabled{opacity:.5;cursor:default}
 .cs-msg{background:#fff4d6;border:1px solid #e8cf86;padding:6px 10px;border-radius:6px;margin:6px 0}
 label{display:block;margin:8px 0}label input,label select{display:block;margin-top:3px;padding:5px;min-width:260px}
 .muted{color:#6c7a90}
+.cs-tiles{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.cs-tile{display:flex;flex-direction:column;align-items:flex-start;min-width:150px;background:#fff;color:#1a2433;border:1px solid #dde4ee;padding:8px 12px;text-align:left}
+.cs-tile span{font-size:12px;color:#6c7a90}.cs-tile b{font-size:18px}.cs-tile:disabled{opacity:1;cursor:default}
+.cs-status{display:flex;gap:12px;align-items:center;padding:8px 12px;border-radius:8px;background:#fff;border:1px solid #dde4ee;margin:8px 0}
+.cs-status.has-exceptions{border-color:#e8cf86;background:#fff9e6}.cs-status.reviewed{border-color:#9bd3ac;background:#eefaf1}.cs-status.missing-files{border-color:#e6b0b0;background:#fff1f1}
+.tag{display:inline-block;background:#e6eefb;border-radius:10px;padding:1px 8px;font-size:12px}
+tr.orphan td{color:#a15c00}.ok-text{color:#17703a}td.num{text-align:right;font-variant-numeric:tabular-nums}
+#pcSearch{padding:5px;min-width:300px;margin:6px 0}
 `;
