@@ -119,3 +119,18 @@ export function isReviewed(c: Case, section: SectionId, month?: string): boolean
 export function addNote(c: Case, scope: string, text: string, by: string, at: string): Case {
   return { ...c, notes: [...c.notes, { id: `n${c.notes.length + 1}`, scope, text, by, at }] };
 }
+
+/** the next free match code (M001, M002...) in a section: after every code ever used there, undone ones included, so a code is never reused */
+export function nextMatchCode(c: Case, section: SectionId): string {
+  let max = 0;
+  for (const d of c.decisions) {
+    const m = d.section === section && d.kind === 'match' ? /^M(\d+)$/.exec(d.key) : null;
+    if (m) max = Math.max(max, +m[1]);
+  }
+  return `M${String(max + 1).padStart(3, '0')}`;
+}
+/** pair books documents with documents of the other side by hand (the ids are item keys); returns the case and the code used */
+export function matchByHand(c: Case, section: SectionId, books: string[], other: string[], by: string, at: string): Case {
+  if (!books.length || !other.length) throw new Error('Pick at least one document on each side to match.');
+  return decide(c, { section, kind: 'match', key: nextMatchCode(c, section), value: { b: books, r: other } }, by, at);
+}

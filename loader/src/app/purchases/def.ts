@@ -14,5 +14,6 @@ export const purchasesDef: SectionDef<PurchasesInputs, PurchasesResult> = {
     { kind: 'rcm', label: 'Mark as reverse charge' },
   ],
   panels: suppliersPanel,
+  pairing: { books: ['In books, not in 2B'], other: ['In 2B, not in books'] },
   keyKinds: ['keep-apart', 'ineligible', 'blocked', 'rcm', 'category', 'match'],
 };
