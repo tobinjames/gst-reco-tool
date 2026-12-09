@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>S1 spike: save in place, folder handle, draft, tab lock</title>
+<style>body{font:14px system-ui;margin:20px;max-width:760px}button{margin:4px 6px 4px 0}pre{background:#f4f4f4;padding:10px;white-space:pre-wrap}</style>
+<h1>S1 spike</h1>
+<p>Throw-away page that checks the browser features the new shell needs. Buttons marked <b>(picker)</b> need a person; the rest are run by <code>npm run test:e2e</code>.</p>
+<div>
+  <button id="pickSave">Save case file in place (picker)</button>
+  <button id="pickDir">Pick client folder (picker)</button>
+  <button id="reopenDir">Reopen remembered folder</button>
+  <button id="lockBtn">Take lock for case X</button>
+  <button id="draftBtn">Write draft</button>
+</div>
+<pre id="out"></pre>
+<script type="module">
+const out = document.getElementById('out');
+const log = m => { out.textContent += m + '\n'; };
+// ---- IndexedDB (drafts and remembered handles)
+const db = () => new Promise((res, rej) => {
+  const r = indexedDB.open('s1', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onsuccess = () => res(r.result);
+  r.onerror = () => rej(r.error);
+});
+const kv = async (mode, fn) => { const d = await db(); return new Promise((res, rej) => { const t = d.transaction('kv', mode); const q = fn(t.objectStore('kv')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); };
+const put = (k, v) => kv('readwrite', s => s.put(v, k));
+const get = k => kv('readonly', s => s.get(k));
+// ---- Web Locks: one tab per case
+let release;
+const takeLock = id => new Promise(res => {
+  navigator.locks.request('case:' + id, { ifAvailable: true }, lock => {
+    if (!lock) { res(false); return undefined; }
+    res(true);
+    return new Promise(r => { release = r; });
+  });
+});
+// ---- file handle round trip: write through createWritable, read back
+const writeThrough = async (h, text) => { const w = await h.createWritable(); await w.write(text); await w.close(); return (await (await h.getFile()).text()); };
+window.s1 = {
+  caps: () => ({
+    secure: isSecureContext, origin: location.origin,
+    locks: !!navigator.locks, idb: !!window.indexedDB, opfs: !!(navigator.storage && navigator.storage.getDirectory),
+    savePicker: typeof window.showSaveFilePicker === 'function', dirPicker: typeof window.showDirectoryPicker === 'function',
+  }),
+  takeLock, releaseLock: () => { if (release) release(); release = undefined; },
+  writeDraft: (id, v) => put('draft:' + id, v), readDraft: id => get('draft:' + id),
+  /** the same handle API the pickers return, from the origin-private file system, so it runs without a dialog */
+  async handleRoundTrip() {
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle('client', { create: true });
+    const sub = await dir.getDirectoryHandle('GST portal', { create: true });
+    const fh = await dir.getFileHandle('27AABCS1234F1Z5_2025-26_Case.xlsx', { create: true });
+    const first = await writeThrough(fh, 'v1');
+    const second = await writeThrough(fh, 'v2-saved-in-place');
+    await put('dir', dir);                 // a directory handle survives structured clone into IndexedDB
+    const back = await get('dir');
+    const perm = back.queryPermission ? await back.queryPermission({ mode: 'readwrite' }) : 'n/a';
+    const names = []; for await (const [name] of back.entries()) names.push(name);
+    return { first, second, perm, names, sub: sub.name, sameEntry: await back.isSameEntry(dir) };
+  },
+};
+// ---- buttons for a person
+const bind = (id, fn) => document.getElementById(id).addEventListener('click', async () => { try { log(id + ': ' + JSON.stringify(await fn())); } catch (e) { log(id + ' FAILED: ' + e); } });
+bind('pickSave', async () => { const h = await showSaveFilePicker({ suggestedName: 'S1_Case.xlsx' }); await put('file', h); return writeThrough(h, 'saved ' + new Date().toISOString()); });
+bind('pickDir', async () => { const d = await showDirectoryPicker({ mode: 'readwrite' }); await put('pickedDir', d); const n = []; for await (const [k] of d.entries()) n.push(k); return n; });
+bind('reopenDir', async () => { const d = await get('pickedDir'); if (!d) return 'none remembered'; const p = await d.requestPermission({ mode: 'readwrite' }); const n = []; if (p === 'granted') for await (const [k] of d.entries()) n.push(k); return { p, n }; });
+bind('lockBtn', async () => ({ got: await takeLock('X') }));
+bind('draftBtn', async () => { await put('draft:X', { at: Date.now() }); return 'written'; });
+</script>
