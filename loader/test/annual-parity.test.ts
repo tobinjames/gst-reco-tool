@@ -46,7 +46,7 @@ const goldJson = (
   snap as unknown as { gstr9Json: { gstin: string; fy: string; messages: string[]; lines: unknown; text: string } }
 ).gstr9Json;
 assert.deepEqual(
-  { gstin: g.gstin, fy: g.fy, messages: g.msgs.map(m => `${m.level}: ${m.msg}`), lines: plain(g.lines), text: g.text },
+  { gstin: g.gstin, fy: g.fy, messages: g.msgs.map(m => `${m.level}: ${m.msg}`), lines: plain(g.lines) as unknown, text: g.text },
   goldJson,
   'same JSON result as the Annual return tab',
 );
