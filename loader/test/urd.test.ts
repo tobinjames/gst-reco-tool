@@ -15,6 +15,12 @@ assert.equal(urdMarkOf(new Set(['URD:N:ravikumar']), '', 'RAVI  KUMAR'), 'URD');
 assert.equal(urdMarkOf(new Set(['URDN:27AABCS1234F1Z5']), '27AABCS1234F1Z5', 'x'), 'URDN');
 assert.equal(urdMarkOf(new Set(['RCM:B|x|1']), '', 'RAVI'), '');
 
+// ---- the tags are kept per client and saved in the ITC and Annual workpapers
+import { tabKeys } from '../src/state';
+assert.ok(tabKeys('itc', '32aawfv0912e1z9', '2025-26').includes('jjurd:32AAWFV0912E1Z9'));
+assert.ok(tabKeys('annual', '32AAWFV0912E1Z9', '2025-26').includes('jjurd:32AAWFV0912E1Z9'));
+assert.ok(!tabKeys('flow', '32AAWFV0912E1Z9', '2025-26').some(k => k.startsWith('jjurd:')));
+
 const noPdf = async () => {
   throw new Error('no pdf');
 };
