@@ -3,7 +3,20 @@
 import { r2 } from '../../lib/util';
 import type { Decisions } from '../../types/build';
 import type { Exception, Figure, Table } from '../../types/section';
+import type { RawRow } from '../../lib/util';
+import type { ThreeB } from '../parse/gstr3b';
 import { DEFAULT_MATCH, reconSales, type MatchOptions, type ReconRow } from '../purchases/recon';
+import { nameKey } from '../purchases/suppliers';
+import {
+  applyCustomerAliases,
+  customerSuggestions,
+  customersFromG1,
+  resolveCustomers,
+  type CustMapping,
+  type CustRules,
+  type CustSuggestion,
+} from './customers';
+import { emptyUser, runRevenue, type BooksIn, type RevResult, type UserState } from './engine';
 
 export interface SalesInputs {
   fy: string;
@@ -14,6 +27,35 @@ export interface SalesInputs {
   match: MatchOptions;
   decisions: Decisions;
   remarks: Map<string, string>;
+  /** what the revenue statements (books → GSTR-1 → GSTR-3B) are worked from; without it only the invoice matching runs */
+  revenue?: {
+    /** the sales register rows, customers' GSTINs filled in where the person confirmed a name */
+    rows: ReconRow[];
+    /** processGstr1() rows of every GSTR-1 */
+    g1: RawRow[];
+    threeB: ThreeB[];
+    /** reasons, B2CS months and categories the person chose */
+    user: UserState;
+    /** customers without a GSTIN are named from GSTR-1, the customer list and the rules; the person's own choices win
+     *  (name key → GSTIN, '' = unregistered) */
+    customers?: {
+      list: { name: string; gstin: string }[];
+      rules: CustRules & { nameMin: number };
+      chosen: Record<string, string>;
+    };
+  };
+}
+/** a books customer with no GSTIN, what the tool concluded and how */
+export interface CustomerRow {
+  key: string;
+  name: string;
+  docs: number;
+  /** '' = unregistered (B2C); undefined = left for the person */
+  gstin: string | undefined;
+  how: string;
+  detail: string;
+  /** the suggestion behind it (candidates in GSTR-1); absent when the name only came from the customer list */
+  sug?: CustSuggestion;
 }
 export interface SalesItem {
   /** the books document id `B|I|no` or, for a GSTR-1-only item, `R|I|no`: decisions are recorded under it */
@@ -37,6 +79,12 @@ export interface SalesResult {
   stats: { matched: number; booksOnly: number; g1Only: number; valueDiff: number };
   monthly: ReconRow[];
   notes: string[];
+  /** the statements, when the inputs carried what they need */
+  statement?: RevResult;
+  /** customers named without a GSTIN (empty without a register or GSTR-1) */
+  customers?: CustomerRow[];
+  /** the register rows the statements were worked from (customers' GSTINs filled in): the revenue workbook lists them */
+  booksUsed?: ReconRow[];
 }
 const nextFy = (fy: string) => {
   const a = +fy.slice(0, 4) + 1;
@@ -68,7 +116,59 @@ export function deriveSales(inp: SalesInputs): SalesResult {
       row: r,
     };
   });
-  return { items, stats: out.stats, monthly: out.monthly, notes };
+  const rv = inp.revenue;
+  let rows = (rv?.rows ?? []) as BooksIn['rows'];
+  let customers: CustomerRow[] | undefined;
+  if (rv?.customers && rv.rows.length) {
+    // the same steps as the Revenue tab: customers seen in GSTR-1 and the customer list, suggestions for those without a GSTIN,
+    // then the rules and the person's own choices decide which GSTIN each gets
+    const cu = rv.customers;
+    const dir = customersFromG1(rv.g1, rv.rows as never[][], cu.list, inp.match.tol);
+    const sug = dir.size
+      ? customerSuggestions(rv.rows as never[][], dir, {
+          minScore: cu.rules.nameMin / 100,
+          tol: inp.match.tol,
+          compare: inp.match.compare,
+        })
+      : [];
+    const byName = new Map<string, Set<string>>();
+    for (const x of cu.list) {
+      const k = nameKey(x.name);
+      if (k) (byName.get(k) ?? byName.set(k, new Set()).get(k)!).add(x.gstin);
+    }
+    const listAliases = new Map<string, string>();
+    for (const [k, gs] of byName) if (gs.size === 1) listAliases.set(k, [...gs][0]);
+    const map: Map<string, CustMapping> = resolveCustomers(sug, cu.rules, listAliases, cu.chosen);
+    const aliases = new Map([...map].map(([k, m]) => [k, m.gstin] as [string, string]));
+    if (aliases.size) rows = applyCustomerAliases(rv.rows as never[][], aliases) as BooksIn['rows'];
+    const bySug = new Map(sug.map(x => [x.key, x]));
+    customers = [...new Set([...sug.map(x => x.key), ...map.keys()])].map(k => {
+      const x = bySug.get(k);
+      const m = map.get(k);
+      return {
+        key: k,
+        name: x?.name ?? k,
+        docs: x?.docs ?? 0,
+        gstin: m?.gstin,
+        how: m?.how ?? '',
+        detail: m?.detail ?? '',
+        sug: x,
+      };
+    });
+  }
+  const statement = rv
+    ? runRevenue({
+        fy: inp.fy,
+        books: { rows, source: 'register' },
+        g1: rv.g1,
+        threeB: rv.threeB,
+        user: rv.user ?? emptyUser(),
+        match: inp.match,
+        manual: d.manual,
+        keepApart: d.keepApart,
+      })
+    : undefined;
+  return { items, stats: out.stats, monthly: out.monthly, notes, statement, customers, booksUsed: rv ? rows : undefined };
 }
 export const defaultSalesInputs = (fy: string, bookRows: ReconRow[], rows1: ReconRow[], decisions: Decisions): SalesInputs => ({
   fy,
