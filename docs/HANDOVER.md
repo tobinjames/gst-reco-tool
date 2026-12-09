@@ -243,7 +243,7 @@ books files (sales / purchase register, GL dump, customer list) may be replaced.
 7. Optional: put the HTML on hosting; add the logo PNG to the Read Me / Summary sheets.
 
 8. **The redesign (case shell, `?ui=case`)** is built and unmerged-by-default for users: the classic page is still the default. Not yet in the shell:
-   the GL-dump route of the Revenue reco (revenue ledgers from a Tally/Zoho dump instead of a sales register); reviewer notes printed in the
+   reviewer notes printed in the
    Rev_Items sheet (notes exist on the Review & export screen but are not written to workbooks); the remembered client folder (needs a manual test of the
    real file pickers, see `docs/architecture/s1-spike.md`); the filing branch (`feature/filing`) is not on the case model yet. **A10** (make the case
    shell the default and remove the classic page and its per-tab storage keys) waits for a full month of real use; **WP13** (dead code, once the

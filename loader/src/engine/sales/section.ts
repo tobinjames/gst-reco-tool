@@ -6,6 +6,8 @@ import type { Exception, Figure, Table } from '../../types/section';
 import type { RawRow } from '../../lib/util';
 import type { ThreeB } from '../parse/gstr3b';
 import { DEFAULT_MATCH, reconSales, type MatchOptions, type ReconRow } from '../purchases/recon';
+import { glDocs, type GlResult, type RevClass } from '../books/revledgers';
+import type { BookFile } from '../ledgers/types';
 import { nameKey } from '../purchases/suppliers';
 import {
   applyCustomerAliases,
@@ -39,6 +41,8 @@ export interface SalesInputs {
     user: UserState;
     /** customers without a GSTIN are named from GSTR-1, the customer list and the rules; the person's own choices win
      *  (name key → GSTIN, '' = unregistered) */
+    /** no sales register: the sales are read from the books ledger dump (revenue ledgers as the person classed them) */
+    gl?: { books: BookFile[]; classes: Record<string, RevClass> };
     customers?: {
       list: { name: string; gstin: string }[];
       rules: CustRules & { nameMin: number };
@@ -86,6 +90,8 @@ export interface SalesResult {
   customers?: CustomerRow[];
   /** the register rows the statements were worked from (customers' GSTINs filled in): the revenue workbook lists them */
   booksUsed?: ReconRow[];
+  /** when the sales came from a ledger dump: its revenue ledgers (with the class in use) and what could not be placed */
+  gl?: Pick<GlResult, 'ledgers' | 'outsideFy' | 'taxOnly' | 'unclassed' | 'noGstin'>;
 }
 const nextFy = (fy: string) => {
   const a = +fy.slice(0, 4) + 1;
@@ -95,10 +101,25 @@ const monthOfDate = (d: string) => (/^\d{2}-\d{2}-\d{4}$/.test(d) ? `${d.slice(6
 const monthOfPeriod = (p: string) => (/^\d{2}\/\d{4}$/.test(p) ? `${p.slice(3)}-${p.slice(0, 2)}` : '');
 const pair = (t: unknown, x: unknown) => (typeof t === 'number' && typeof x === 'number' ? { taxable: t, tax: x } : null);
 
+/** the books the sales are worked from: the register's rows, or (no register) the invoices read from the ledger dump */
+export interface BooksUsed {
+  rows: ReconRow[];
+  source: 'register' | 'gl';
+  gl?: GlResult;
+}
+export function booksOf(inp: Pick<SalesInputs, 'fy' | 'bookRows' | 'revenue'>): BooksUsed {
+  const g = inp.revenue?.gl;
+  if (!inp.bookRows.length && g?.books.length) {
+    const gl = glDocs(g.books, g.classes, inp.fy);
+    return { rows: gl.docs.map(d => d.row), source: 'gl', gl };
+  }
+  return { rows: inp.bookRows, source: 'register' };
+}
 export function deriveSales(inp: SalesInputs): SalesResult {
+  const bk = booksOf(inp);
   const notes: string[] = [];
   const d = inp.decisions;
-  const out = reconSales(inp.bookRows, inp.rows1, inp.fy, nextFy(inp.fy), inp.remarks, d.manual, notes, inp.match, d.keepApart);
+  const out = reconSales(bk.rows, inp.rows1, inp.fy, nextFy(inp.fy), inp.remarks, d.manual, notes, inp.match, d.keepApart);
   const items = out.rows.map((r): SalesItem => {
     const id = String(r[22] ?? '');
     const [b, g] = id.split('~');
@@ -117,12 +138,32 @@ export function deriveSales(inp: SalesInputs): SalesResult {
       row: r,
     };
   });
-  const { statement, customers, booksUsed } = deriveStatement(inp);
-  return { items, stats: out.stats, monthly: out.monthly, notes, statement, customers, booksUsed };
+  const { statement, customers, booksUsed } = deriveStatement(inp, bk);
+  return {
+    items,
+    stats: out.stats,
+    monthly: out.monthly,
+    notes,
+    statement,
+    customers,
+    booksUsed,
+    gl: bk.gl
+      ? {
+          ledgers: bk.gl.ledgers,
+          outsideFy: bk.gl.outsideFy,
+          taxOnly: bk.gl.taxOnly,
+          unclassed: bk.gl.unclassed,
+          noGstin: bk.gl.noGstin,
+        }
+      : undefined,
+  };
 }
 
 /** the revenue statements, and the customers named on the way, from the inputs (nothing without the revenue part) */
-export function deriveStatement(inp: Pick<SalesInputs, 'fy' | 'match' | 'decisions' | 'revenue'>): {
+export function deriveStatement(
+  inp: Pick<SalesInputs, 'fy' | 'match' | 'decisions' | 'revenue'> & { bookRows?: ReconRow[] },
+  used?: BooksUsed,
+): {
   statement?: RevResult;
   customers?: CustomerRow[];
   booksUsed?: ReconRow[];
@@ -130,15 +171,17 @@ export function deriveStatement(inp: Pick<SalesInputs, 'fy' | 'match' | 'decisio
   const d = inp.decisions;
   const rv = inp.revenue;
   if (!rv) return {};
-  let rows = (rv?.rows ?? []) as BooksIn['rows'];
+  const bk = used ?? booksOf({ fy: inp.fy, bookRows: inp.bookRows ?? rv.rows, revenue: rv });
+  const source = bk.source;
+  let rows = (bk.source === 'gl' ? bk.rows : rv.rows) as BooksIn['rows'];
   let customers: CustomerRow[] | undefined;
-  if (rv?.customers && rv.rows.length) {
+  if (rv?.customers && rows.length) {
     // the same steps as the Revenue tab: customers seen in GSTR-1 and the customer list, suggestions for those without a GSTIN,
     // then the rules and the person's own choices decide which GSTIN each gets
     const cu = rv.customers;
-    const dir = customersFromG1(rv.g1, rv.rows as never[][], cu.list, inp.match.tol);
+    const dir = customersFromG1(rv.g1, rows as never[][], cu.list, inp.match.tol);
     const sug = dir.size
-      ? customerSuggestions(rv.rows as never[][], dir, {
+      ? customerSuggestions(rows as never[][], dir, {
           minScore: cu.rules.nameMin / 100,
           tol: inp.match.tol,
           compare: inp.match.compare,
@@ -153,7 +196,7 @@ export function deriveStatement(inp: Pick<SalesInputs, 'fy' | 'match' | 'decisio
     for (const [k, gs] of byName) if (gs.size === 1) listAliases.set(k, [...gs][0]);
     const map: Map<string, CustMapping> = resolveCustomers(sug, cu.rules, listAliases, cu.chosen);
     const aliases = new Map([...map].map(([k, m]) => [k, m.gstin] as [string, string]));
-    if (aliases.size) rows = applyCustomerAliases(rv.rows as never[][], aliases) as BooksIn['rows'];
+    if (aliases.size) rows = applyCustomerAliases(rows as never[][], aliases) as BooksIn['rows'];
     const bySug = new Map(sug.map(x => [x.key, x]));
     customers = [...new Set([...sug.map(x => x.key), ...map.keys()])].map(k => {
       const x = bySug.get(k);
@@ -172,7 +215,7 @@ export function deriveStatement(inp: Pick<SalesInputs, 'fy' | 'match' | 'decisio
   const statement = rv
     ? runRevenue({
         fy: inp.fy,
-        books: { rows, source: 'register' },
+        books: { rows, source },
         g1: rv.g1,
         threeB: rv.threeB,
         user: rv.user ?? emptyUser(),

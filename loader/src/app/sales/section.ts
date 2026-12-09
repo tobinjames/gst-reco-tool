@@ -2,6 +2,8 @@
 // The calculation, summary, exceptions and items are the pure functions in engine/sales/section.ts.
 import { isReviewed } from '../../case/commands';
 import { decisionsOf, toEngineDecisions } from '../../case/decisions';
+import type { BookFile } from '../../engine/ledgers/types';
+import type { RevClass } from '../../engine/books/revledgers';
 import type { RawRow } from '../../lib/util';
 import type { ThreeB } from '../../engine/parse/gstr3b';
 import { DEFAULT_CUST } from '../settings';
@@ -28,6 +30,8 @@ export interface SalesParsed {
   threeB?: ThreeB[];
   /** the customer list file, when there is one */
   customerList?: { name: string; gstin: string }[];
+  /** the books ledger dump(s), used when there is no sales register */
+  glBooks?: BookFile[];
 }
 export const SALES_SLOT = 'sales-register';
 /** the person's reasons, B2CS months and categories as the revenue engine takes them */
@@ -52,8 +56,11 @@ export const salesSection: Section<SalesInputs, SalesResult> = {
     const out: Need[] = [];
     if (months.length)
       out.push({ what: 'GSTR-1', where: 'GST portal: Returns > GSTR-1 > Download JSON, one file per month', months });
-    if (!c.files.some(f => f.source === SALES_SLOT && f.status === 'confirmed'))
-      out.push({ what: 'Sales register', where: 'Your accounts software: export the sales register for the year' });
+    if (!c.files.some(f => (f.source === SALES_SLOT || f.source === 'gl-dump') && f.status === 'confirmed'))
+      out.push({
+        what: 'Sales register',
+        where: 'Your accounts software: export the sales register for the year (or a ledger / GL dump with the sales ledgers)',
+      });
     return out;
   },
   inputs(c, parsed) {
@@ -71,6 +78,14 @@ export const salesSection: Section<SalesInputs, SalesResult> = {
             g1: p.g1,
             threeB: p.threeB ?? [],
             user: userOf(c),
+            gl: p.glBooks?.length
+              ? {
+                  books: p.glBooks,
+                  classes: Object.fromEntries(
+                    decisionsOf(c, 'sales', 'revenue-class').map(d => [d.key, String(d.value)]),
+                  ) as Record<string, RevClass>,
+                }
+              : undefined,
             customers: {
               list: p.customerList ?? [],
               rules: { ...DEFAULT_CUST },

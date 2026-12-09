@@ -421,3 +421,24 @@ test('purchases: an ITC reversal typed in, listed, and removed', async ({ page }
   await page.locator('.cs-list tr', { hasText: 'Rule 38 reversal' }).locator('button', { hasText: 'remove' }).click();
   await expect(page.locator('.cs-list tr', { hasText: 'Rule 38 reversal' })).toHaveCount(0);
 });
+
+test('sales: no sales register, the sales are read from a ledger dump and its revenue ledgers can be classed', async ({
+  page,
+}) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const dir = new URL('../fixtures/revenue/', import.meta.url);
+  await page.setInputFiles(
+    '#csAdd',
+    readdirSync(dir)
+      .filter(f => /gstr1_/.test(f) || /gl_dump/.test(f))
+      .map(f => new URL(f, dir).pathname),
+  );
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('gl-dump');
+  await page.click('[data-go=sales]');
+  await expect(page.locator('h3', { hasText: 'Revenue ledgers' })).toBeVisible({ timeout: 30_000 });
+  const cls = page.locator('select[data-dec*="revenue-class"]').first();
+  await cls.selectOption('nongst');
+  await expect(page.locator('.cs-list tr', { hasText: 'revenue-class' }).first()).toBeVisible();
+});
