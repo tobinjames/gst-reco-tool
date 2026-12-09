@@ -228,12 +228,12 @@ export async function classify(
   parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
 ): Promise<InFile[]> {
   // hash and copy first: pdf.js may take over (detach) the buffer it is given, and every PDF would then hash as empty
-  const isZip = name.toLowerCase().endsWith('.zip');
+  const isZip = realName(name).toLowerCase().endsWith('.zip');
   const h = isZip ? '' : await sha1(bytes);
   const out = await classifyInner(name, isZip ? bytes : bytes.slice(), parsePdf);
   if (!isZip) {
     out.forEach(f => (f.hash = h));
-    if (/\.(xlsx|csv)$/i.test(name))
+    if (/\.(xlsx|csv)$/i.test(realName(name)))
       try {
         const sh = (await readTable(name, bytes)).find(x => x.rows.some(r => (r || []).some(v => String(v ?? '').trim())));
         if (sh) for (const f of out) f.preview = previewOf(sh.rows);
@@ -245,12 +245,16 @@ export async function classify(
   return out;
 }
 
+/** the tool renames a file whose name is already taken to "name.json (GSTR-1 06/2025)" and saves that name in the workpaper:
+ * the type of a file comes from the real name, without that tag, so a restored file is not "an unsupported file type" */
+export const realName = (name: string) => (/\.[a-z0-9]{2,5}\s\([^()]*\)$/i.test(name) ? name.replace(/\s\([^()]*\)$/, '') : name);
+
 async function classifyInner(
   name: string,
   bytes: Uint8Array,
   parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
 ): Promise<InFile[]> {
-  const lower = name.toLowerCase();
+  const lower = realName(name).toLowerCase();
   if (lower.endsWith('.zip')) {
     const z = await JSZip.loadAsync(bytes);
     const out: InFile[] = [];
