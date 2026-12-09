@@ -77,7 +77,7 @@ Matching says whether 2B and books agree; the filed-return category says how the
 | Code | Step | Rule |
 | --- | --- | --- |
 | S-A | Category | Every books document has one sales category: B2B, B2CL, B2CS, Export (with or without payment), SEZ (with or without payment), Deemed export, Nil rated, Exempt, Non-GST, Not a supply. Source: the user; then the account class (ledger-dump route) or the register's type column; then GSTIN present = B2B. For documents without a GSTIN the user sets the rule in Set-up: B2CL or B2CS by invoice value against the period's B2CL threshold (default), always B2CS, or follow how GSTR-1 reported them |
-| S-A2 | Books without GSTINs | If no books sales document (or very few) carries a GSTIN, the tool treats it as a problem with the books report, says so, and opens a **party mapping** step before matching: each books customer is mapped to a GSTR-1 customer GSTIN. The tool proposes mappings (customer list or chart of accounts GSTIN; names learnt from invoice number and amount agreeing with GSTR-1; similar names), the user confirms one by one or in bulk, and the mapping is kept for the client. GSTR-1 itself carries no customer names, so names come from the books side |
+| S-A2 | Books without GSTINs | If no books sales document (or very few) carries a GSTIN, the tool treats it as a problem with the books report, says so, and opens a **party mapping** step before matching: each books customer is mapped to a GSTR-1 customer GSTIN. The tool proposes mappings (customer list or chart of accounts GSTIN; names learnt from invoice number and amount agreeing with GSTR-1; similar names), the user confirms one by one or in bulk, and the mapping is kept for the client. GSTR-1 itself carries no customer names, so where no proposal exists the screen also works the other way round: it lists every GSTR-1 customer GSTIN with its invoice count and value, and the user picks the matching customer from the ledger dump or sales register |
 | S-B | Customer GSTIN | In this order: the user's choice; customer list or chart of accounts; the same name carrying a GSTIN in the books; invoice number and amount agreeing with GSTR-1 documents of exactly one GSTIN (applied or only suggested, per Set-up) |
 | S-C | Next-year window | Documents of this year reported in next year's GSTR-1 (April to October) are found and shown as reported late |
 
@@ -108,6 +108,8 @@ Matching says whether 2B and books agree; the filed-return category says how the
 | S10 | Month by month per 3B table: 3.1(a) vs B2B + B2CL + B2CS + exports with payment + advances; 3.1(b) vs zero-rated; 3.1(c) vs nil and exempt; 3.1(e) vs non-GST; 3.1.1(ii) vs e-commerce |
 | S11 | Quarterly filers: compared by quarter |
 | S12 | Differences explained in order: RCM supplies, advances, months without a 3B, then by table; the rest is "not explained" |
+
+**Month screen for summary-only sections.** B2CS, Table 8 (nil, exempt, non-GST) and e-commerce 9(5) are reported in GSTR-1 only as monthly totals, so Sales has a month screen for them: for each month, GSTR-1's total next to the books documents counted in it, with the difference. The user can add a books document to the month, remove one (it then counts in no month, and is listed as such) or move it to another month; the totals and the difference update at once, and each change is a decision in the log.
 
 Timing differences between months of the same year are not reconciling items in the year statement; they show only in the month views.
 

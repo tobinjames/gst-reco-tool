@@ -46,7 +46,7 @@ Rows are April to March. Columns are the inputs (GSTR-1, GSTR-2B, GSTR-3B, purch
 4. **All items**: the full table with filters, for anyone who wants it.
 5. **Mark reviewed** for the month or section, which records who and when.
 
-A month picker sits at the top of Purchases and Sales; "Year" is one of its choices.
+A month picker sits at the top of Purchases and Sales; "Year" is one of its choices. Sales also has a **Month totals** view for the sections GSTR-1 reports only as monthly totals (B2CS, nil / exempt / non-GST, e-commerce): GSTR-1 total vs the books documents counted in that month, with add, remove and move.
 
 ## 4. Files: one upload for portal files, a named slot for each books file
 
