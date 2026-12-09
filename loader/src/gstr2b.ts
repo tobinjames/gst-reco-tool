@@ -1,7 +1,8 @@
 // GSTR-2B monthly JSON → RAW_2B rows
 import { Amt, RawRow, Warn, amt2b, fyOfDate, fyOfPeriod, neg, n, r2 } from './util';
+import type { Gstn2bData, Gstn2bDoc, Gstn2bFile, Gstn2bParty } from './types/gstn2b';
 
-export function is2b(j: any) {
+export function is2b(j: Gstn2bFile | null | undefined) {
   const d = j?.data ?? j;
   return !!(d && d.rtnprd && (d.docdata || d.itcsumm));
 }
@@ -9,13 +10,13 @@ export function is2b(j: any) {
 /** column S note on a 2B row that a later amendment replaced (not counted anywhere) */
 export const SUPERSEDED = 'Superseded by';
 /** a RAW_2B row as an array (A key, B-F amounts, G..S info): true when a later amendment replaced it */
-export const isSuperseded = (r: any[]) => String(r?.[18] ?? '').startsWith(SUPERSEDED);
-const docNo = (s: any) =>
+export const isSuperseded = (r: readonly unknown[] | undefined) => String(r?.[18] ?? '').startsWith(SUPERSEDED);
+const docNo = (s: unknown) =>
   String(s ?? '')
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
 /** one key per document of a 2B: the amendment of a document carries the key of its original (oinum / ontnum) */
-const docSig = (d: any) => {
+const docSig = (d: Gstn2bData) => {
   const out = new Set<string>();
   const dd = d.docdata || {};
   for (const s of [...(dd.b2b || []), ...(dd.ecom || [])]) for (const i of s.inv || []) out.add(`I|${s.ctin}|${docNo(i.inum)}`);
@@ -24,13 +25,13 @@ const docSig = (d: any) => {
   return out;
 };
 
-export function process2b(files: { name: string; json: any }[], cy: string, py: string, ny: string, warns: Warn[]) {
+export function process2b(files: { name: string; json: Gstn2bFile }[], cy: string, py: string, ny: string, warns: Warn[]) {
   const rows: RawRow[] = [];
   const periods = new Set<string>();
   /** documents already read per period: a second file of the same period with the same documents is a duplicate */
   const seenDocs = new Map<string, Set<string>>();
   // amendments are applied in period order (an earlier original first, then the amendment that replaces it)
-  const per = (f: { json: any }) => {
+  const per = (f: { json: Gstn2bFile }) => {
     const p = String((f.json.data ?? f.json).rtnprd ?? '');
     return p.slice(2) + p.slice(0, 2);
   };
@@ -67,10 +68,10 @@ export function process2b(files: { name: string; json: any }[], cy: string, py: 
     const dd = d.docdata || {};
     const emit = (
       section: string,
-      sup: any,
-      doc: any,
-      docNo: string,
-      docDt: string,
+      sup: Gstn2bParty | undefined,
+      doc: Gstn2bDoc,
+      docNo: string | number | undefined,
+      docDt: string | undefined,
       dtype: string,
       amt: Amt,
       rcm: string,
@@ -100,8 +101,9 @@ export function process2b(files: { name: string; json: any }[], cy: string, py: 
           sup?.ctin ?? '',
           sup?.trdnm ?? '',
           dtype,
-          docNo,
-          docDt,
+          // the portal always gives these two; if one is missing it stays missing, as before (WP6 changes no behaviour)
+          docNo as string | number,
+          docDt as string,
           dfy,
           avl,
           rcm,
@@ -115,10 +117,17 @@ export function process2b(files: { name: string; json: any }[], cy: string, py: 
      * difference. So the original (or an earlier amendment) of an amended document is set aside and only the latest
      * version counts. Without the original loaded the amendment's full value is not counted (the original is in a 2B
      * that is not loaded and was counted there). */
-    const supersede = (row: RawRow, section: string, ctin: string, dtype: string, no: string, orig?: string) => {
+    const supersede = (
+      row: RawRow,
+      section: string,
+      ctin: string,
+      dtype: string,
+      no: string | number | undefined,
+      orig?: string,
+    ) => {
       const fam = section.replace(/A$/, '').replace(/^IMPGSEZ$/, 'IMPG');
       const kind = fam === 'CDNR' ? 'N' : fam === 'IMPG' ? 'E' : 'I';
-      const k = (n: any) => `${fam}|${kind === 'E' ? '' : ctin}|${kind}|${docNo(n)}`;
+      const k = (n: unknown) => `${fam}|${kind === 'E' ? '' : ctin}|${kind}|${docNo(n)}`;
       const own = k(no);
       const amended = section.endsWith('A') || (fam === 'IMPG' && orig !== undefined);
       if (amended) {
@@ -207,8 +216,8 @@ export function process2b(files: { name: string; json: any }[], cy: string, py: 
       ['IMPG', dd.impg],
       ['IMPGSEZ', dd.impgsez],
     ] as const)
-      for (const doc of (arr || []).flatMap((s: any) =>
-        Array.isArray(s.boe) ? s.boe.map((b: any) => ({ ...b, ctin: s.ctin, trdnm: s.trdnm })) : [s],
+      for (const doc of (arr || []).flatMap((s: Gstn2bParty) =>
+        Array.isArray(s.boe) ? s.boe.map((b: Gstn2bDoc) => ({ ...b, ctin: s.ctin, trdnm: s.trdnm })) : [s],
       )) {
         const a: Amt = [r2(n(doc.txval)), 0, 0, r2(n(doc.igst)), r2(n(doc.cess))];
         emit(

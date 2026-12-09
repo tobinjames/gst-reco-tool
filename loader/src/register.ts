@@ -3,10 +3,12 @@ import { Reader, rc } from './xlsx';
 import { toDate } from './recon';
 import { fyOfDate } from './util';
 
+/** a cell of a register: what the Excel / CSV reader gives (formulas and rich objects are read as empty) */
+export type Cell = string | number | boolean | null | undefined;
 export type RegKind = 'sales' | 'purchases';
 export interface RegSheet {
   name: string;
-  rows: any[][];
+  rows: Cell[][];
 }
 export interface FieldDef {
   id: string;
@@ -279,8 +281,8 @@ export function pickRegister(
 export async function readTable(name: string, bytes: Uint8Array): Promise<RegSheet[]> {
   if (name.toLowerCase().endsWith('.csv')) {
     const text = new TextDecoder().decode(bytes).replace(/^﻿/, '');
-    const rows: any[][] = [];
-    let row: any[] = [],
+    const rows: string[][] = [];
+    let row: string[] = [],
       f = '',
       q = false;
     for (let i = 0; i < text.length; i++) {
@@ -322,10 +324,10 @@ export async function readTable(name: string, bytes: Uint8Array): Promise<RegShe
   const out: RegSheet[] = [];
   for (const sn of rd.sheetNames()) {
     const map = await rd.sheet(sn);
-    const rows: any[][] = [];
+    const rows: Cell[][] = [];
     for (const [ref, c] of map) {
       const [r, col] = rc(ref);
-      (rows[r - 1] ||= [])[col - 1] = c.v && typeof c.v === 'object' ? null : c.v;
+      (rows[r - 1] ||= [])[col - 1] = (c.v && typeof c.v === 'object' ? null : c.v) as Cell;
     }
     const dense = Array.from(rows, r => (r ? Array.from(r, v => v ?? null) : []));
     if (dense.some(r => r.some(v => v !== null && v !== ''))) out.push({ name: sn, rows: dense });
@@ -333,14 +335,14 @@ export async function readTable(name: string, bytes: Uint8Array): Promise<RegShe
   return out;
 }
 
-const clean = (s: any) =>
+const clean = (s: unknown) =>
   String(s ?? '')
     .toLowerCase()
     .replace(/[\s_.]+/g, ' ')
     .replace(/[()₹]/g, '')
     .trim();
 /** header row = the row (within the first 40) that matches the most field synonyms */
-export function detectHeader(rows: any[][], fields: FieldDef[]) {
+export function detectHeader(rows: Cell[][], fields: FieldDef[]) {
   let best = 0,
     bestScore = -1;
   for (let i = 0; i < Math.min(40, rows.length); i++) {
@@ -355,7 +357,7 @@ export function detectHeader(rows: any[][], fields: FieldDef[]) {
   }
   return best;
 }
-export function guessMapping(headers: any[], fields: FieldDef[]): Record<string, number> {
+export function guessMapping(headers: Cell[], fields: FieldDef[]): Record<string, number> {
   const H = headers.map(clean);
   const map: Record<string, number> = {},
     used = new Set<number>();
@@ -391,14 +393,14 @@ const VALUE_LEDGER =
 /** columns that must never be added to taxable or tax (totals, round-off, TDS, discounts, identifiers) */
 const NOT_VALUE =
   /gross|total|round|tds|tcs|discount|balance|narration|gstin|invoice|voucher|date|\bno\b|number|particulars|party|supplier|customer|address|state|place|type|hsn|sac|qty|quantity|uqc|unit|rate|%/;
-export function taxHeadOf(h: any): string | null {
+export function taxHeadOf(h: unknown): string | null {
   const c = clean(h);
   if (!c || (RATE_COL.test(c) && !/@/.test(c))) return null;
   for (const [id, re] of TAX_HEAD) if (re.test(c)) return id;
   return null;
 }
 /** true when a column holds amounts in the rows below the header */
-function numericCol(rows: any[][], header: number, j: number) {
+function numericCol(rows: Cell[][], header: number, j: number) {
   let n = 0,
     num = 0;
   for (const r of rows.slice(header + 1, header + 200)) {
@@ -410,7 +412,7 @@ function numericCol(rows: any[][], header: number, j: number) {
   return n > 0 && num / n >= 0.9;
 }
 /** Tally columnar register? (several ledger columns for one tax head, or tax-ledger columns but no "taxable value" column) */
-export function looksColumnar(headers: any[]) {
+export function looksColumnar(headers: Cell[]) {
   const heads = headers.map(taxHeadOf).filter(Boolean) as string[];
   const dup = new Set(heads).size < heads.length;
   const hasTaxable = headers.map(clean).some(h => /^(taxable|assessable)/.test(h));
@@ -418,7 +420,7 @@ export function looksColumnar(headers: any[]) {
   return !hasTaxable && (dup || ledgerish);
 }
 /** single-column guess plus, for columnar registers, every ledger column summed into taxable and each tax head */
-export function guessMappingFull(rows: any[][], header: number, fields: FieldDef[]): Mapping {
+export function guessMappingFull(rows: Cell[][], header: number, fields: FieldDef[]): Mapping {
   const hdr = rows[header] || [];
   const map: Mapping = guessMapping(hdr, fields);
   if (!looksColumnar(hdr)) return map;
@@ -449,7 +451,7 @@ export function guessMappingFull(rows: any[][], header: number, fields: FieldDef
   return map;
 }
 /** amount columns (numeric, below the header) that no field uses: in a columnar register these are usually a missed ledger */
-export function unusedAmountCols(rows: any[][], header: number, map: Mapping): number[] {
+export function unusedAmountCols(rows: Cell[][], header: number, map: Mapping): number[] {
   const used = new Set(Object.values(map).flatMap(colsOf));
   const hdr = rows[header] || [];
   return hdr
@@ -472,7 +474,7 @@ export interface RegDefaults {
   claimFy: string;
   purNoGstin: string;
 }
-const amt = (v: any) => {
+const amt = (v: unknown) => {
   if (v === null || v === undefined || v === '') return 0;
   if (typeof v === 'number') return v;
   let s = String(v).trim();
@@ -485,7 +487,7 @@ const amt = (v: any) => {
 const GSTIN_RE = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z][Z1-9A-J][0-9A-Z]$/;
 const MON3 = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 /** day/month order of a date column written as text: 'mdy' only when some second part is above 12 and no first part is */
-export function dateOrder(values: any[]): 'dmy' | 'mdy' {
+export function dateOrder(values: Cell[]): 'dmy' | 'mdy' {
   let dFirst = false,
     mFirst = false;
   for (const v of values) {
@@ -497,7 +499,7 @@ export function dateOrder(values: any[]): 'dmy' | 'mdy' {
   }
   return mFirst && !dFirst ? 'mdy' : 'dmy';
 }
-export function parseDate(v: any, order: 'dmy' | 'mdy' = 'dmy'): string {
+export function parseDate(v: unknown, order: 'dmy' | 'mdy' = 'dmy'): string {
   if (typeof v === 'string' && order === 'mdy') {
     const m = v.trim().match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})\b/);
     if (m) v = `${m[2]}-${m[1]}-${m[3]}`;
@@ -571,7 +573,7 @@ function purchaseType(raw: string, gstin: string, tax: number, dflt: string) {
 }
 
 export interface Normalised {
-  rows: any[][];
+  rows: Cell[][];
   stats: {
     lines: number;
     docs: number;
@@ -585,20 +587,27 @@ export interface Normalised {
     dateFmt?: 'dmy' | 'mdy';
   };
 }
-export function normalise(kind: RegKind, rows: any[][], headerRow: number, map: Mapping, d: RegDefaults, fy: string): Normalised {
-  const get = (r: any[], id: string) => {
+export function normalise(
+  kind: RegKind,
+  rows: Cell[][],
+  headerRow: number,
+  map: Mapping,
+  d: RegDefaults,
+  fy: string,
+): Normalised {
+  const get = (r: Cell[], id: string) => {
     const c = colsOf(map[id]);
     return c.length ? r[c[0]] : null;
   };
   /** amount field: sum of every mapped column (one column for ordinary registers, several ledger columns for Tally columnar) */
-  const sum = (r: any[], id: string) => colsOf(map[id]).reduce((a, j) => a + amt(r[j]), 0);
+  const sum = (r: Cell[], id: string) => colsOf(map[id]).reduce((a, j) => a + amt(r[j]), 0);
   // round-off (signed), TDS (deducted from the party) and TCS (added) columns are allowed for in the gross-total check
   const adjCol = (re: RegExp) =>
     (rows[headerRow] || []).map((h, j) => (re.test(clean(h)) ? j : -1)).filter(j => j >= 0 && !colsOf(map.gross).includes(j));
   const roundCols = adjCol(/round/),
     tdsCols = adjCol(/\btds\b/),
     tcsCols = adjCol(/\btcs\b/);
-  const out: any[][] = [];
+  const out: Cell[][] = [];
   const docs = new Set<string>();
   const st: Normalised['stats'] = {
     lines: 0,
