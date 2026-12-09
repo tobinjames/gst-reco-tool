@@ -1,7 +1,7 @@
 // Step-by-step view (wizard) over the existing cards. Each tab is a list of steps; a step shows some of the cards and
 // hides the rest with the `offstep` class, so the cards and their logic are untouched. The old stacked page is still
 // available with ?ui=classic.
-import { store } from './util';
+import { esc, store } from './util';
 import { TABS, type TabId } from './tabs';
 export type { TabId };
 /** what the wizard needs to know about the page to decide if a step is ready */
@@ -265,7 +265,6 @@ export const NEEDS: Record<TabId, Need[]> = {
 const HOME = Object.fromEntries(Object.entries(TABS).map(([k, t]) => [k, t.home])) as unknown as Record<TabId, [string, string]>;
 const TAB_NAME = Object.fromEntries(Object.entries(TABS).map(([k, t]) => [k, t.name])) as Record<TabId, string>;
 const HELP = Object.fromEntries(Object.entries(TABS).map(([k, t]) => [k, t.help])) as Record<TabId, string>;
-const escH = (x: string) => x.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const el = (id: string) => document.getElementById(id);
 export const noteKey = (tab: string, step: string, gstin: string, fy: string) => `jjnote:${tab}:${step}:${gstin || '-'}:${fy}`;
 
@@ -349,7 +348,7 @@ export class Wizard {
       )
       .join('');
     const rec = last
-      ? `<div class="home-last"><div><b>Last worked on</b><br>${escH(last.legal || last.gstin)} · ${escH(last.fy)} · ${TAB_NAME[last.tab] || ''} <span class="muted">(${escH(last.at)})</span><br><span class="muted">Your files are not kept on this page. Add them again, or drop the workpaper you saved to carry on.</span></div>` +
+      ? `<div class="home-last"><div><b>Last worked on</b><br>${esc(last.legal || last.gstin)} · ${esc(last.fy)} · ${TAB_NAME[last.tab] || ''} <span class="muted">(${esc(last.at)})</span><br><span class="muted">Your files are not kept on this page. Add them again, or drop the workpaper you saved to carry on.</span></div>` +
         `<button type="button" class="wiz-next" data-t="${last.tab}">Continue in ${TAB_NAME[last.tab] || 'the tab'} →</button></div>`
       : lastTab
         ? ''
@@ -359,7 +358,7 @@ export class Wizard {
   private stripHtml(): string {
     const s = this.h.summary?.(this.tab);
     if (!s) return '';
-    return `<div class="wiz-strip ${s.level}"><span class="dot"></span><span><b>${s.level === 'ok' ? 'All clear' : s.level === 'warn' ? 'Check these' : 'Needs attention'}:</b> ${escH(s.text)}</span></div>`;
+    return `<div class="wiz-strip ${s.level}"><span class="dot"></span><span><b>${s.level === 'ok' ? 'All clear' : s.level === 'warn' ? 'Check these' : 'Needs attention'}:</b> ${esc(s.text)}</span></div>`;
   }
   /** the section tabs sit right on top of the card they switch, and stay in view while it is read */
   private drawSectionTabs(sub: string[], sel: number, key: string, title: (id: string) => string) {
@@ -384,7 +383,7 @@ export class Wizard {
     t.innerHTML = sub
       .map(
         (id, k) =>
-          `<button type="button" role="tab" aria-selected="${k === sel}" data-s="${k}" class="${k === sel ? 'on' : ''}">${escH(TAB_LABEL[id] || title(id))}</button>`,
+          `<button type="button" role="tab" aria-selected="${k === sel}" data-s="${k}" class="${k === sel ? 'on' : ''}">${esc(TAB_LABEL[id] || title(id))}</button>`,
       )
       .join('');
     t.querySelectorAll('button[data-s]').forEach(
@@ -499,7 +498,7 @@ export class Wizard {
       last = cur === steps.length - 1;
     foot.innerHTML =
       `<button type="button" class="wiz-back" id="wizBack" ${cur === 0 ? 'disabled' : ''}>← Back</button>` +
-      `<details class="wiz-note" ${note ? 'open' : ''}><summary>✎ Note</summary><textarea id="wizNote" rows="3" placeholder="A remark for this step, for yourself or the reviewer. Saved in this browser and in the workpaper.">${escH(note)}</textarea></details>` +
+      `<details class="wiz-note" ${note ? 'open' : ''}><summary>✎ Note</summary><textarea id="wizNote" rows="3" placeholder="A remark for this step, for yourself or the reviewer. Saved in this browser and in the workpaper.">${esc(note)}</textarea></details>` +
       `<span class="wiz-why">${why || ''}</span>` +
       (last
         ? ''

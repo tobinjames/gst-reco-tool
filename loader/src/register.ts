@@ -1,7 +1,7 @@
 // Sales / purchase register import: read any .xlsx / .csv export, map its columns, normalise to Books_Sales / Books_Purchase rows
 import { Reader, rc } from './xlsx';
 import { toDate } from './recon';
-import { fyOfDate } from './util';
+import { clean, fyOfDate, serial } from './util';
 
 /** a cell of a register: what the Excel / CSV reader gives (formulas and rich objects are read as empty) */
 export type Cell = string | number | boolean | null | undefined;
@@ -335,12 +335,6 @@ export async function readTable(name: string, bytes: Uint8Array): Promise<RegShe
   return out;
 }
 
-const clean = (s: unknown) =>
-  String(s ?? '')
-    .toLowerCase()
-    .replace(/[\s_.]+/g, ' ')
-    .replace(/[()₹]/g, '')
-    .trim();
 /** header row = the row (within the first 40) that matches the most field synonyms */
 export function detectHeader(rows: Cell[][], fields: FieldDef[]) {
   let best = 0,
@@ -517,10 +511,6 @@ export function parseDate(v: unknown, order: 'dmy' | 'mdy' = 'dmy'): string {
   return toDate(v);
 }
 /** dd-mm-yyyy → Excel serial (so Books sheets get real dates) */
-const serial = (d: string) => {
-  const m = d.match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  return m ? Math.round((Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000) : null;
-};
 
 /** the Supply Type codes of Books_Sales */
 export const SALES_TYPE_CODES = [

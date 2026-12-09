@@ -9,7 +9,7 @@ import { DEFAULT_MATCH, KeepApart, Manual, MatchOptions, normNo, reconSales, toD
 import type { ThreeB } from '../gstr3b';
 import type { Cell } from '../register';
 import { REV_CLASS_LABEL, RevClass } from './ledgers';
-import { RawRow, fyOfDate, fyOfPeriod, fyShift, r2 } from '../util';
+import { fyOfDate, fyOfPeriod, fyShift, nz, r2, RawRow } from '../util';
 
 export type Ym = string; // YYYY-MM
 export const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -276,7 +276,6 @@ export function tableOfKey(key: string): Table | 'ADV' | 'RCM' | null {
 }
 const NEG = new Set(['4I', '4L', '5H', '5K']);
 const taxOf = (a: number[]) => r2(a[1] + a[2] + a[3] + a[4]);
-const nz = (v: unknown) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
 
 export interface MonthRow {
   ym: Ym;

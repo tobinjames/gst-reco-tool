@@ -2,7 +2,7 @@
 // Uses the cached value of a cell when there is one, otherwise evaluates its formula. Supports the functions the workbook's
 // summary rows use (SUMIFS, IF, IFERROR, INDEX/MATCH, AND, OR, N, LEFT, ABS, MIN, MAX, ROUND, SUM, COUNTIF with a plain criterion);
 // anything else throws Unsupported and the caller shows that figure as "not available". Read-only; never writes.
-import { Reader } from './xlsx';
+import { Reader, colNum } from './xlsx';
 
 export class Unsupported extends Error {}
 type V = number | string | boolean | null;
@@ -15,7 +15,6 @@ interface Rng {
 }
 type Val = V | Rng;
 const isRng = (x: Val): x is Rng => typeof x === 'object' && x !== null;
-const colNum = (c: string) => c.split('').reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0);
 const colName = (n: number) => {
   let s = '';
   for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;

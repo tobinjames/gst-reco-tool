@@ -4,12 +4,8 @@
 //   Cash and liability: "<Head> Amount Debited / Credited" groups with Tax / Interest / Penalty / Fee / Others / Total under each, then "<Head> Balance" groups.
 //   Credit ledger: "Credit / Debit" and "Balance Available" groups with Integrated / Central / State / CESS / Total under each.
 import { COMPONENTS, Component, HEADS, Head, PortalKind, PortalLedger, PortalLine, Ym, r2, zeroHeads } from './types';
+import { txt, low } from '../util';
 
-const txt = (v: any) =>
-  String(v ?? '')
-    .replace(/\s+/g, ' ')
-    .trim();
-const low = (v: any) => txt(v).toLowerCase();
 const num = (v: any) => {
   if (typeof v === 'number') return v;
   const s = txt(v).replace(/,/g, '');

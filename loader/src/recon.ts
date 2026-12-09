@@ -1,18 +1,13 @@
 import { nameKey } from './suppliers';
 // Invoice-level reconciliation: purchase register vs GSTR-2B, sales register vs GSTR-1
-import { fyOfDate, r2 } from './util';
+import { dayNo, fyOfDate, normNo, nz, r2 } from './util';
 import { Category, CatChoices, CatFacts, DEFAULT_KW, Keywords, categoryOf, treatByLabel } from './gstr9cat';
 import { isSuperseded } from './gstr2b';
 
-export const normNo = (s: unknown) =>
-  String(s ?? '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
 const digits = (s: unknown) =>
   String(s ?? '')
     .replace(/\D/g, '')
     .replace(/^0+/, '');
-const nz = (v: unknown) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
 const tax = (a: number[]) => r2(a[1] + a[2] + a[3] + a[4]);
 
 /** how documents are paired. Defaults = the Loader's Standard preset */
@@ -86,10 +81,6 @@ interface SupAgg {
 }
 /** documents the user separated: never paired automatically (Match code X) */
 export type KeepApart = Set<string>;
-const dayNo = (d: string) => {
-  const m = String(d).match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000 : NaN;
-};
 
 /** Excel serial / dd-mm-yyyy / yyyy-mm-dd → dd-mm-yyyy */
 export function toDate(v: unknown): string {
@@ -1068,3 +1059,4 @@ export function reconSales(
     },
   };
 }
+export { normNo };
