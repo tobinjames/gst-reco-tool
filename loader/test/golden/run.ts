@@ -17,6 +17,7 @@ import { generate9 } from '../../src/gen9';
 import { processGstr1 } from '../../src/gstr1';
 import { process2b } from '../../src/gstr2b';
 import type { Gstn2bFile } from '../../src/types/gstn2b';
+import type { Gstr1Json } from '../../src/types/gstn1';
 import type { ThreeB } from '../../src/gstr3b';
 import { DEFAULT_MATCH } from '../../src/recon';
 import { RegDefaults, SALES_FIELDS, detectHeader, guessMappingFull, normalise, readTable } from '../../src/register';
@@ -283,7 +284,7 @@ const revFixtures = () => {
   const g1Files = readdirSync(REV)
     .filter(f => f.startsWith('demo_rev_gstr1_'))
     .sort()
-    .map(f => ({ name: f, json: JSON.parse(readFileSync(REV + f, 'utf8')) as unknown }));
+    .map(f => ({ name: f, json: JSON.parse(readFileSync(REV + f, 'utf8')) as Gstr1Json }));
   const g1 = processGstr1(g1Files, FY, fyShift(FY, 1), []).rows;
   const tbJson = JSON.parse(readFileSync(REV + 'demo_rev_3b.json', 'utf8')) as Record<string, Record<string, number[]>>;
   const threeB: ThreeB[] = Object.entries(tbJson).map(([period, rows]) => ({
@@ -421,7 +422,7 @@ scenario(
     const g1Files = readdirSync(dir)
       .filter(f => f.startsWith('demo_rev_gstr1_'))
       .sort()
-      .map(f => ({ name: f, json: JSON.parse(readFileSync(dir + f, 'utf8')) as unknown }));
+      .map(f => ({ name: f, json: JSON.parse(readFileSync(dir + f, 'utf8')) as Gstr1Json }));
     const g1 = processGstr1(g1Files, FY, fyShift(FY, 1), []).rows;
     const { rows: reg, customers } = await withCustomers(
       g1,

@@ -1,17 +1,7 @@
 // Shapes of the GSTR-2B JSON the GST portal gives (formats v3 to v4.x). Every field is optional: the portal leaves out
 // what does not apply, and an amount may come as a number or as text. These are types only; nothing here runs.
 
-/** an amount as the portal writes it: a number, text, or missing */
-export type Num = number | string | null | undefined;
-
-/** the amount fields of a document or a line */
-export interface TaxFields {
-  txval?: Num;
-  cgst?: Num;
-  sgst?: Num;
-  igst?: Num;
-  cess?: Num;
-}
+import type { TaxFields } from './gstn';
 
 /** one document: an invoice, a credit / debit note, an ISD document or a bill of entry */
 export interface Gstn2bDoc extends TaxFields {
