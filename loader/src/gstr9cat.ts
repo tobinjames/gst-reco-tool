@@ -180,6 +180,8 @@ export interface CatFacts {
   section?: string;
   avl?: string;
   rcmMarked?: boolean;
+  /** supplier tagged as unregistered: 'URD' = RCM applies (credit via 3B 4A(3) after cash payment), 'URDN' = no RCM, no ITC */
+  urd?: 'URD' | 'URDN' | '';
   /** marked by the user as ineligible / blocked (the older marks) */
   elig?: 'INELIG' | 'BLOCKED' | '';
   hasBooks: boolean;
@@ -251,6 +253,8 @@ export function defaultCategory(f: CatFacts, fy: string, ny: string, kw: Keyword
     const d = dmy(f.date);
     if (nfy && (nfy === ny || nfy === `${ny}`)) treatment = TREAT.NEXTFY;
     else if (d && d < new Date(+fy.slice(0, 4), 3, 1)) treatment = TREAT.EARLIER;
+    if (treatment === TREAT.AVAILED && f.urd === 'URDN')
+      [treatment, tsrc, twhy] = [TREAT.INELIG, 'Default', 'Unregistered supplier, no RCM: no ITC without RCM tax paid'];
     if (treatment === TREAT.AVAILED && kw.on) {
       const b = keywordHit(f.name, kw.blocked);
       const i = b ? undefined : keywordHit(f.name, kw.ineligible);

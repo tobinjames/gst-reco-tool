@@ -38,6 +38,7 @@ import {
   DEFAULT_MATCH,
   KeepApart,
   eligMarkOf,
+  urdKeys,
   Manual,
   MatchOptions,
   describeMatch,
@@ -965,11 +966,14 @@ export async function readReconState(baseRd: Reader | null) {
           if (first && (ch.nature || ch.treatment || ch.position)) cat.set(first, ch);
         }
         if (sh === 'Recon_Purchases') {
-          const em = eligMarkOf(String(r[23] ?? '').trim());
+          const em = code === 'URD' || code === 'URDN' ? '' : eligMarkOf(String(r[23] ?? '').trim());
           if (em) for (const part of id.split(/[~,]/)) if (part.startsWith('B|')) rcm.add(`${em}:${part}`);
         }
         if (code === 'X') {
           for (const part of id.split(/[~,]/)) if (part) keepApart[sh].add(part);
+        } else if ((code === 'URD' || code === 'URDN') && sh === 'Recon_Purchases') {
+          // supplier tagged as unregistered (Dec 2026): the tag is read back from every row of the supplier
+          for (const k of urdKeys(String(r[2] ?? ''), String(r[3] ?? ''))) rcm.add(`${code}:${k}`);
         } else if (code === 'RCM' && sh === 'Recon_Purchases') {
           for (const part of id.split(/[~,]/)) if (part.startsWith('B|')) rcm.add(part);
         } else if (code) {
