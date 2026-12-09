@@ -1,8 +1,8 @@
 // Flow links: every line gets exactly one link type, derived from its bucket (no figure moves)
 // Run: npx tsx test/flow-links.test.ts (or npm test)
 import assert from 'assert/strict';
-import { BUCKETS, INTERNAL, UNMAPPED } from '../src/flow/types';
-import { isResidual, linkOfBucket, linksOf } from '../src/flow/links';
+import { BUCKETS, INTERNAL, UNMAPPED } from '../src/engine/ledgers/types';
+import { isResidual, linkOfBucket, linksOf } from '../src/engine/ledgers/links';
 
 for (const b of BUCKETS) assert.notEqual(linkOfBucket(b.id).type, 'unclassified', b.id + ' has a link type');
 assert.equal(linkOfBucket(INTERNAL).type, 'internal');
@@ -31,7 +31,7 @@ assert.ok(
 );
 
 // ---- invoice links and tie-out
-import { buildLinks } from '../src/flow/links';
+import { buildLinks } from '../src/engine/ledgers/links';
 const { inp, itc } = await import('./flow-links.fixture');
 const L = buildLinks(r, inp, { itc, g1: null, salesReg: null, purReg: null });
 assert.equal(L.byId.size, r.books.length + r.portal.length, 'every entry has a link');

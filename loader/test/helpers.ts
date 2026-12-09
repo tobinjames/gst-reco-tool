@@ -4,8 +4,8 @@ import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { isDeepStrictEqual } from 'util';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { InFile, classify } from '../src/build';
-import { linesFromItems, parse3b } from '../src/gstr3b';
+import { InFile, classify } from '../src/engine/annual/build';
+import { linesFromItems, parse3b } from '../src/engine/parse/gstr3b';
 import {
   PURCHASE_FIELDS,
   RegKind,
@@ -16,7 +16,7 @@ import {
   normalise,
   pickRegister,
   readTable,
-} from '../src/register';
+} from '../src/engine/parse/register';
 
 export interface CaseDef {
   mode: 'itc' | 'annual';

@@ -1,8 +1,8 @@
 // Portal Table 8A download (itcDtls per document) vs the ITC this tool counts in 8A.
 // Run: npx tsx test/check8a.test.ts (or npm test for all)
 import assert from 'assert/strict';
-import { compare8A, isPortal8A, processPortal8A } from '../src/check8a';
-import { process2b } from '../src/gstr2b';
+import { compare8A, isPortal8A, processPortal8A } from '../src/engine/parse/check8a';
+import { process2b } from '../src/engine/parse/gstr2b';
 
 const twoB = {
   data: {

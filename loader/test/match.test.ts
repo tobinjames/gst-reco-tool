@@ -1,7 +1,14 @@
 // Matching options, manual matches and "keep apart" (code X). Run: npx tsx test/match.test.ts (or npm test for all)
 import assert from 'assert/strict';
-import { DEFAULT_MATCH, MATCH_PRESETS, MatchOptions, eligMarkOf, reconPurchases, reconSales } from '../src/recon';
-import { withHelpers } from '../src/reconsheets';
+import {
+  DEFAULT_MATCH,
+  MATCH_PRESETS,
+  MatchOptions,
+  eligMarkOf,
+  reconPurchases,
+  reconSales,
+} from '../src/engine/purchases/recon';
+import { withHelpers } from '../src/reports/reconsheets';
 
 const G = '27AABCS1234F1Z5',
   G2 = '27AAFCK5678M1Z2';

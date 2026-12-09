@@ -1,6 +1,6 @@
 // Sales or purchase register: recognised from the file name and headings, with a reason shown to the user.
 import assert from 'assert/strict';
-import { guessRegKind, pickRegister } from '../src/register';
+import { guessRegKind, pickRegister } from '../src/engine/parse/register';
 
 const g = (n: string, h: string) => guessRegKind(n, h);
 assert.equal(g('Book1.xlsx', 'date invoice no customer name gstin taxable value').kind, 'sales');

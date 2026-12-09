@@ -2,8 +2,8 @@
 // Run: npx tsx test/xlsxbook.test.ts (or npm test for all)
 import assert from 'assert/strict';
 import JSZip from 'jszip';
-import { sheetPasswordHash, simpleXlsx, writeBook } from '../src/xlsxbook';
-import { readTable } from '../src/register';
+import { sheetPasswordHash, simpleXlsx, writeBook } from '../src/io/xlsxbook';
+import { readTable } from '../src/engine/parse/register';
 
 const long = Array.from({ length: 6000 }, (_, i) => `BL${String(i).padStart(5, '0')}`).join(', '); // ~54,000 characters
 const bytes = await writeBook([{ name: 'S', rows: [[long, { v: 'bad ￾ char \uD800 lone' }, { f: 'A1', v: long }]] }]);

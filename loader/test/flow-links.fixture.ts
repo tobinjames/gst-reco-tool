@@ -1,11 +1,11 @@
 // builds the demo company result used by flow tests
 import { readFileSync } from 'fs';
-import { readTable } from '../src/register';
-import { parsePortal } from '../src/flow/portal';
-import { accountsOf, guessAccount, isGstName, parseBooks } from '../src/flow/books';
-import { Inputs, run } from '../src/flow/engine';
-import { process2b } from '../src/gstr2b';
-import { itcThreeWay } from '../src/flow/itc3';
+import { readTable } from '../src/engine/parse/register';
+import { parsePortal } from '../src/engine/parse/portalledgers';
+import { accountsOf, guessAccount, isGstName, parseBooks } from '../src/engine/parse/flowbooks';
+import { Inputs, run } from '../src/engine/ledgers/engine';
+import { process2b } from '../src/engine/parse/gstr2b';
+import { itcThreeWay } from '../src/engine/ledgers/itc3';
 
 const fx = (f: string) => new Uint8Array(readFileSync(new URL('./fixtures/ledgers/' + f, import.meta.url)));
 const portal: Inputs['portal'] = [];

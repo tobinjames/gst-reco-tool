@@ -2,8 +2,8 @@
 // ICAI Technical Guide on GSTR-9 (Dec 2025), FAQ 3 and Tables 8A / 8C / 10 / 11 / 13.
 // Run: npx tsx test/window.test.ts (or npm test for all)
 import assert from 'assert/strict';
-import { process2b } from '../src/gstr2b';
-import { processGstr1 } from '../src/gstr1';
+import { process2b } from '../src/engine/parse/gstr2b';
+import { processGstr1 } from '../src/engine/parse/gstr1';
 
 const cy = '2025-26',
   py = '2024-25',

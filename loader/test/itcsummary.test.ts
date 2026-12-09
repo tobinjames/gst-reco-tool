@@ -3,10 +3,10 @@
 // Run: npx tsx test/itcsummary.test.ts (or npm test for all)
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
-import { buildItc, classify, readReconState } from '../src/build';
-import { CatFacts, POS, defaultCategory, posByLabel } from '../src/gstr9cat';
-import { B2, layoutOf } from '../src/reconsheets';
-import { Reader, Workbook } from '../src/xlsx';
+import { buildItc, classify, readReconState } from '../src/engine/annual/build';
+import { CatFacts, POS, defaultCategory, posByLabel } from '../src/engine/purchases/gstr9cat';
+import { B2, layoutOf } from '../src/reports/reconsheets';
+import { Reader, Workbook } from '../src/io/xlsx';
 
 const facts = (o: Partial<CatFacts> = {}): CatFacts => ({
   gstin: '27AABCS1234F1Z5',

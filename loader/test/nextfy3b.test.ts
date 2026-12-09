@@ -3,9 +3,9 @@
 // Run: npx tsx test/nextfy3b.test.ts (or npm test for all)
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
-import { InFile, buildWorkbook } from '../src/build';
-import { ThreeB } from '../src/gstr3b';
-import { Reader } from '../src/xlsx';
+import { InFile, buildWorkbook } from '../src/engine/annual/build';
+import { ThreeB } from '../src/engine/parse/gstr3b';
+import { Reader } from '../src/io/xlsx';
 
 const FY = '2025-26';
 const tb = (period: string, arnDate: string, rows: [string, number][]): InFile => {

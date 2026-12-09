@@ -11,7 +11,7 @@ import {
   normalise,
   readTable,
   unusedAmountCols,
-} from '../src/register';
+} from '../src/engine/parse/register';
 
 const sheets = await readTable(
   'tally_columnar_purchase.xlsx',

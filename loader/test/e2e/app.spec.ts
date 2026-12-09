@@ -4,7 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import { dumpBook } from '../golden/dump';
-import { STEPS, type TabId } from '../../src/wizard';
+import { STEPS, type TabId } from '../../src/app/wizard';
 
 const PAGE = new URL('../../dist/index.html', import.meta.url);
 const GOLDEN = new URL('../golden/snapshots/', import.meta.url);
