@@ -3,8 +3,8 @@
 // Run: npx tsx test/revcompare.test.ts (or npm test for all)
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
-import { buildWorkbook } from '../src/build';
-import { Reader } from '../src/xlsx';
+import { buildWorkbook } from '../src/engine/annual/build';
+import { Reader } from '../src/io/xlsx';
 
 const tpl = new Uint8Array(readFileSync(new URL('../template/GST_Annual_Return_Workbook.xlsx', import.meta.url)));
 const gstin = '32AAACJ1234K1Z5';

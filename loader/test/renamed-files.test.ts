@@ -4,7 +4,7 @@
 // Run: npx tsx test/renamed-files.test.ts (or npm test for all)
 import assert from 'assert/strict';
 import JSZip from 'jszip';
-import { classify, realName } from '../src/build';
+import { classify, realName } from '../src/engine/annual/build';
 
 const g1 = {
   gstin: '27AAAAA0000A1Z5',

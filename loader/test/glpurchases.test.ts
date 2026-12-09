@@ -1,8 +1,8 @@
 // Purchase invoices from a GL dump (no purchase register), then matched to 2B. Synthetic vouchers, in the Tally voucher-dump layout.
 import assert from 'assert/strict';
-import { parseBooks } from '../src/flow/books';
-import { effectiveAccMap, parseLedgerMaster, purchasesFromGl } from '../src/glpurchases';
-import { reconPurchases } from '../src/recon';
+import { parseBooks } from '../src/engine/parse/flowbooks';
+import { effectiveAccMap, parseLedgerMaster, purchasesFromGl } from '../src/engine/books/glpurchases';
+import { reconPurchases } from '../src/engine/purchases/recon';
 
 const H = ['voucher_id', 'vch_type', 'date', 'vouchernumber', 'partyname', 'gl_account', 'amount', 'narration'];
 type L = [string, string, string, string, string, string, number];

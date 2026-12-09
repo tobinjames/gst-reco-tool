@@ -1,11 +1,11 @@
 // Fixes from the independent review of v0.12 (Nov 2026): 2B amendments, purchase debit notes, returns loaded twice,
 // CSV invoice numbers with leading zeros, month/day dates, and matching speed. Run: npx tsx test/review.test.ts
 import assert from 'assert/strict';
-import { isSuperseded, process2b } from '../src/gstr2b';
-import { processGstr1 } from '../src/gstr1';
-import { dateOrder, normalise, readTable } from '../src/register';
-import { reconPurchases } from '../src/recon';
-import type { Warn } from '../src/util';
+import { isSuperseded, process2b } from '../src/engine/parse/gstr2b';
+import { processGstr1 } from '../src/engine/parse/gstr1';
+import { dateOrder, normalise, readTable } from '../src/engine/parse/register';
+import { reconPurchases } from '../src/engine/purchases/recon';
+import type { Warn } from '../src/lib/util';
 
 const cy = '2025-26',
   py = '2024-25',

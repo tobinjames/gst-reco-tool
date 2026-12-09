@@ -1,7 +1,7 @@
 // Monthly ITC mode on real files: classify them and build the ITC reconciliation workbook (FY 2026-27; registers need the loader page).
 // Usage: npx tsx scripts/itc.ts <out.xlsx> <files...>
 import { readFileSync, writeFileSync } from 'fs';
-import { InFile, classify, buildItc } from '../src/build';
+import { InFile, classify, buildItc } from '../src/engine/annual/build';
 const files: InFile[] = [];
 for (const p of process.argv.slice(3))
   files.push(

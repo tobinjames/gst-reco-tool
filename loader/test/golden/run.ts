@@ -11,34 +11,34 @@
 // What is and is not covered is listed in test/golden/README.md.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { InFile, buildItc, buildWorkbook, classify } from '../../src/build';
-import { readDash9 } from '../../src/dash9';
-import { generate9 } from '../../src/gen9';
-import { processGstr1 } from '../../src/gstr1';
-import { process2b } from '../../src/gstr2b';
+import { InFile, buildItc, buildWorkbook, classify } from '../../src/engine/annual/build';
+import { readDash9 } from '../../src/engine/annual/dash9';
+import { generate9 } from '../../src/engine/annual/gen9';
+import { processGstr1 } from '../../src/engine/parse/gstr1';
+import { process2b } from '../../src/engine/parse/gstr2b';
 import type { Gstn2bFile } from '../../src/types/gstn2b';
 import type { Gstr1Json } from '../../src/types/gstn1';
-import type { ThreeB } from '../../src/gstr3b';
-import { DEFAULT_MATCH } from '../../src/recon';
-import { RegDefaults, SALES_FIELDS, detectHeader, guessMappingFull, normalise, readTable } from '../../src/register';
-import { DEFAULT_CUST, defaults, describe } from '../../src/settings';
-import { addStateSheets, packState, readSavedFiles } from '../../src/state';
-import { fyShift } from '../../src/util';
-import { DEFAULT_KW } from '../../src/gstr9cat';
-import { Reader } from '../../src/xlsx';
-import { accountsOf, guessAccount, isGstName, parseBooks } from '../../src/flow/books';
-import { HEAD_KEYS, Inputs, monthsOf, run as runFlow } from '../../src/flow/engine';
-import { buildLinks } from '../../src/flow/links';
-import { itcThreeWay } from '../../src/flow/itc3';
-import { parsePortal } from '../../src/flow/portal';
-import { flowWorkbook } from '../../src/flow/workbook';
-import { yearRecon } from '../../src/flow/year';
-import { RevInputs, emptyUser, runRevenue } from '../../src/revenue/engine';
-import { glDocs } from '../../src/revenue/ledgers';
-import { applyCustomerAliases, customerSuggestions, customersFromG1, resolveCustomers } from '../../src/revenue/customers';
-import { ITEMS_SHEET, readItemsSheet, revenueWorkbook } from '../../src/revenue/workbook';
-import { readRows } from '../../src/integrity';
-import { nameKey } from '../../src/suppliers';
+import type { ThreeB } from '../../src/engine/parse/gstr3b';
+import { DEFAULT_MATCH } from '../../src/engine/purchases/recon';
+import { RegDefaults, SALES_FIELDS, detectHeader, guessMappingFull, normalise, readTable } from '../../src/engine/parse/register';
+import { DEFAULT_CUST, defaults, describe } from '../../src/app/settings';
+import { addStateSheets, packState, readSavedFiles } from '../../src/case/state';
+import { fyShift } from '../../src/lib/util';
+import { DEFAULT_KW } from '../../src/engine/purchases/gstr9cat';
+import { Reader } from '../../src/io/xlsx';
+import { accountsOf, guessAccount, isGstName, parseBooks } from '../../src/engine/parse/flowbooks';
+import { HEAD_KEYS, Inputs, monthsOf, run as runFlow } from '../../src/engine/ledgers/engine';
+import { buildLinks } from '../../src/engine/ledgers/links';
+import { itcThreeWay } from '../../src/engine/ledgers/itc3';
+import { parsePortal } from '../../src/engine/parse/portalledgers';
+import { flowWorkbook } from '../../src/reports/flowworkbook';
+import { yearRecon } from '../../src/engine/ledgers/year';
+import { RevInputs, emptyUser, runRevenue } from '../../src/engine/sales/engine';
+import { glDocs } from '../../src/engine/books/revledgers';
+import { applyCustomerAliases, customerSuggestions, customersFromG1, resolveCustomers } from '../../src/engine/sales/customers';
+import { ITEMS_SHEET, readItemsSheet, revenueWorkbook } from '../../src/reports/revworkbook';
+import { readRows } from '../../src/io/integrity';
+import { nameKey } from '../../src/engine/purchases/suppliers';
 import { CaseDef, classifyDir, diffs, loadCase, pretty, readRegisters } from '../helpers';
 import { BookDump, SAVED_AT, dumpBook, freezeClock, plain } from './dump';
 
@@ -151,9 +151,9 @@ scenario(
   async () => plain({ workbook: await annualTemplate() }) as Snapshot,
 );
 
-// The demo company the "Try with demo files" button loads (src/demo/itc), read by the same classify step.
+// The demo company the "Try with demo files" button loads (src/app/demo/itc), read by the same classify step.
 scenario('itc-demo', 'Input Reco on the bundled demo company: 13 months of GSTR-2B and the purchase register', async () => {
-  const dir = here('../../src/demo/itc/');
+  const dir = here('../../src/app/demo/itc/');
   const files = await classifyDir(dir);
   const gstin = files.find(f => f.kind === 'GSTR-2B')?.gstin ?? '';
   const fy = '2025-26';
@@ -215,7 +215,7 @@ scenario(
   'flow-demo',
   'GST ledger flow on the bundled demo company: portal ledgers, Tally GL dump, 2B, ITC three-way, links',
   async () => {
-    const dir = here('../../src/demo/flow/');
+    const dir = here('../../src/app/demo/flow/');
     const fy = '2025-26';
     const files = await classifyDir(dir);
     const portal: Inputs['portal'] = [];
@@ -416,9 +416,9 @@ scenario(
 
 scenario(
   'revenue-demo',
-  'Revenue reco on the bundled demo company (src/demo/revenue): register route, no GSTR-3B files',
+  'Revenue reco on the bundled demo company (src/app/demo/revenue): register route, no GSTR-3B files',
   async () => {
-    const dir = here('../../src/demo/revenue/');
+    const dir = here('../../src/app/demo/revenue/');
     const g1Files = readdirSync(dir)
       .filter(f => f.startsWith('demo_rev_gstr1_'))
       .sort()

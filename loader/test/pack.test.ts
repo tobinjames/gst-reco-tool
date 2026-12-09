@@ -1,8 +1,8 @@
 // Client pack: a zip of every tab's workpaper; dropping it restores each workpaper like a separate drop.
 import assert from 'assert/strict';
 import JSZip from 'jszip';
-import { classify } from '../src/build';
-import { packEntries, packName, packZip, rememberWorkbook } from '../src/pack';
+import { classify } from '../src/engine/annual/build';
+import { packEntries, packName, packZip, rememberWorkbook } from '../src/io/pack';
 
 const B = (s: string) => new TextEncoder().encode(s);
 rememberWorkbook('itc', 'G1', '2025-26', 'ITC_Recon_G1.xlsx', B('itc'));

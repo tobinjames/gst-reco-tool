@@ -2,8 +2,8 @@
 // Usage: npx tsx scripts/e2e.ts <FY e.g. 2025-26> <out.xlsx> <files...>
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { readFileSync, writeFileSync } from 'fs';
-import { InFile, classify, buildWorkbook } from '../src/build';
-import { linesFromItems, parse3b } from '../src/gstr3b';
+import { InFile, classify, buildWorkbook } from '../src/engine/annual/build';
+import { linesFromItems, parse3b } from '../src/engine/parse/gstr3b';
 const parsePdf = async (b: Uint8Array, name: string) => {
   const doc = await pdfjs.getDocument({ data: b }).promise;
   const pages: any[] = [];

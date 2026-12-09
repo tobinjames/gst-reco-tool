@@ -1,8 +1,8 @@
 // One set of GL dump choices drives both Input Reco (purchases) and Revenue reco (sales): a change made through the panel of either tab shows in both.
 import assert from 'assert/strict';
-import { parseBooks } from '../src/flow/books';
-import { glApi, glVm, readCtl } from '../src/glshared';
-import { store } from '../src/util';
+import { parseBooks } from '../src/engine/parse/flowbooks';
+import { glApi, glVm, readCtl } from '../src/engine/books/glshared';
+import { store } from '../src/lib/util';
 
 const H = ['voucher_id', 'vch_type', 'date', 'vouchernumber', 'partyname', 'gl_account', 'amount', 'narration'];
 const L: [string, string, string, string, string, string, number][] = [

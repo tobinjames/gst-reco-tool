@@ -1,7 +1,7 @@
 // What the Review step hands to the workbook builders: the user's matching decisions and the extras of a build.
 // (Moved out of build.ts, which re-exports them.)
-import type { CatChoices, Keywords } from '../gstr9cat';
-import type { KeepApart, Manual, MatchOptions } from '../recon';
+import type { CatChoices, Keywords } from '../engine/purchases/gstr9cat';
+import type { KeepApart, Manual, MatchOptions } from '../engine/purchases/recon';
 
 /** what the user decided in the Loader's Review step: manual matches (Match codes) and documents kept apart (code X) */
 export interface Decisions {

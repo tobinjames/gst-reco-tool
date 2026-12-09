@@ -1,7 +1,7 @@
 // GSTR-3B period heading: monthly PDFs print "June"/"Jun", quarterly (QRMP) PDFs print "Apr-Jun" (read as the quarter's last month).
 // Anonymised, minimal text (no real GSTIN). Run: npx tsx test/gstr3b-period.test.ts (or npm test for all)
 import assert from 'assert/strict';
-import { Line, parse3b } from '../src/gstr3b';
+import { Line, parse3b } from '../src/engine/parse/gstr3b';
 
 const mk = (period: string[], year = '2025-26'): Line[] =>
   [
