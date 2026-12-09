@@ -3,6 +3,7 @@
 // 6-8), plus every row of the Checks sheet as a warning. Nothing here blocks the JSON; it is a read-only view.
 import ROWMAP from './rowmap.json';
 import { Reader } from './xlsx';
+import { Evaluator, Unsupported } from './miniformula';
 import { esc, inr } from './util';
 import { tile, statusLine } from './dash';
 
@@ -44,8 +45,10 @@ export interface Dash9 {
   rows: D9Row[];
   issues: D9Issue[];
   ok: number;
-  /** formulas without a saved result: the workbook was not saved in Excel */
-  uncalculated: number;
+  /** the workbook was not saved in Excel: figures were worked out by the tool from the workbook's own formulas */
+  fromFormulas: boolean;
+  /** figures / checks whose formula the tool could not work out (they need Excel) */
+  unavailable: number;
 }
 
 const REVENUE = [
@@ -134,22 +137,37 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
     throw new Error(
       'This is not the GSTR-9 workbook made by this tool. Drop the workbook you downloaded from the Annual return tab, saved in Excel',
     );
-  let uncalculated = 0;
+  const ev = new Evaluator(rd);
+  await ev.load(rd.sheetNames().filter(n => !n.startsWith('_')));
+  let unavailable = 0;
   const cell = async (sheet: string, ref: string): Promise<number | null> => {
-    const c = await rd.get(sheet, ref);
-    if (c.f && (c.v === null || c.v === undefined)) uncalculated++;
-    if (c.v === null || c.v === undefined || c.v === '' || typeof c.v === 'object') return null;
-    return typeof c.v === 'number' ? c.v : +c.v || 0;
+    let v: any;
+    try {
+      v = ev.cell(sheet, ref);
+    } catch (e) {
+      if (!(e instanceof Unsupported)) throw e;
+      unavailable++;
+      return null;
+    }
+    if (v === null || v === undefined || v === '' || typeof v === 'object') return null;
+    return typeof v === 'number' ? v : +v || 0;
   };
   const text = async (sheet: string, ref: string) => {
-    const c = await rd.get(sheet, ref);
-    return c.v === null || c.v === undefined ? '' : String(c.v).trim();
+    let v: any;
+    try {
+      v = ev.cell(sheet, ref);
+    } catch (e) {
+      if (!(e instanceof Unsupported)) throw e;
+      return '';
+    }
+    return v === null || v === undefined ? '' : String(v).trim();
   };
   const rows: D9Row[] = [];
   for (const key of [...REVENUE, ...ITC]) {
     const m = (ROWMAP as unknown as Record<string, [string, number]>)[key];
     if (!m) continue;
     const [sheet, row] = m;
+    if (!rd.has(sheet)) continue;
     const vals = {} as D9Row['vals'];
     for (const s of Object.keys(COLS) as Src[]) {
       const v = await Promise.all(COLS[s].map(c => cell(sheet, c + row)));
@@ -167,7 +185,8 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
   for (let r = 6; r < 400 && ch.has('B' + r); r++) {
     const status = await text('Checks', 'D' + r);
     const label = await text('Checks', 'B' + r);
-    if (status === 'OK') ok++;
+    if (!status) unavailable++;
+    else if (status === 'OK') ok++;
     else if (status === 'Check' || status === 'Review')
       issues.push({
         n: issues.length + 1,
@@ -179,7 +198,15 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
       });
   }
   issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'Check' ? -1 : 1));
-  return { gstin: (await text('Basic', 'C6')).toUpperCase(), fy: await text('Basic', 'C7'), rows, issues, ok, uncalculated };
+  return {
+    gstin: (await text('Basic', 'C6')).toUpperCase(),
+    fy: await text('Basic', 'C7'),
+    rows,
+    issues,
+    ok,
+    fromFormulas: ev.evaluated,
+    unavailable,
+  };
 }
 
 const SRC_ORDER: Src[] = ['portal', 'returns', 'books', 'final'];
@@ -226,9 +253,11 @@ export function dash9Html(d: Dash9) {
           )
           .join('')}</ul>`
       : '<p class="muted">Nothing to look at here.</p>';
-  const calc = d.uncalculated
-    ? `<p class="warn-warn">The workbook has ${d.uncalculated} figures that Excel has not calculated yet. Open it in Excel, save, and drop it again; the numbers below are incomplete.</p>`
-    : '';
+  const calc = `${
+    d.fromFormulas
+      ? '<p class="muted">This workbook has not been through Excel yet, so the figures are worked out by the tool from the workbook\'s own formulas. They are the starting position, before your adjustments and Basis changes in Excel.</p>'
+      : ''
+  }${d.unavailable ? `<p class="warn-warn">${d.unavailable} figures or checks could not be worked out here and are left out. Open the workbook in Excel for those.</p>` : ''}`;
   const tab = (id: string, name: string, n = 0) =>
     `<button type="button" class="d9tab" data-d9="${id}">${name}${n ? ` <span class="d9n">${n}</span>` : ''}</button>`;
   const byArea = (a: D9Issue['area']) => d.issues.filter(i => i.area === a);
