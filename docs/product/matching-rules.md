@@ -76,7 +76,8 @@ Matching says whether 2B and books agree; the filed-return category says how the
 
 | Code | Step | Rule |
 | --- | --- | --- |
-| S-A | Category | Every books document has one sales category: B2B, B2CL, B2CS, Export (with or without payment), SEZ (with or without payment), Deemed export, Nil rated, Exempt, Non-GST, Not a supply. Source: the user; then the account class (ledger-dump route) or the register's type column; then GSTIN present = B2B; absent = B2CL or B2CS decided on invoice value against the B2CL threshold for the period (the tool may decide this on value alone) |
+| S-A | Category | Every books document has one sales category: B2B, B2CL, B2CS, Export (with or without payment), SEZ (with or without payment), Deemed export, Nil rated, Exempt, Non-GST, Not a supply. Source: the user; then the account class (ledger-dump route) or the register's type column; then GSTIN present = B2B. For documents without a GSTIN the user sets the rule in Set-up: B2CL or B2CS by invoice value against the period's B2CL threshold (default), always B2CS, or follow how GSTR-1 reported them |
+| S-A2 | Books without GSTINs | If no books sales document (or very few) carries a GSTIN, the tool treats it as a problem with the books report, says so, and opens a **party mapping** step before matching: each books customer is mapped to a GSTR-1 customer GSTIN. The tool proposes mappings (customer list or chart of accounts GSTIN; names learnt from invoice number and amount agreeing with GSTR-1; similar names), the user confirms one by one or in bulk, and the mapping is kept for the client. GSTR-1 itself carries no customer names, so names come from the books side |
 | S-B | Customer GSTIN | In this order: the user's choice; customer list or chart of accounts; the same name carrying a GSTIN in the books; invoice number and amount agreeing with GSTR-1 documents of exactly one GSTIN (applied or only suggested, per Set-up) |
 | S-C | Next-year window | Documents of this year reported in next year's GSTR-1 (April to October) are found and shown as reported late |
 
@@ -139,5 +140,5 @@ A rule changes only through a pull request that updates this file, the rule's te
 
 1. P5 and S5 (same number, different GSTIN) pair automatically; the user can switch them off.
 2. P8 (supplier total) is on in Standard.
-3. Without a GSTIN, the tool decides B2CL or B2CS on invoice value.
+3. Without a GSTIN, B2CL or B2CS follows a rule the user sets (by value, always B2CS, or as in GSTR-1). Books with no GSTINs at all get a party mapping step to GSTR-1 customers first.
 4. P8L (party-month total) pairs, marked "to confirm", with a review list for bulk confirmation.
