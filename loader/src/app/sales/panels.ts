@@ -3,6 +3,7 @@
 // HTML out. Choices are `data-dec` controls recorded as decisions by the shell.
 import { decisionsOf } from '../../case/decisions';
 import type { Case } from '../../case/types';
+import { REV_CLASSES, REV_CLASS_LABEL } from '../../engine/books/revledgers';
 import { CUST_HOW } from '../../engine/sales/customers';
 import { CATS, REASONS, catLabel, type StLine } from '../../engine/sales/engine';
 import type { SalesResult } from '../../engine/sales/section';
@@ -72,7 +73,16 @@ export function statementPanel(c: Case, r: SalesResult): string {
     ? `<h3>Categories of books documents</h3><p class="muted">How the tool took each document that is not an ordinary B2B sale. Change it when the register's own category is wrong.</p>
   <table class="cs-list"><tr><th>Document</th><th>Customer</th><th>Tax</th><th>Category in use</th><th>Your choice</th></tr>${docRows.join('')}</table>`
     : '';
-  return `<h2>Revenue statements</h2>
+  const klass = new Map(decisionsOf(c, 'sales', 'revenue-class').map(d => [d.key, String(d.value)]));
+  const ledgerRows = (r.gl?.ledgers ?? []).map(
+    l => `<tr><td>${esc(l.name)}</td><td class="num">${esc(inr(l.dr))}</td><td class="num">${esc(inr(l.cr))}</td><td>${l.guess ? esc(REV_CLASS_LABEL[l.guess]) : '<span class="muted">no guess</span>'}</td>
+      <td><select ${attr({ kind: 'revenue-class', key: l.name })}><option value="">${l.guess ? "The tool's class" : 'Not classed'}</option>${REV_CLASSES.map(k => `<option value="${k}" ${klass.get(l.name) === k ? 'selected' : ''}>${esc(REV_CLASS_LABEL[k])}</option>`).join('')}</select></td></tr>`,
+  );
+  const glNote = r.gl
+    ? `<h3>Revenue ledgers (sales read from the ledger dump)</h3><p class="muted">No sales register is loaded, so the invoices are read from the ledger dump. Say which ledgers are sales and what kind. ${r.gl.unclassed ? `${r.gl.unclassed} invoice(s) are on a ledger not classed yet and are taken as taxable sales. ` : ''}${r.gl.noGstin ? `${r.gl.noGstin} taxable invoice(s) have a customer without a GSTIN in the dump. ` : ''}</p>
+      <table class="cs-list"><tr><th>Ledger</th><th>Debit</th><th>Credit</th><th>Tool's guess</th><th>Your class</th></tr>${ledgerRows.join('')}</table>`
+    : '';
+  return `<h2>Revenue statements</h2>${glNote}
   ${st.checks.length ? st.checks.map(k => `<div class="cs-msg">${esc(k.msg)}</div>`).join('') : ''}
   ${table('Books to GSTR-1', st.st1)}${table('GSTR-1 to GSTR-3B', st.st2)}
   ${custRows.length ? `<h3>Customers without a GSTIN</h3><p class="muted">The tool names a customer from GSTR-1, your customer list and the same name elsewhere in the books. Change it here if it is wrong, or say the customer is unregistered.</p><table class="cs-list"><tr><th>Customer</th><th>GSTIN now</th><th>Your choice</th></tr>${custRows.join('')}</table>` : ''}

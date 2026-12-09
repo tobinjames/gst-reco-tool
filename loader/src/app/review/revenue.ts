@@ -24,7 +24,7 @@ export async function revenueWorkbookFromCase(
     gstin: c.client.gstin,
     legalName: c.client.name,
     fy: c.client.fy,
-    source: 'Sales register',
+    source: r.gl ? 'Day book / GL dump (revenue ledgers)' : 'Sales register',
     files: x.files,
     audit: [],
     notes: [],
@@ -32,6 +32,7 @@ export async function revenueWorkbookFromCase(
     g1: rv.g1,
     threeB: rv.threeB,
     bookRows: r.booksUsed ?? rv.rows,
+    ledgers: r.gl?.ledgers.map(l => ({ ...l, cls: l.cls ?? l.guess ?? null })),
     settings: describe('revenue', { ...defaults('revenue'), match: DEFAULT_MATCH, cust: DEFAULT_CUST }),
   };
   return { bytes: await revenueWorkbook(st, meta), name: `Revenue_Reco_${c.client.gstin}_${c.client.fy}.xlsx` };
