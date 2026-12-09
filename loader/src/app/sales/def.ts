@@ -7,5 +7,6 @@ export const salesDef: SectionDef<SalesInputs, SalesResult> = {
   section: salesSection,
   subtitle: 'the sales register against GSTR-1',
   actions: [{ kind: 'keep-apart', label: 'Keep apart (never match)' }],
+  pairing: { books: ['In books, not in GSTR-1'], other: ['In GSTR-1, not in books'] },
   keyKinds: ['keep-apart', 'match'],
 };

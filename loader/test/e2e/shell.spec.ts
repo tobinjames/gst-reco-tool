@@ -280,3 +280,25 @@ test('review & export: notes, review, decision log with undo, the ITC workbook f
   expect(saved.notes.map(n => [n.scope, n.text])).toEqual([['purchases', 'Supplier confirmed the credit note by phone.']]);
   expect(saved.reviews.at(-1)).toMatchObject({ section: 'purchases', reviewed: true });
 });
+
+test('purchases: two documents matched by hand, then separated', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  const tile = (label: string) => page.locator('.cs-tile', { hasText: label });
+  await expect(tile('Documents').locator('b')).toHaveText('25', { timeout: 30_000 });
+  const boxes = page.locator('input[data-pair]');
+  await expect(boxes).toHaveCount(2); // the one document only in the books and the one only in 2B
+  await expect(page.locator('#pcPair')).toBeDisabled();
+  await boxes.nth(0).check();
+  await expect(page.locator('#pcPair')).toBeDisabled(); // one side only
+  await boxes.nth(1).check();
+  await page.click('#pcPair');
+  await expect(page.locator('.cs-list tr', { hasText: 'M001' })).toBeVisible();
+  await expect(boxes).toHaveCount(0); // both are matched now
+  await page.locator('.cs-list tr', { hasText: 'M001' }).locator('[data-undo]').click();
+  await expect(boxes).toHaveCount(2);
+});

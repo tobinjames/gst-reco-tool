@@ -5,6 +5,7 @@ import {
   addNote,
   decide,
   markReviewed,
+  matchByHand,
   isReviewed,
   undo,
   newCase,
@@ -475,6 +476,14 @@ function wireSection(el: HTMLElement, id: SectionKey) {
     b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),
   );
   wireDecisions(el);
+  const pairBtn = document.getElementById('pcPair') as HTMLButtonElement | null;
+  if (pairBtn) {
+    const boxes = [...el.querySelectorAll<HTMLInputElement>('input[data-pair]')];
+    const chosen = (side: string) => boxes.filter(b => b.checked && b.dataset.side === side).map(b => b.dataset.pair!);
+    const sync = () => (pairBtn.disabled = !chosen('books').length || !chosen('other').length);
+    boxes.forEach(b => (b.onchange = sync));
+    pairBtn.onclick = () => change(x => matchByHand(x, id, chosen('books'), chosen('other'), BY, now()));
+  }
 }
 type DecAttr = { section: SectionId; kind: DecisionKind; key: string; value?: unknown };
 /** controls that record a decision: a select (an empty choice takes the decision back) or a button (its own value; null takes it back) */
