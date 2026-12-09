@@ -353,3 +353,22 @@ test("ledgers: a books line moved to another bucket from the lines panel, taken 
   await page.locator('tr[data-line]').first().locator('.lnBucket').selectOption({ index: 0 });
   await expect(page.locator('tr[data-line] .tag', { hasText: 'changed' })).toHaveCount(0);
 });
+
+test('review & export: the GST ledger flow workbook from the case', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const dir = new URL('../../src/app/demo/flow/', import.meta.url);
+  await page.setInputFiles(
+    '#csAdd',
+    readdirSync(dir)
+      .filter(f => /ledger\.csv|liability_register|tally_gl_dump/.test(f))
+      .map(f => new URL(f, dir).pathname),
+  );
+  const slot = page.locator('select[data-slot]').first();
+  await slot.waitFor({ timeout: 30_000 });
+  await slot.selectOption('gl-dump');
+  await page.click('[data-go=review]');
+  const [wb] = await Promise.all([page.waitForEvent('download'), page.click('#rvFlow')]);
+  expect(wb.suggestedFilename()).toMatch(/^GST_Flow_27AABCS1234F1Z5_2025-26\.xlsx$/);
+  expect(readFileSync((await wb.path())!).length).toBeGreaterThan(20_000);
+});
