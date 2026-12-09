@@ -22,6 +22,7 @@ import { REV_CLASS_LABEL, RevClass } from './ledgers';
 import { REV_GUIDE } from './guide';
 import type { RawRow } from '../util';
 import type { ThreeB } from '../gstr3b';
+import { r2 } from '../util';
 
 export interface RevAudit {
   when: string;
@@ -87,7 +88,6 @@ export const ITEM_COLS = [
 ] as const;
 const IX = (name: (typeof ITEM_COLS)[number]) => ITEM_COLS.indexOf(name);
 
-const N = (v: number) => Math.round(v * 100) / 100;
 /** cached values for a total row of SUM formulas: the sum of the cells above (rows are 1-based Excel rows) */
 function cacheSums(rows: C[][], total: number, first: number, last: number) {
   rows[total - 1].forEach((c, j) => {
@@ -98,7 +98,7 @@ function cacheSums(rows: C[][], total: number, first: number, last: number) {
       const v = x && typeof x === 'object' ? x.v : x;
       if (typeof v === 'number') t += v;
     }
-    c.v = N(t);
+    c.v = r2(t);
   });
 }
 const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
@@ -171,25 +171,25 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       ymLabel(it.bYm),
       it.gSection,
       ymLabel(it.gYm),
-      it.hasB ? N(it.b[0]) : 0,
-      it.hasB ? N(it.b[1]) : 0,
-      N(it.g[0]),
-      N(it.g[1]),
+      it.hasB ? r2(it.b[0]) : 0,
+      it.hasB ? r2(it.b[1]) : 0,
+      r2(it.g[0]),
+      r2(it.g[1]),
       // B2C (small) entries are compared at month total (B2C_Month), not one by one: no per-row difference
       {
         f: `IF(${c('Reason used')}=${q(B2C)},0,${c('GSTR-1 taxable')}-${c('Books taxable')})`,
-        v: it.reason === 'B2C' ? 0 : N(it.g[0] - it.b[0]),
+        v: it.reason === 'B2C' ? 0 : r2(it.g[0] - it.b[0]),
       },
       {
         f: `IF(${c('Reason used')}=${q(B2C)},0,${c('GSTR-1 tax')}-${c('Books tax')})`,
-        v: it.reason === 'B2C' ? 0 : N(it.g[1] - it.b[1]),
+        v: it.reason === 'B2C' ? 0 : r2(it.g[1] - it.b[1]),
       },
       REASON[it.derived].label,
       { v: it.userReason ? REASON[it.userReason].label : '', s: 'input' },
       { v: ymLabel(it.kind === 'nil' ? (it.hasB ? it.cm : '') : it.b2cMonth), s: 'input' },
       { f: used, v: REASON[it.reason].label },
       { v: it.remark, s: 'input' },
-      it.note || (it.hasG && !it.g[0] && it.gAny[0] ? `Reported in another year's return: GSTR-1 taxable ${N(it.gAny[0])}` : ''),
+      it.note || (it.hasG && !it.g[0] && it.gAny[0] ? `Reported in another year's return: GSTR-1 taxable ${r2(it.gAny[0])}` : ''),
       it.basis,
       it.src,
       { v: meta.reviewer?.[it.id]?.note ?? '', s: 'input' },
@@ -220,21 +220,21 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
   const val = (code: string) => r.st1.find(l => l.code === code)?.amt ?? [0, 0];
   s1.push([
     { v: 'Revenue as per books', s: 'bold' },
-    { f: sumR('Books taxable'), v: N(r.books.revenue[0]), s: 'numB' },
-    { f: sumR('Books tax'), v: N(r.books.revenue[1]), s: 'numB' },
+    { f: sumR('Books taxable'), v: r2(r.books.revenue[0]), s: 'numB' },
+    { f: sumR('Books tax'), v: r2(r.books.revenue[1]), s: 'numB' },
   ]);
   const rowRev = s1.length;
   s1.push([
     'Less: entries you marked as not a supply',
-    { f: `-${sifs('Books taxable', EXCL)}`, v: N(-r.books.excluded[0]) },
-    { f: `-${sifs('Books tax', EXCL)}`, v: N(-r.books.excluded[1]) },
+    { f: `-${sifs('Books taxable', EXCL)}`, v: r2(-r.books.excluded[0]) },
+    { f: `-${sifs('Books tax', EXCL)}`, v: r2(-r.books.excluded[1]) },
     { f: `COUNTIFS(${rng('Reason used')},${q(EXCL)})`, v: r.items.filter(i => i.reason === 'EXCLUDED').length },
     REASON.EXCLUDED.action,
   ]);
   s1.push([
     { v: 'Turnover as per books', s: 'bold' },
-    { f: `B${rowRev}+B${rowRev + 1}`, v: N(r.books.turnover[0]), s: 'numTot' },
-    { f: `C${rowRev}+C${rowRev + 1}`, v: N(r.books.turnover[1]), s: 'numTot' },
+    { f: `B${rowRev}+B${rowRev + 1}`, v: r2(r.books.turnover[0]), s: 'numTot' },
+    { f: `C${rowRev}+C${rowRev + 1}`, v: r2(r.books.turnover[1]), s: 'numTot' },
   ]);
   const rowTurn = s1.length;
   s1.push([
@@ -250,8 +250,8 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     const v = val(R.code);
     s1.push([
       R.label,
-      { f: `${sifs('GSTR-1 taxable', R.label)}-${sifs('Books taxable', R.label)}`, v: N(v[0]) },
-      { f: `${sifs('GSTR-1 tax', R.label)}-${sifs('Books tax', R.label)}`, v: N(v[1]) },
+      { f: `${sifs('GSTR-1 taxable', R.label)}-${sifs('Books taxable', R.label)}`, v: r2(v[0]) },
+      { f: `${sifs('GSTR-1 tax', R.label)}-${sifs('Books tax', R.label)}`, v: r2(v[1]) },
       R.code === 'B2C'
         ? // B2C is matched at month total: count the months that differ, not the entries
           {
@@ -265,21 +265,21 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
   const lineLast = s1.length;
   s1.push([
     { v: 'Difference not explained', s: 'bold' },
-    { f: `B${lineLast + 2}-B${rowTurn}-SUM(B${lineFirst}:B${lineLast})`, v: N(val('unx')[0]), s: 'numB' },
-    { f: `C${lineLast + 2}-C${rowTurn}-SUM(C${lineFirst}:C${lineLast})`, v: N(val('unx')[1]), s: 'numB' },
+    { f: `B${lineLast + 2}-B${rowTurn}-SUM(B${lineFirst}:B${lineLast})`, v: r2(val('unx')[0]), s: 'numB' },
+    { f: `C${lineLast + 2}-C${rowTurn}-SUM(C${lineFirst}:C${lineLast})`, v: r2(val('unx')[1]), s: 'numB' },
     '',
     'Should be nil',
   ]);
   s1.push([
     { v: 'Turnover as per GSTR-1', s: 'bold' },
-    { f: sumR('GSTR-1 taxable'), v: N(r.g1Turnover[0]), s: 'numTot' },
-    { f: sumR('GSTR-1 tax'), v: N(r.g1Turnover[1]), s: 'numTot' },
+    { f: sumR('GSTR-1 taxable'), v: r2(r.g1Turnover[0]), s: 'numTot' },
+    { f: sumR('GSTR-1 tax'), v: r2(r.g1Turnover[1]), s: 'numTot' },
   ]);
   const rowG1 = s1.length;
   s1.push([]);
   s1.push([
     {
-      v: `Not in this statement: ${r.timing.count} matched invoice(s) booked in one month and reported in another month of the same year (taxable ${N(r.timing.amt[0])}). They cancel out over the year; see Month_wise.`,
+      v: `Not in this statement: ${r.timing.count} matched invoice(s) booked in one month and reported in another month of the same year (taxable ${r2(r.timing.amt[0])}). They cancel out over the year; see Month_wise.`,
       s: 'note',
     },
   ]);
@@ -323,8 +323,8 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       String(x.info[7]),
       String(x.info[8]),
       x.info[9] as any,
-      N(sg * x.amt[0]),
-      N(sg * (x.amt[1] + x.amt[2] + x.amt[3] + x.amt[4])),
+      r2(sg * x.amt[0]),
+      r2(sg * (x.amt[1] + x.amt[2] + x.amt[3] + x.amt[4])),
       String(x.info[11]),
     ]);
   }
@@ -344,8 +344,8 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
           ymLabel(ym),
           row.key,
           TABLE_LABEL[row.key as Table],
-          N(row.amt[0]),
-          N(row.amt[1] + row.amt[2] + row.amt[3] + row.amt[4]),
+          r2(row.amt[0]),
+          r2(row.amt[1] + row.amt[2] + row.amt[3] + row.amt[4]),
           String(row.info[4] ?? ''),
         ]);
   }
@@ -375,8 +375,8 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
         tbc = si ? 'E' : 'D';
       const base = 2 + si * W;
       row.push(
-        { f: `SUMIFS(${g1r(g1c)},${g1r('B')},"ADV",${g1r('C')},$A${rr})`, v: N(m.adv[si]) },
-        { f: `SUMIFS(${g1r(g1c)},${g1r('B')},"RCM",${g1r('C')},$A${rr})`, v: N(m.rcm[si]) },
+        { f: `SUMIFS(${g1r(g1c)},${g1r('B')},"ADV",${g1r('C')},$A${rr})`, v: r2(m.adv[si]) },
+        { f: `SUMIFS(${g1r(g1c)},${g1r('B')},"RCM",${g1r('C')},$A${rr})`, v: r2(m.rcm[si]) },
       );
       TABLES.forEach((t, ti) => {
         const cg = col(base + 2 + ti * 3),
@@ -384,9 +384,9 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
           adv = col(base);
         const dv = m.tbt ? m.tbt[t][si] - m.g1t[t][si] - (t === '3.1a' ? m.adv[si] : 0) : 0;
         row.push(
-          { f: `SUMIFS(${g1r(g1c)},${g1r('B')},${q(t)},${g1r('C')},$A${rr})`, v: N(m.g1t[t][si]) },
-          { f: `SUMIFS(${tbr(tbc)},${tbr('B')},${q(t)},${tbr('A')},$A${rr})`, v: m.tbt ? N(m.tbt[t][si]) : 0 },
-          { f: `IF($B${rr}="Yes",${ct}${rr}-${cg}${rr}${t === '3.1a' ? `-${adv}${rr}` : ''},0)`, v: N(dv) },
+          { f: `SUMIFS(${g1r(g1c)},${g1r('B')},${q(t)},${g1r('C')},$A${rr})`, v: r2(m.g1t[t][si]) },
+          { f: `SUMIFS(${tbr(tbc)},${tbr('B')},${q(t)},${tbr('A')},$A${rr})`, v: m.tbt ? r2(m.tbt[t][si]) : 0 },
+          { f: `IF($B${rr}="Yes",${ct}${rr}-${cg}${rr}${t === '3.1a' ? `-${adv}${rr}` : ''},0)`, v: r2(dv) },
         );
       });
     });
@@ -395,8 +395,8 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       return [col(base), ...TABLES.map((_, ti) => col(base + 2 + ti * 3))].map(c => `${c}${rr}`).join('+');
     };
     row.push(
-      { f: tot(0), v: N(TABLES.reduce((a, t) => a + m.g1t[t][0], m.adv[0])) },
-      { f: tot(1), v: N(TABLES.reduce((a, t) => a + m.g1t[t][1], m.adv[1])) },
+      { f: tot(0), v: r2(TABLES.reduce((a, t) => a + m.g1t[t][0], m.adv[0])) },
+      { f: tot(1), v: r2(TABLES.reduce((a, t) => a + m.g1t[t][1], m.adv[1])) },
     );
     m3.push(row);
   });
@@ -423,36 +423,36 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
   const v2 = (code: string) => r.st2.find(l => l.code === code)?.amt ?? [0, 0];
   s2.push([
     { v: 'Turnover as per GSTR-1', s: 'bold' },
-    { f: `Books_to_GSTR1!B${rowG1}`, v: N(r.g1Turnover[0]), s: 'numB' },
-    { f: `Books_to_GSTR1!C${rowG1}`, v: N(r.g1Turnover[1]), s: 'numB' },
+    { f: `Books_to_GSTR1!B${rowG1}`, v: r2(r.g1Turnover[0]), s: 'numB' },
+    { f: `Books_to_GSTR1!C${rowG1}`, v: r2(r.g1Turnover[1]), s: 'numB' },
   ]);
   const s2Start = s2.length;
   const allT = (si: number) => TABLES.map(t => `Month_3B!${m3c(si, 'g1', t)}${M3T}`).join('+');
   s2.push([
     'Less: supplies on reverse charge (tax paid by the recipient, not in 3B 3.1)',
-    { f: `-Month_3B!${m3c(0, 'rcm')}${M3T}`, v: N(v2('rcm')[0]) },
-    { f: `-Month_3B!${m3c(1, 'rcm')}${M3T}`, v: N(v2('rcm')[1]) },
+    { f: `-Month_3B!${m3c(0, 'rcm')}${M3T}`, v: r2(v2('rcm')[0]) },
+    { f: `-Month_3B!${m3c(1, 'rcm')}${M3T}`, v: r2(v2('rcm')[1]) },
     '',
     'Not reported in 3B by the supplier',
   ]);
   s2.push([
     'Add: advances received, net of advances adjusted',
-    { f: `Month_3B!${m3c(0, 'adv')}${M3T}`, v: N(v2('adv')[0]) },
-    { f: `Month_3B!${m3c(1, 'adv')}${M3T}`, v: N(v2('adv')[1]) },
+    { f: `Month_3B!${m3c(0, 'adv')}${M3T}`, v: r2(v2('adv')[0]) },
+    { f: `Month_3B!${m3c(1, 'adv')}${M3T}`, v: r2(v2('adv')[1]) },
     '',
     'In 3B 3.1(a), not turnover (GSTR-1 Tables 11A / 11B)',
   ]);
   s2.push([
     'Less: GSTR-1 documents not counted in a 3B table',
-    { f: `-(B${s2Start}+B${s2Start + 1}-(${allT(0)}))`, v: N(v2('nontable')[0]) },
-    { f: `-(C${s2Start}+C${s2Start + 1}-(${allT(1)}))`, v: N(v2('nontable')[1]) },
+    { f: `-(B${s2Start}+B${s2Start + 1}-(${allT(0)}))`, v: r2(v2('nontable')[0]) },
+    { f: `-(C${s2Start}+C${s2Start + 1}-(${allT(1)}))`, v: r2(v2('nontable')[1]) },
     '',
     'Should be nil; otherwise amendments whose original is not loaded',
   ]);
   s2.push([
     'Less: GSTR-1 of months with no 3B loaded',
-    { f: `-SUMIFS(Month_3B!${totCol(0)}${M3F}:${totCol(0)}${M3L},Month_3B!B${M3F}:B${M3L},"No")`, v: N(v2('notb')[0]) },
-    { f: `-SUMIFS(Month_3B!${totCol(1)}${M3F}:${totCol(1)}${M3L},Month_3B!B${M3F}:B${M3L},"No")`, v: N(v2('notb')[1]) },
+    { f: `-SUMIFS(Month_3B!${totCol(0)}${M3F}:${totCol(0)}${M3L},Month_3B!B${M3F}:B${M3L},"No")`, v: r2(v2('notb')[0]) },
+    { f: `-SUMIFS(Month_3B!${totCol(1)}${M3F}:${totCol(1)}${M3L},Month_3B!B${M3F}:B${M3L},"No")`, v: r2(v2('notb')[1]) },
     { f: `COUNTIFS(Month_3B!B${M3F}:B${M3L},"No")`, v: r.months.filter(m => !m.tbt).length },
     'Add those GSTR-3B PDFs to compare them',
   ]);
@@ -460,8 +460,8 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     const l = r.st2.find(x => x.code === 'T' + t);
     s2.push([
       `${TABLE_LABEL[t]}: 3B more / (less) than GSTR-1`,
-      { f: `Month_3B!${m3c(0, 'diff', t)}${M3T}`, v: N(l?.amt[0] ?? 0) },
-      { f: `Month_3B!${m3c(1, 'diff', t)}${M3T}`, v: N(l?.amt[1] ?? 0) },
+      { f: `Month_3B!${m3c(0, 'diff', t)}${M3T}`, v: r2(l?.amt[0] ?? 0) },
+      { f: `Month_3B!${m3c(1, 'diff', t)}${M3T}`, v: r2(l?.amt[1] ?? 0) },
       { f: `COUNTIFS(Month_3B!${m3c(0, 'diff', t)}${M3F}:${m3c(0, 'diff', t)}${M3L},"<>0")`, v: l?.count ?? 0 },
       l?.action ?? '',
     ]);
@@ -470,15 +470,15 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
   const tbSum = (si: number) => TABLES.map(t => `Month_3B!${m3c(si, 'tb', t)}${M3T}`).join('+');
   s2.push([
     { v: 'Difference not explained', s: 'bold' },
-    { f: `B${s2Last + 2}-SUM(B${s2Start}:B${s2Last})`, v: N(v2('unx')[0]), s: 'numB' },
-    { f: `C${s2Last + 2}-SUM(C${s2Start}:C${s2Last})`, v: N(v2('unx')[1]), s: 'numB' },
+    { f: `B${s2Last + 2}-SUM(B${s2Start}:B${s2Last})`, v: r2(v2('unx')[0]), s: 'numB' },
+    { f: `C${s2Last + 2}-SUM(C${s2Start}:C${s2Last})`, v: r2(v2('unx')[1]), s: 'numB' },
     '',
     'Should be nil',
   ]);
   s2.push([
     { v: 'Turnover as per GSTR-3B (Table 3.1 and 3.1.1(ii))', s: 'bold' },
-    { f: tbSum(0), v: N(r.tbTotal[0]), s: 'numTot' },
-    { f: tbSum(1), v: N(r.tbTotal[1]), s: 'numTot' },
+    { f: tbSum(0), v: r2(r.tbTotal[0]), s: 'numTot' },
+    { f: tbSum(1), v: r2(r.tbTotal[1]), s: 'numTot' },
   ]);
   const rowTb = s2.length;
   s2.push([]);
@@ -522,13 +522,13 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       runs[si * 2] += m.g1[si] - m.books[si];
       runs[si * 2 + 1] += m.tb ? m.tb[si] - m.g1[si] : 0;
       return [
-        { f: `SUMIFS(${rng(bc)},${rng('Books month')},$A${rr},${rng('Reason used')},"<>"&${q(EXCL)})`, v: N(m.books[si]) },
-        { f: `SUMIFS(${rng(gc)},${rng('GSTR-1 month')},$A${rr})`, v: N(m.g1[si]) },
-        { f: `IF(Month_3B!$B${m3r}="Yes",${tb},0)`, v: N(m.tb ? m.tb[si] : 0) },
-        { f: `${G}${rr}-${B}${rr}`, v: N(m.g1[si] - m.books[si]) },
-        { f: `IF(Month_3B!$B${m3r}="Yes",${T}${rr}-${G}${rr},0)`, v: N(m.tb ? m.tb[si] - m.g1[si] : 0) },
-        { f: k ? `${col(c0 + 5)}${rr - 1}+${D1}${rr}` : `${D1}${rr}`, v: N(runs[si * 2]) },
-        { f: k ? `${col(c0 + 6)}${rr - 1}+${D2}${rr}` : `${D2}${rr}`, v: N(runs[si * 2 + 1]) },
+        { f: `SUMIFS(${rng(bc)},${rng('Books month')},$A${rr},${rng('Reason used')},"<>"&${q(EXCL)})`, v: r2(m.books[si]) },
+        { f: `SUMIFS(${rng(gc)},${rng('GSTR-1 month')},$A${rr})`, v: r2(m.g1[si]) },
+        { f: `IF(Month_3B!$B${m3r}="Yes",${tb},0)`, v: r2(m.tb ? m.tb[si] : 0) },
+        { f: `${G}${rr}-${B}${rr}`, v: r2(m.g1[si] - m.books[si]) },
+        { f: `IF(Month_3B!$B${m3r}="Yes",${T}${rr}-${G}${rr},0)`, v: r2(m.tb ? m.tb[si] - m.g1[si] : 0) },
+        { f: k ? `${col(c0 + 5)}${rr - 1}+${D1}${rr}` : `${D1}${rr}`, v: r2(runs[si * 2]) },
+        { f: k ? `${col(c0 + 6)}${rr - 1}+${D2}${rr}` : `${D2}${rr}`, v: r2(runs[si * 2 + 1]) },
       ];
     };
     mw.push([ymLabel(m.ym), ...blk(0, 1), ...blk(1, 8)]);
@@ -565,12 +565,12 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
       `SUMIFS(${rng(c)},${rng('Reason used')},${q(B2C)},${rng('Filing month')},$A${rr})`;
     b2.push([
       ymLabel(m.ym),
-      { f: s('Books taxable'), v: N(m.b2cBooks[0]) },
-      { f: s('GSTR-1 taxable'), v: N(m.b2cG1[0]) },
-      { f: `C${rr}-B${rr}`, v: N(m.b2cG1[0] - m.b2cBooks[0]) },
-      { f: s('Books tax'), v: N(m.b2cBooks[1]) },
-      { f: s('GSTR-1 tax'), v: N(m.b2cG1[1]) },
-      { f: `F${rr}-E${rr}`, v: N(m.b2cG1[1] - m.b2cBooks[1]) },
+      { f: s('Books taxable'), v: r2(m.b2cBooks[0]) },
+      { f: s('GSTR-1 taxable'), v: r2(m.b2cG1[0]) },
+      { f: `C${rr}-B${rr}`, v: r2(m.b2cG1[0] - m.b2cBooks[0]) },
+      { f: s('Books tax'), v: r2(m.b2cBooks[1]) },
+      { f: s('GSTR-1 tax'), v: r2(m.b2cG1[1]) },
+      { f: `F${rr}-E${rr}`, v: r2(m.b2cG1[1] - m.b2cBooks[1]) },
     ]);
   });
   const B2L = B2F + r.months.length - 1;
@@ -593,34 +593,34 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
     hdr(['', 'Taxable value', 'Tax', 'How it is worked out']),
     [
       'Turnover as per books',
-      { f: `Books_to_GSTR1!B${rowTurn}`, v: N(r.books.turnover[0]) },
-      { f: `Books_to_GSTR1!C${rowTurn}`, v: N(r.books.turnover[1]) },
+      { f: `Books_to_GSTR1!B${rowTurn}`, v: r2(r.books.turnover[0]) },
+      { f: `Books_to_GSTR1!C${rowTurn}`, v: r2(r.books.turnover[1]) },
       how(
         `Books_to_GSTR1 row ${rowTurn}: books taxable value and tax of every Rev_Items entry, less entries marked "not a supply".`,
       ),
     ],
     [
       'Turnover as per GSTR-1',
-      { f: `Books_to_GSTR1!B${rowG1}`, v: N(r.g1Turnover[0]) },
-      { f: `Books_to_GSTR1!C${rowG1}`, v: N(r.g1Turnover[1]) },
+      { f: `Books_to_GSTR1!B${rowG1}`, v: r2(r.g1Turnover[0]) },
+      { f: `Books_to_GSTR1!C${rowG1}`, v: r2(r.g1Turnover[1]) },
       how(`Books_to_GSTR1 row ${rowG1}: sum of the GSTR-1 columns of Rev_Items (invoices, notes, B2CS, Table 8).`),
     ],
     [
       'Turnover as per GSTR-3B',
-      { f: `GSTR1_to_3B!B${rowTb}`, v: N(r.tbTotal[0]) },
-      { f: `GSTR1_to_3B!C${rowTb}`, v: N(r.tbTotal[1]) },
+      { f: `GSTR1_to_3B!B${rowTb}`, v: r2(r.tbTotal[0]) },
+      { f: `GSTR1_to_3B!C${rowTb}`, v: r2(r.tbTotal[1]) },
       how(`GSTR1_to_3B row ${rowTb}: Table 3.1 (a), (b), (c), (e) and 3.1.1(ii) of the 3B PDFs, months in Month_3B.`),
     ],
     [
       { v: 'GSTR-1 - books', s: 'bold' },
-      { f: 'B6-B5', s: 'numB', v: N(r.g1Turnover[0] - r.books.turnover[0]) },
-      { f: 'C6-C5', s: 'numB', v: N(r.g1Turnover[1] - r.books.turnover[1]) },
+      { f: 'B6-B5', s: 'numB', v: r2(r.g1Turnover[0] - r.books.turnover[0]) },
+      { f: 'C6-C5', s: 'numB', v: r2(r.g1Turnover[1] - r.books.turnover[1]) },
       how('Explained line by line in Books_to_GSTR1.'),
     ],
     [
       { v: '3B - GSTR-1', s: 'bold' },
-      { f: 'B7-B6', s: 'numB', v: N(r.tbTotal[0] - r.g1Turnover[0]) },
-      { f: 'C7-C6', s: 'numB', v: N(r.tbTotal[1] - r.g1Turnover[1]) },
+      { f: 'B7-B6', s: 'numB', v: r2(r.tbTotal[0] - r.g1Turnover[0]) },
+      { f: 'C7-C6', s: 'numB', v: r2(r.tbTotal[1] - r.g1Turnover[1]) },
       how('Explained table by table in GSTR1_to_3B.'),
     ],
     [],
@@ -636,22 +636,22 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
         const i = s1.findIndex(x => x[0] === REASON[l.code as keyof typeof REASON]?.label);
         return [
           l.label.replace(/^(Add|Less): /, ''),
-          i >= 0 ? { f: `Books_to_GSTR1!B${i + 1}`, v: N(l.amt[0]) } : N(l.amt[0]),
-          i >= 0 ? { f: `Books_to_GSTR1!C${i + 1}`, v: N(l.amt[1]) } : N(l.amt[1]),
+          i >= 0 ? { f: `Books_to_GSTR1!B${i + 1}`, v: r2(l.amt[0]) } : r2(l.amt[0]),
+          i >= 0 ? { f: `Books_to_GSTR1!C${i + 1}`, v: r2(l.amt[1]) } : r2(l.amt[1]),
           how(i >= 0 ? `Books_to_GSTR1 row ${i + 1}` : ''),
         ] as C[];
       }),
     [],
     [
       { v: 'Unexplained (books to GSTR-1)', s: 'bold' },
-      { f: `Books_to_GSTR1!B${lineLast + 1}`, v: N(val('unx')[0]), s: 'numB' },
-      { f: `Books_to_GSTR1!C${lineLast + 1}`, v: N(val('unx')[1]), s: 'numB' },
+      { f: `Books_to_GSTR1!B${lineLast + 1}`, v: r2(val('unx')[0]), s: 'numB' },
+      { f: `Books_to_GSTR1!C${lineLast + 1}`, v: r2(val('unx')[1]), s: 'numB' },
       how('Should be nil'),
     ],
     [
       { v: 'Unexplained (GSTR-1 to 3B)', s: 'bold' },
-      { f: `GSTR1_to_3B!B${rowTb - 1}`, v: N(v2('unx')[0]), s: 'numB' },
-      { f: `GSTR1_to_3B!C${rowTb - 1}`, v: N(v2('unx')[1]), s: 'numB' },
+      { f: `GSTR1_to_3B!B${rowTb - 1}`, v: r2(v2('unx')[0]), s: 'numB' },
+      { f: `GSTR1_to_3B!C${rowTb - 1}`, v: r2(v2('unx')[1]), s: 'numB' },
       how('Should be nil'),
     ],
   ];
@@ -877,7 +877,7 @@ export async function revenueWorkbook(r: RevResult, meta: RevMeta): Promise<Uint
         ...title('Revenue ledgers in the GL dump and what you said each one is'),
         hdr(['Ledger', 'Class', 'Lines', 'Debit', 'Credit', 'Net credit']),
         ...meta.ledgers.map(
-          l => [l.name, l.cls ? REV_CLASS_LABEL[l.cls] : 'Not reviewed: left out', l.lines, l.dr, l.cr, N(l.cr - l.dr)] as C[],
+          l => [l.name, l.cls ? REV_CLASS_LABEL[l.cls] : 'Not reviewed: left out', l.lines, l.dr, l.cr, r2(l.cr - l.dr)] as C[],
         ),
       ],
       widths: [40, 34, 8, 16, 16, 16],

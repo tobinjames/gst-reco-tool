@@ -17,7 +17,7 @@ import {
 } from './gstr9cat';
 import { describeInvoices } from './settings';
 import { simpleXlsx } from './xlsxbook';
-import { esc, inr, keepScroll, store } from './util';
+import { esc, inr, keepScroll, r2, store } from './util';
 import { meter, ranked, stackedBars, tile } from './dash';
 
 type Side = 'purchases' | 'sales';
@@ -109,7 +109,6 @@ const catCell = (x: Item) => {
 };
 const groupOf = (s: string) => GROUPS.find(g => g.test(s))?.id ?? 'other';
 const n2 = (v: any) => (typeof v === 'number' ? v : v === null || v === undefined || v === '' ? null : +v || 0);
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const fmt = (v: number | null | undefined) => (v === null || v === undefined ? '' : inr(v));
 const dayNo = (d: string) => {
   const m = String(d).match(/^(\d{2})-(\d{2})-(\d{4})$/);

@@ -77,6 +77,7 @@ import { HEADS, type Head } from './types';
 import { ymLabel, type Inputs, type BEntry } from './engine';
 import type { Itc3 } from './itc3';
 import { tableOfKey } from '../revenue/engine';
+import { r2 } from '../util';
 
 export type LinkKind = 'ok' | 'diff' | 'miss' | 'none' | 'res';
 export interface EntryLink {
@@ -132,7 +133,6 @@ const nk = (x: unknown) =>
     .replace(/[^a-z0-9]/gi, '')
     .toLowerCase()
     .replace(/^0+/, '');
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const num = (v: any) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
 const fmt = (x: number) => x.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const ymOfPeriod = (p: string) => (/^\d{6}$/.test(p) ? `${p.slice(2)}-${p.slice(0, 2)}` : '');

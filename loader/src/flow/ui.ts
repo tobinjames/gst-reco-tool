@@ -49,14 +49,13 @@ import { EntryLink, TieOut, buildLinks } from './links';
 import { processGstr1 } from '../gstr1';
 import { process2b } from '../gstr2b';
 import { msHtml, wireMs, chipsHtml, wireFpop, filtersOpen, setFiltersOpen, filtToggleHtml, MsUi, num } from '../multiselect';
-import { esc, fyShift, inr, keepScroll, store } from '../util';
+import { esc, fyShift, inr, keepScroll, r2, store } from '../util';
 import { FLOW_GUIDE } from './guide';
 import { readTable } from '../register';
 import { Settings, describe } from '../settings';
 import { meter, ranked, stackedBars, statusLine, tile, short } from '../dash';
 import { collectNotes } from '../wizard';
 
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const fmt = (v: number) => (Math.abs(v) < 0.005 ? '–' : inr(v));
 const $ = (id: string) => document.getElementById(id)! as any;
 const HK_TXT: Record<HeadK, string> = { IGST: 'IGST', CGST: 'CGST', SGST: 'SGST', CESS: 'Cess', ALL: 'Not split' };

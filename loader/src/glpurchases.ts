@@ -4,6 +4,7 @@
 // An optional ledger master (ledger, group, GSTIN) says which ledgers are suppliers and gives their GSTIN.
 import { AccHead, AccType, BookFile, BookLine, Head } from './flow/types';
 import { accountsOf, contraOf, guessAccount, headOfName, isGstName } from './flow/books';
+import { r2 } from './util';
 
 export interface LedgerInfo {
   name: string;
@@ -25,7 +26,6 @@ export interface GlPurchases {
   dumpInput: number;
 }
 
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const norm = (s: string) =>
   String(s || '')
     .toLowerCase()

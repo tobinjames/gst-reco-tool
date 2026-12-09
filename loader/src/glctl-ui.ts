@@ -1,7 +1,7 @@
 // "Check the GL dump": one panel for Input Reco (purchases) and Revenue reco (sales).
 // Four parts: ledgers and the role each has, voucher types, what became of every voucher (summary first, drill down, bulk choices),
 // and the reconciliation dump → documents. The tab gives a view model and the functions that save the user's choices.
-import { esc, inr } from './util';
+import { esc, inr, r2 } from './util';
 import { simpleXlsx } from './xlsxbook';
 
 export interface VmLedger {
@@ -106,7 +106,6 @@ const fresh = (): UiState => ({
   vSel: new Set(),
 });
 const states = new Map<string, UiState>();
-const r2 = (x: number) => Math.round(x * 100) / 100;
 const num = (v: number) => `<td class="gln">${v ? inr(v) : '–'}</td>`;
 const ym = (d: string) => d.slice(6) + '-' + d.slice(3, 5);
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
