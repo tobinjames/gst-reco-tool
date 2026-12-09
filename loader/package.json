@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
     "test": "tsx test/run.ts",
     "test:update": "tsx test/cases.ts --update",
+    "test:golden": "tsx test/golden/run.ts",
     "check": "npm run format:check && npm run typecheck && npm test && npm run build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\" \"scripts/**/*.ts\" index.html",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\" \"scripts/**/*.ts\" index.html"
