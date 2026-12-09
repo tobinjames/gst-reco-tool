@@ -1,7 +1,7 @@
 // Review step: run the reconciliation in the browser before building, let the user change how documents are matched,
 // filter suppliers / invoices with totals, match or unmatch by hand, and download the filtered view.
 import { Decisions, InFile, ReconExtra, reconPreview } from './build';
-import { DEFAULT_MATCH, MatchOptions } from './recon';
+import { DEFAULT_MATCH, MatchOptions, URD_CODES, UrdMark, urdKeys, urdMarkOf } from './recon';
 import {
   Category,
   DEFAULT_KW,
@@ -231,6 +231,8 @@ export class Review {
   private view: View = 'invoices';
   private f: Record<Side, Filters> = { purchases: newFilters(), sales: newFilters() };
   private sel = new Set<string>();
+  /** suppliers ticked in the Suppliers view (GSTIN, or name when there is none) */
+  private selSup = new Set<string>();
   private sort: { k: string; dir: 1 | -1 } = { k: '', dir: 1 };
   private limit = 300;
   private timer: any = 0;
@@ -291,6 +293,7 @@ export class Review {
       this.decisions = {};
       this.history = [];
       this.sel.clear();
+      this.selSup.clear();
     }
     this.busy = true;
     this.err = '';
@@ -376,8 +379,10 @@ export class Review {
   }
   private suppliers(items: Item[]) {
     const m = new Map<string, any>();
+    const marks = this.side === 'purchases' ? this.d().rcm : undefined;
     for (const x of items) {
-      if (x.group === 'nc') continue;
+      // documents not compared stay out of this view, except those of a supplier tagged as unregistered (so the tag can be removed)
+      if (x.group === 'nc' && !(x.code === 'URD' || x.code === 'URDN')) continue;
       const k = x.gstin || x.name || '(none)';
       const s = m.get(k) || {
         gstin: x.gstin,
@@ -391,6 +396,7 @@ export class Review {
         ub: 0,
         ur: 0,
         diffDocs: 0,
+        urd: '' as UrdMark | '',
       };
       if (x.bno) {
         s.nb += x.bIds.length || 1;
@@ -406,19 +412,22 @@ export class Review {
       if (x.group === 'ret') s.ur++;
       if (x.group === 'diff') s.diffDocs++;
       if (!s.name) s.name = x.name;
+      if (marks) s.urd = urdMarkOf(marks, s.gstin, s.name);
       m.set(k, s);
     }
     const tol = this.match.tol;
     return [...m.values()].map(s => {
       const dTax = r2(s.bTax - s.rTax),
         dTx = r2(s.bTx - s.rTx);
-      const status = !s.nr
-        ? 'Only in books'
-        : !s.nb
-          ? 'Only in return'
-          : Math.abs(dTax) <= tol && Math.abs(dTx) <= tol
-            ? 'Agrees'
-            : 'Differs';
+      const status = s.urd
+        ? 'Unregistered'
+        : !s.nr
+          ? 'Only in books'
+          : !s.nb
+            ? 'Only in return'
+            : Math.abs(dTax) <= tol && Math.abs(dTx) <= tol
+              ? 'Agrees'
+              : 'Differs';
       return { ...s, bTx: r2(s.bTx), rTx: r2(s.rTx), bTax: r2(s.bTax), rTax: r2(s.rTax), dTax, dTx, status };
     });
   }
@@ -519,6 +528,29 @@ export class Review {
     d.rcm ||= new Set();
     for (const x of k) x.bIds.forEach(id => (on ? d.rcm!.add(id) : d.rcm!.delete(id)));
     this.sel.clear();
+    this.refresh(0);
+  }
+  /** tag the ticked suppliers as unregistered (URD: RCM applies, URDN: no RCM) or remove the tag; their invoices are then not compared with 2B */
+  private markUrd(mode: UrdMark | '') {
+    const sups = this.suppliers(this.items[this.side] || []).filter(s => this.selSup.has(s.gstin || s.name));
+    if (!sups.length) return;
+    const first = sups
+      .slice(0, 3)
+      .map(s => s.name || s.gstin)
+      .join(', ');
+    this.push(
+      mode
+        ? `Tagged ${sups.length} supplier(s) as unregistered${mode === 'URDN' ? ' (no RCM)' : ' (RCM applies)'}: ${first}${sups.length > 3 ? ', …' : ''}`
+        : `Removed the unregistered tag from ${sups.length} supplier(s): ${first}${sups.length > 3 ? ', …' : ''}`,
+    );
+    const d = this.d();
+    d.rcm ||= new Set();
+    for (const s of sups)
+      for (const k of urdKeys(s.gstin, s.name)) {
+        for (const c of URD_CODES) d.rcm.delete(`${c}:${k}`);
+        if (mode) d.rcm.add(`${mode}:${k}`);
+      }
+    this.selSup.clear();
     this.refresh(0);
   }
   /** bulk: mark the selected books invoices as ineligible / blocked u/s 17(5), or clear such a mark */
@@ -934,12 +966,20 @@ export class Review {
         },
         { bTx: 0, rTx: 0, bTax: 0, rTax: 0 },
       );
-      table = `<div class="tablewrap rv-tw"><table class="rv"><thead><tr>${th('name', L.party)}${th('nb', 'Books', true)}${th('nr', L.ret, true)}${th('bTax', 'Books tax', true)}${th('rTax', `${L.ret} tax`, true)}${th('dTax', 'Diff tax', true)}${th('ub', 'Unmatched books', true)}${th('ur', `Unmatched ${L.ret}`, true)}${th('status', 'Status')}</tr></thead><tbody>
+      const canUrd = this.side === 'purchases';
+      const selS = l.filter(s => this.selSup.has(s.gstin || s.name));
+      const supBar =
+        canUrd && selS.length
+          ? `<div class="rv-sel"><span><b>${selS.length}</b> supplier(s) selected</span><span class="acts"><button class="small" id="rvUrd" title="Supplier is not registered under GST and reverse charge applies: invoices are left out of the 2B comparison. Tax is paid in cash (3B 3.1(d)) and the credit is taken in 3B 4A(3); GSTR-9 Table 6C">Unregistered - RCM applies</button><button class="small ghost" id="rvUrdN" title="Supplier is not registered and no reverse charge applies: invoices are left out of the 2B comparison and any GST in books is treated as ineligible (no ITC)">Unregistered - no RCM</button>${selS.some(s => s.urd) ? '<button class="small ghost" id="rvUrdClear">Remove tag</button>' : ''}<button class="link" id="rvSupClear">Clear</button></span></div>`
+          : canUrd
+            ? `<div class="muted small" style="margin:6px 0">Tick suppliers that are not registered under GST to leave their invoices out of the 2B comparison.</div>`
+            : '';
+      table = `${supBar}<div class="tablewrap rv-tw"><table class="rv"><thead><tr>${canUrd ? '<th class="cb"></th>' : ''}${th('name', L.party)}${th('nb', 'Books', true)}${th('nr', L.ret, true)}${th('bTax', 'Books tax', true)}${th('rTax', `${L.ret} tax`, true)}${th('dTax', 'Diff tax', true)}${th('ub', 'Unmatched books', true)}${th('ur', `Unmatched ${L.ret}`, true)}${th('status', 'Status')}</tr></thead><tbody>
         ${l
           .slice(0, this.limit)
           .map(
             s =>
-              `<tr class="click" data-sup="${esc(s.gstin || s.name)}"><td><b>${esc(s.name || '—')}</b><div class="muted">${esc(s.gstin || 'no GSTIN')}</div></td><td class="r">${s.nb}</td><td class="r">${s.nr}</td><td class="r">${fmt(s.bTax)}</td><td class="r">${fmt(s.rTax)}</td><td class="r ${Math.abs(s.dTax) > m.tol ? 'neg' : ''}">${fmt(s.dTax)}</td><td class="r">${s.ub || ''}</td><td class="r">${s.ur || ''}</td><td><span class="st st-${s.status.split(' ')[0].toLowerCase()}">${esc(s.status.replace('return', L.ret))}</span></td></tr>`,
+              `<tr class="click" data-sup="${esc(s.gstin || s.name)}">${canUrd ? `<td class="cb"><input type="checkbox" data-ssel="${esc(s.gstin || s.name)}" ${this.selSup.has(s.gstin || s.name) ? 'checked' : ''}/></td>` : ''}<td><b>${esc(s.name || '—')}</b>${s.urd ? ` <span class="tag" title="${s.urd === 'URD' ? 'Tagged by you as unregistered, RCM applies' : 'Tagged by you as unregistered, no RCM (no ITC)'}">${s.urd === 'URD' ? 'URD · RCM' : 'URD · no RCM'}</span>` : ''}<div class="muted">${esc(s.gstin || 'no GSTIN')}</div></td><td class="r">${s.nb}</td><td class="r">${s.nr}</td><td class="r">${fmt(s.bTax)}</td><td class="r">${fmt(s.rTax)}</td><td class="r ${Math.abs(s.dTax) > m.tol ? 'neg' : ''}">${fmt(s.dTax)}</td><td class="r">${s.ub || ''}</td><td class="r">${s.ur || ''}</td><td><span class="st st-${s.status.split(' ')[0].toLowerCase()}">${esc(s.status.replace('return', L.ret))}</span></td></tr>`,
           )
           .join('')}</tbody></table></div>
         ${l.length > this.limit ? `<button class="link" id="rvMore">Show more (${l.length - this.limit} left)</button>` : ''}`;
@@ -985,7 +1025,7 @@ export class Review {
           .slice(0, this.limit)
           .map(
             x => `<tr class="click-row ${this.sel.has(x.key) ? 'sel' : ''}" data-open="${esc(x.key)}"><td class="cb"><input type="checkbox" data-sel="${esc(x.key)}" ${this.sel.has(x.key) ? 'checked' : ''} ${x.group === 'nc' && x.code !== 'RCM' && this.side !== 'purchases' ? 'disabled' : ''}/></td>
-          <td><span class="st st-${x.group}">${esc((t => t.charAt(0).toUpperCase() + t.slice(1))(x.status.replace(/^Matched - /, '')))}</span>${x.code ? ` <span class="tag" title="${x.code === 'X' ? 'Kept apart by you' : x.code === 'RCM' ? 'Marked by you as reverse charge (RCM)' : 'Manual match'}">${esc(x.code)}</span>` : ''}<div class="muted small">${esc(x.basis)}</div></td>
+          <td><span class="st st-${x.group}">${esc((t => t.charAt(0).toUpperCase() + t.slice(1))(x.status.replace(/^Matched - /, '')))}</span>${x.code ? ` <span class="tag" title="${x.code === 'X' ? 'Kept apart by you' : x.code === 'RCM' ? 'Marked by you as reverse charge (RCM)' : x.code === 'URD' ? 'Supplier tagged by you as unregistered (RCM applies)' : x.code === 'URDN' ? 'Supplier tagged by you as unregistered (no RCM)' : 'Manual match'}">${esc(x.code)}</span>` : ''}<div class="muted small">${esc(x.basis)}</div></td>
           ${this.side === 'purchases' ? catCell(x) : ''}<td>${esc(x.name)}<div class="muted small">${esc(x.gstin)}</div></td><td>${esc(x.bno)}</td><td>${esc(x.rno)}<div class="muted small">${esc(x.period)}</div></td>
           <td class="nw">${esc(x.bdate || x.rdate)}${x.bdate && x.rdate && x.bdate !== x.rdate ? `<div class="muted small">${L.ret} ${esc(x.rdate)}</div>` : ''}</td>
           <td class="r">${fmt(x.bTx)}</td><td class="r">${fmt(x.rTx)}</td><td class="r">${fmt(x.bTax)}</td><td class="r">${fmt(x.rTax)}</td><td class="r ${Math.abs(x.dTax) > m.tol ? 'neg' : ''}">${x.bTax !== null && x.rTax !== null ? fmt(x.dTax) : ''}</td></tr>`,
@@ -1121,9 +1161,17 @@ export class Review {
           this.draw();
         }),
     );
+    q('[data-ssel]').forEach(
+      el =>
+        (el.onchange = () => {
+          el.checked ? this.selSup.add(el.dataset.ssel) : this.selSup.delete(el.dataset.ssel);
+          this.draw();
+        }),
+    );
     q('tr[data-sup]').forEach(
       el =>
-        (el.onclick = () => {
+        (el.onclick = (e: any) => {
+          if (e.target.closest('input,button,a')) return;
           this.f[this.side] = { ...newFilters(), q: el.dataset.sup };
           this.view = 'invoices';
           this.draw();
@@ -1164,6 +1212,13 @@ export class Review {
     on('rvInelig', () => this.markElig(selItems(), 'INELIG'));
     on('rvBlocked', () => this.markElig(selItems(), 'BLOCKED'));
     on('rvUnElig', () => this.markElig(selItems(), ''));
+    on('rvUrd', () => this.markUrd('URD'));
+    on('rvUrdN', () => this.markUrd('URDN'));
+    on('rvUrdClear', () => this.markUrd(''));
+    on('rvSupClear', () => {
+      this.selSup.clear();
+      this.draw();
+    });
     on('rvSelClear', () => {
       this.sel.clear();
       this.draw();

@@ -292,6 +292,33 @@ export const ELIG_MARKS = {
 } as const;
 export const eligMarkOf = (status: string): 'INELIG' | 'BLOCKED' | '' =>
   status === ELIG_MARKS.INELIG ? 'INELIG' : status === ELIG_MARKS.BLOCKED ? 'BLOCKED' : '';
+/** Unregistered-supplier tag (Tobin, Dec 2026), set per supplier in the Suppliers view. Kept in the same set as the RCM marks as
+ *  `URD:<key>` (RCM applies: tax paid in cash under reverse charge, credit in 3B 4A(3)) or `URDN:<key>` (no RCM: no ITC), the key
+ *  being the GSTIN, or `N:` + the normalised name when there is none. Written as Match code URD / URDN on every row of the supplier. */
+export type UrdMark = 'URD' | 'URDN';
+export const URD_CODES: UrdMark[] = ['URD', 'URDN'];
+const urdName = (n: string) =>
+  'N:' +
+  String(n)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+/** the marks (keys) that stand for a supplier: its GSTIN and its name */
+export const urdKeys = (gstin: string, name: string) =>
+  [
+    String(gstin ?? '')
+      .trim()
+      .toUpperCase(),
+    String(name ?? '').trim() ? urdName(name) : '',
+  ].filter(k => k && k !== 'N:');
+export const urdMarkOf = (marks: Set<string>, gstin: string, name: string): UrdMark | '' => {
+  const ks = urdKeys(gstin, name);
+  for (const c of URD_CODES) if (ks.some(k => marks.has(`${c}:${k}`))) return c;
+  return '';
+};
+const URD_WHY =
+  'Supplier tagged as unregistered: not compared with 2B. Reverse charge applies: tax paid in cash (3B 3.1(d)), credit in 3B 4A(3) once paid; GSTR-9 Table 6C';
+const URDN_WHY =
+  'Supplier tagged as unregistered, no reverse charge: not compared with 2B. No ITC is allowed on this invoice (treated as ineligible)';
 const RCM_UNREG_WHY =
   'Marked as RCM, supplier unregistered: not in 2B. Tax is paid in cash under reverse charge (3B 3.1(d)); ITC is claimed in 3B 4A(3) after payment';
 const ELIG_NOTE = 'ITC marked by you as not claimable (ineligible or blocked u/s 17(5)): left out of the claimable ITC';
@@ -316,6 +343,7 @@ const factsOf = (b: Doc | undefined, r: Doc | undefined, marks: Set<string>, com
     section: r?.extra.section ?? '',
     avl: r?.extra.avl ?? '',
     rcmMarked: !!b?.extra.rcmMarked,
+    urd: b ? urdMarkOf(marks, b.gstin, b.name) : '',
     elig: em,
     hasBooks: !!b,
     no2b: compared && !!b && !r,
@@ -382,13 +410,22 @@ export function reconPurchases(
         d.extra.status = ELIG_MARKS[k];
         d.extra.eligMarked = '1';
       }
-    if (rcm.has(d.id)) {
+    const urd = urdMarkOf(rcm, d.gstin, d.name);
+    if (urd) {
+      // supplier tagged as unregistered: never compared with 2B (its credit, if any, is under reverse charge)
+      d.extra.urd = urd;
+      // RCM applies: Table 6C (and 4G). No RCM: any credit taken is ordinary credit (3B 4A(5), Table 6B) that has to be reversed
+      d.extra.type = urd === 'URD' ? 'RCM-UNREG' : 'B2B';
+      d.extra.why = urd === 'URD' ? URD_WHY : URDN_WHY;
+    } else if (rcm.has(d.id)) {
       // marked as reverse charge by the user: the supplier does not charge GST, so it is not an ordinary 2B invoice
       d.extra.rcmMarked = '1';
       d.extra.type = GSTIN_OK.test(d.gstin) ? 'RCM-REG' : 'RCM-UNREG';
       if (!d.gstin) d.extra.why = RCM_UNREG_WHY;
     }
-    (!zeroTax && (COMPARED.has(d.extra.type) || !d.extra.type || (!d.gstin && d.extra.type === 'RCM-UNREG' && !d.extra.rcmMarked))
+    (!zeroTax &&
+    !urd &&
+    (COMPARED.has(d.extra.type) || !d.extra.type || (!d.gstin && d.extra.type === 'RCM-UNREG' && !d.extra.rcmMarked))
       ? books
       : notCompared
     ).push(d);
@@ -650,7 +687,13 @@ export function reconPurchases(
       withCat(
         [
           'Not compared (RCM / ISD / imports)',
-          d.extra.rcmMarked ? 'RCM (marked)' : d.extra.why ? 'No GST' : d.extra.type,
+          d.extra.urd
+            ? 'Unregistered supplier (tagged)'
+            : d.extra.rcmMarked
+              ? 'RCM (marked)'
+              : d.extra.why
+                ? 'No GST'
+                : d.extra.type,
           d.gstin,
           d.name,
           d.no,
@@ -671,7 +714,7 @@ export function reconPurchases(
           d.extra.status,
           d.extra.claimFy,
           d.extra.why ?? 'Not in 2B scope (RCM from unregistered, import of services, ISD)',
-          d.extra.rcmMarked ? 'RCM' : '',
+          d.extra.urd || (d.extra.rcmMarked ? 'RCM' : ''),
           remarkOf(remarks, id),
           id,
         ],

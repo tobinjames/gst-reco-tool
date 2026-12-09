@@ -258,6 +258,14 @@
       "net": 0
     },
     {
+      "label": "No ITC taken (unregistered, no RCM)",
+      "status": "No ITC",
+      "taken": false,
+      "key": "",
+      "group": "Not taken",
+      "net": 0
+    },
+    {
       "label": "Claimed in next FY",
       "status": "Availed",
       "taken": false,
