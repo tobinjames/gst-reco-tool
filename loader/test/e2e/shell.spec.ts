@@ -1,8 +1,13 @@
 // Browser test of the new case shell (?ui=case) on the built page: start a case, add the demo GSTN files (recognised by content),
 // see the month grid, save the case file, open it again, and a second tab on the same case is read-only.
 import { expect, test, type Page } from '@playwright/test';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { addStateSheets, type SavedState } from '../../src/case/state';
 import { readCaseFile } from '../../src/io/casefile';
+import { simpleXlsx } from '../../src/io/xlsxbook';
 
 const PAGE = new URL('../../dist/index.html', import.meta.url).href + '?ui=case';
 const DEMO = new URL('../../src/app/demo/itc/', import.meta.url);
@@ -184,4 +189,62 @@ test('annual: the GSTR-9 workbook built from the other sections of the case, sum
   expect(dl.suggestedFilename()).toBe('GSTR9_27AABCS1234F1Z5_2025-26.xlsx');
   const bytes = readFileSync((await dl.path())!);
   expect(bytes.subarray(0, 2).toString()).toBe('PK'); // an xlsx is a zip
+
+  // the real workflow: open the workbook and save it in a spreadsheet program (LibreOffice stands in for Excel), drop it back, get the JSON
+  if (existsSync('/usr/bin/soffice')) {
+    const d = mkdtempSync(join(tmpdir(), 'jjshell-'));
+    writeFileSync(join(d, 'in.xlsx'), bytes);
+    spawnSync('soffice', ['--headless', '--convert-to', 'xlsx', '--outdir', join(d, 'out'), join(d, 'in.xlsx')], {
+      timeout: 180_000,
+    });
+    await page.setInputFiles('[data-tool=json]', join(d, 'out', 'in.xlsx'));
+    await expect(page.locator('#csToolOut')).toContainText('GSTR-9 upload JSON', { timeout: 60_000 });
+    const [j] = await Promise.all([page.waitForEvent('download'), page.click('[data-json-dl]')]);
+    expect(j.suggestedFilename()).toMatch(/_GSTR9_upload\.json$/);
+    const json = JSON.parse(readFileSync((await j.path())!, 'utf8')) as { gstin: string };
+    expect(json.gstin).toBe('27AABCS1234F1Z5');
+  }
+});
+
+test('an old workpaper is opened and converted: settings, decisions and its source files come in', async ({ page }) => {
+  const itc = new URL('../../src/app/demo/itc/', import.meta.url);
+  const name = 'demo_2b_042025.json';
+  const file = new Uint8Array(readFileSync(new URL(name, itc)));
+  const state: SavedState = {
+    v: 1,
+    app: '0.20',
+    tab: 'itc',
+    gstin: '27AABCS1234F1Z5',
+    fy: '2025-26',
+    legal: 'Old Workpaper Co',
+    savedAt: '2026-11-20T10:00:00Z',
+    keys: {
+      jjalias: { 'ABC TRADERS': '29AAAAA0000A1Z5' },
+      'jjset:itc': { preset: 'strict' },
+      'jjnote:itc:review:27AABCS1234F1Z5:2025-26': 'check March',
+    },
+    files: [{ p: 'f0', name, kind: 'GSTR-2B', size: file.length }],
+  };
+  const wb = await addStateSheets(await simpleXlsx('Sheet1', [['a'], ['b']]), {
+    state,
+    files: [{ name, kind: 'GSTR-2B', bytes: file }],
+  });
+  const d = mkdtempSync(join(tmpdir(), 'jjold-'));
+  writeFileSync(join(d, 'ITC_Recon_old.xlsx'), wb);
+  await page.addInitScript(() => {
+    (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker = undefined;
+  });
+  await page.goto(PAGE);
+  await page.setInputFiles('#openFile', join(d, 'ITC_Recon_old.xlsx'));
+  await expect(page.locator('.cs-top')).toContainText('Old Workpaper Co');
+  await expect(page.locator('#csSaveState')).toHaveText('Unsaved changes'); // converted, not yet saved as a case file
+  await page.click('[data-go=files]');
+  await expect(page.locator('.cs-list')).toContainText(name);
+  await expect(page.locator('.cs-list')).toContainText('GSTR-2B');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csSave')]);
+  const saved = (await readCaseFile(new Uint8Array(readFileSync((await dl.path())!))))!.case;
+  expect(saved.decisions.map(x => [x.kind, x.key, x.value])).toEqual([['supplier-alias', 'ABC TRADERS', '29AAAAA0000A1Z5']]);
+  expect(saved.setup.matching.itc).toEqual({ preset: 'strict' });
+  expect(saved.notes.map(n => [n.scope, n.text])).toEqual([['itc:review', 'check March']]);
+  expect(saved.files.map(f => [f.name, f.kind, f.source])).toEqual([[name, 'GSTR-2B', 'portal']]);
 });
