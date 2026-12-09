@@ -1,0 +1,16 @@
+{
+  "name": "gst-reco-lint",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ESLint tooling, kept apart from the Loader because typescript-eslint needs the TypeScript 6 compiler API and the Loader builds with TypeScript 7",
+  "type": "module",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-import-x": "^4.16.0",
+    "eslint-import-resolver-typescript": "^4.4.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}

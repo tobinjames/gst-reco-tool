@@ -82,7 +82,7 @@ scenario(
   'Input Reco: Oct 2026 GSTR-1 / 2B and a Tally columnar purchase register (test/cases)',
   async () => {
     const dir = CASES + 'itc-synthetic-tally';
-    const def: CaseDef = JSON.parse(readFileSync(join(dir, 'case.json'), 'utf8'));
+    const def = JSON.parse(readFileSync(join(dir, 'case.json'), 'utf8')) as CaseDef;
     const { files, regs, registers } = await loadCase(dir, def);
     const r = await buildItc(
       tpl('ITC_Recon_Template.xlsx'),
@@ -111,7 +111,7 @@ scenario(
   'Annual return: the same synthetic files built into the GSTR-9 workbook, and the upload JSON',
   async () => {
     const dir = CASES + 'annual-synthetic';
-    const def: CaseDef = JSON.parse(readFileSync(join(dir, 'case.json'), 'utf8'));
+    const def = JSON.parse(readFileSync(join(dir, 'case.json'), 'utf8')) as CaseDef;
     const { files, regs, registers } = await loadCase(dir, def);
     const r = await buildWorkbook(
       tpl('GST_Annual_Return_Workbook.xlsx'),
@@ -237,7 +237,7 @@ scenario(
       bal: { books: {}, portal: {} },
     };
     const res = runFlow(inp);
-    const b2 = files.filter(f => f.kind === 'GSTR-2B' && f.json).map(f => ({ name: f.name, json: f.json }));
+    const b2 = files.filter(f => f.kind === 'GSTR-2B' && f.json).map(f => ({ name: f.name, json: f.json as unknown }));
     const raw2b = process2b(b2, fy, fyShift(fy, -1), fyShift(fy, 1), []).rows.map(x => [x.key || null, ...x.amt, ...x.info]);
     const jed = { edits: {}, manual: [] };
     const year = yearRecon(res, inp, { has2b: raw2b.length > 0, journalEdits: jed });
@@ -282,7 +282,7 @@ const revFixtures = () => {
   const g1Files = readdirSync(REV)
     .filter(f => f.startsWith('demo_rev_gstr1_'))
     .sort()
-    .map(f => ({ name: f, json: JSON.parse(readFileSync(REV + f, 'utf8')) }));
+    .map(f => ({ name: f, json: JSON.parse(readFileSync(REV + f, 'utf8')) as unknown }));
   const g1 = processGstr1(g1Files, FY, fyShift(FY, 1), []).rows;
   const tbJson = JSON.parse(readFileSync(REV + 'demo_rev_3b.json', 'utf8')) as Record<string, Record<string, number[]>>;
   const threeB: ThreeB[] = Object.entries(tbJson).map(([period, rows]) => ({
@@ -420,7 +420,7 @@ scenario(
     const g1Files = readdirSync(dir)
       .filter(f => f.startsWith('demo_rev_gstr1_'))
       .sort()
-      .map(f => ({ name: f, json: JSON.parse(readFileSync(dir + f, 'utf8')) }));
+      .map(f => ({ name: f, json: JSON.parse(readFileSync(dir + f, 'utf8')) as unknown }));
     const g1 = processGstr1(g1Files, FY, fyShift(FY, 1), []).rows;
     const { rows: reg, customers } = await withCustomers(
       g1,
@@ -494,7 +494,7 @@ for (const s of chosen) {
   const path = SNAP + s.name + '.json';
   let got: Snapshot;
   try {
-    got = JSON.parse(JSON.stringify(await s.run()));
+    got = JSON.parse(JSON.stringify(await s.run())) as Snapshot;
   } catch (e) {
     failed++;
     console.log(`✗ ${s.name}: the tool stopped with an error: ${e instanceof Error ? e.stack : e}`);
