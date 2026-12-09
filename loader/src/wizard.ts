@@ -2,7 +2,7 @@
 // hides the rest with the `offstep` class, so the cards and their logic are untouched. The old stacked page is still
 // available with ?ui=classic.
 import { esc, store } from './util';
-import { TABS, type TabId } from './tabs';
+import { TABS, TAB_NAME, type TabId } from './tabs';
 export type { TabId };
 /** what the wizard needs to know about the page to decide if a step is ready */
 export interface Ctx {
@@ -263,7 +263,6 @@ export const NEEDS: Record<TabId, Need[]> = {
   ],
 };
 const HOME = Object.fromEntries(Object.entries(TABS).map(([k, t]) => [k, t.home])) as unknown as Record<TabId, [string, string]>;
-const TAB_NAME = Object.fromEntries(Object.entries(TABS).map(([k, t]) => [k, t.name])) as Record<TabId, string>;
 const HELP = Object.fromEntries(Object.entries(TABS).map(([k, t]) => [k, t.help])) as Record<TabId, string>;
 const el = (id: string) => document.getElementById(id);
 export const noteKey = (tab: string, step: string, gstin: string, fy: string) => `jjnote:${tab}:${step}:${gstin || '-'}:${fy}`;

@@ -3,7 +3,7 @@
 import { C, SheetSpec, col, serial, writeBook } from '../xlsxbook';
 import { SheetInfo, Section, heading, how, indexSheet, instructionsSheet } from '../wpfront';
 import { LOADER_VERSION } from '../version';
-import { BUCKETS, BLOCK_LABEL, Block, INTERNAL, PORTAL_LABEL, UNMAPPED, ACC_TYPE_LABEL, bucketOf } from './types';
+import { BUCKETS, BLOCK_LABEL, Block, INTERNAL, PORTAL_LABEL, UNMAPPED, ACC_TYPE_LABEL, bucketOf, BLOCKS } from './types';
 import { HEAD_KEYS, HeadK, Result, bucketLabel, ymLabel } from './engine';
 import { FLOW_GUIDE } from './guide';
 import { EntryLink, TieOut } from './links';
@@ -40,7 +40,6 @@ export interface FlowMeta {
 }
 
 const HEADS_TXT: Record<HeadK, string> = { IGST: 'IGST', CGST: 'CGST', SGST: 'SGST', CESS: 'Cess', ALL: 'Not split by head' };
-const BLOCKS: Block[] = ['itc', 'liab', 'cash', 'fee'];
 
 export async function flowWorkbook(r: Result, meta: FlowMeta): Promise<Uint8Array> {
   // short references for every record

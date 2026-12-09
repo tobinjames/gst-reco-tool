@@ -30,7 +30,8 @@ import { demoFiles } from './demo';
 import { initTableSearch } from './tablesearch';
 import { SettingsCard } from './settings';
 import { closeHelp, initHelp } from './help';
-import { checklistHtml } from './checklist';
+import { checklistHtml, MONTHS } from './checklist';
+import { TAB_NAME } from './tabs';
 import { packEntries, packName, packZip, rememberWorkbook } from './pack';
 import { Restored, addStateSheets, applyState, packState, readSavedFiles, setStateProvider, undoState } from './state';
 import { Reader } from './xlsx';
@@ -474,7 +475,6 @@ function render() {
 }
 
 // ---------- month-wise coverage grid
-const MON = ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
 const periodsOf = (fy: string) =>
   [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(
     m => String(m).padStart(2, '0') + (m >= 4 ? fy.slice(0, 4) : String(+fy.slice(0, 4) + 1)),
@@ -555,9 +555,9 @@ function renderCoverage() {
           ${g.nonInvoice.length ? `<br><span class="warn-warn">${g.nonInvoice.length} voucher(s) with input GST have no supplier (tax set-off, refunds, adjustments between GST ledgers) and are left out (net ${inr(Math.abs(g.nonInvoice.reduce((a, x) => a + x.tax, 0)))} tax).</span>` : ''}
           <br><span class="muted">The GL has no supplier invoice number, so the voucher number is used: matching goes by supplier, amount and date.</span></div><details class="gaps" open style="margin-top:8px"><summary><b>Check the GL dump</b> <span class="muted">(which ledgers and vouchers become purchase invoices: change any of it, it is saved for this client)</span></summary><div id="glctl"></div></details>`;
     }
-    el.innerHTML = `<table class="cov"><tr><th class="cvl">Return</th>${MON.map(m => `<th class="cvh">${m}</th>`).join('')}</tr>
+    el.innerHTML = `<table class="cov"><tr><th class="cvl">Return</th>${MONTHS.map(m => `<th class="cvh">${m}</th>`).join('')}</tr>
       <tr><th class="cvl">GSTR-2B<span>${fy}</span></th>${ps.map((p, i) => (g2.has(p) ? `<td class="cv ok">✓</td>` : i > first && i < last ? `<td class="cv miss">✕</td>` : `<td class="cv na">·</td>`)).join('')}</tr></table>
-      <div class="gaps">${!loaded.length ? '<span class="warn-error">Add the GSTR-2B JSON for the month(s) you are reconciling.</span>' : gaps.length ? `<span class="warn-error">Gap in 2B months:</span> ${gaps.map(p => MON[ps.indexOf(p)]).join(', ')}` : `<span class="ok-text">2B loaded for ${loaded.map(p => MON[ps.indexOf(p)]).join(', ')}.</span>`}
+      <div class="gaps">${!loaded.length ? '<span class="warn-error">Add the GSTR-2B JSON for the month(s) you are reconciling.</span>' : gaps.length ? `<span class="warn-error">Gap in 2B months:</span> ${gaps.map(p => MONTHS[ps.indexOf(p)]).join(', ')}` : `<span class="ok-text">2B loaded for ${loaded.map(p => MONTHS[ps.indexOf(p)]).join(', ')}.</span>`}
       ${regs || glNote ? '' : ' · <span class="warn-error">Add the purchase register, or the GL dump.</span>'}</div>${glNote}${othHtml}`;
     const glHost = el.querySelector('#glctl') as HTMLElement | null;
     if (glHost && glPurch) {
@@ -617,11 +617,11 @@ function renderCoverage() {
       const cells = ps
         .map((p, i) => {
           if (i >= r.window) return `<td class="cv na" title="Not needed">·</td>`;
-          if (r.set.has(p)) return `<td class="cv ok" title="${MON[i]} ${p.slice(2)} loaded">✓</td>`;
-          missing.push(MON[i]);
+          if (r.set.has(p)) return `<td class="cv ok" title="${MONTHS[i]} ${p.slice(2)} loaded">✓</td>`;
+          missing.push(MONTHS[i]);
           return r.optional
             ? `<td class="cv opt" title="Optional - needed only to value amendments">–</td>`
-            : `<td class="cv miss" title="${MON[i]} ${p.slice(2)} missing">✕</td>`;
+            : `<td class="cv miss" title="${MONTHS[i]} ${p.slice(2)} missing">✕</td>`;
         })
         .join('');
       const got = ps.slice(0, r.window).filter(p => r.set.has(p)).length;
@@ -632,7 +632,7 @@ function renderCoverage() {
   const p9 = files.some(f => f.kind === 'GSTR-9 (portal)');
   const wbk = files.some(f => f.kind === 'Workbook');
   const outside = files.filter(f => f.fy && ![fy, ny, py].includes(f.fy) && f.kind !== 'GSTR-9 (portal)');
-  el.innerHTML = `${workpaperPanel()}<table class="cov"><tr><th class="cvl">Return</th>${MON.map(m => `<th class="cvh">${m}</th>`).join('')}<th class="cvh">Loaded</th></tr>${body}
+  el.innerHTML = `${workpaperPanel()}<table class="cov"><tr><th class="cvl">Return</th>${MONTHS.map(m => `<th class="cvh">${m}</th>`).join('')}<th class="cvh">Loaded</th></tr>${body}
     <tr><th class="cvl">GSTR-9<span>portal pre-filled JSON</span></th><td colspan="12" class="cv ${p9 ? 'ok' : 'miss'} wide">${p9 ? '✓ loaded' : '✕ not loaded — download from the GSTR-9 tile (Prepare Offline › Generate JSON file to download)'}</td><td class="cvc ${p9 ? 'full' : 'part'}">${p9 ? 1 : 0}/1</td></tr></table>
     <div class="gaps">${gaps.length ? `<span class="warn-error">Missing:</span> ${gaps.join(' · ')}` : '<span class="ok-text">All required months loaded.</span>'}
       ${files.some(f => f.kind === 'GSTR-1' && f.json?.filing_typ === 'Q') ? '<br/><span class="muted">Quarterly GSTR-1 counts for all three months of its quarter. For quarterly (QRMP) 3B filers, only quarter-end months are expected.</span>' : ''}
@@ -895,12 +895,6 @@ async function replacedBy(x: InFile): Promise<InFile[]> {
   for (const f of olds) if ((await regKind(f)) === k) out.push(f);
   return out;
 }
-const TAB_NAME: Record<Tab, string> = {
-  itc: 'Input Reco',
-  annual: 'Annual return',
-  flow: 'GST ledger flow',
-  revenue: 'Revenue reco',
-};
 /** shown at the top of the Matching settings step after a workpaper was dropped */
 function restoredHtml(): string {
   const r = restored;

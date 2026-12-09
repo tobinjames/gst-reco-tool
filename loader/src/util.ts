@@ -193,3 +193,7 @@ export const alnumKey = (s: string) =>
 export const nz = (v: unknown) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
 /** an amount for a table: an en dash when it is (nearly) zero */
 export const inrDash = (v: number) => (Math.abs(v) < 0.005 ? '–' : inr(v));
+/** month names, January first */
+export const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** the same in lower case, for reading month names out of dates and file names */
+export const MON3_LOWER = MON3.map(m => m.toLowerCase());
