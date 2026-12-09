@@ -78,15 +78,32 @@ The entry category drives the GST ledger flow; the filed-return category drives 
 
 All three can be changed in bulk with filters, and every change is in the decision log.
 
-## 5. Step 4: building documents
+## 5. Step 4: build the registers from the dump
 
-- **Purchases**: one document per voucher that touches an in-scope expense or fixed-asset account, **with or without a supplier party**. Supplier = the creditor party; without one (cash and bank expenses), the expense ledger name is shown as the supplier and the document is matched on date and amount only; GSTIN from the chart of accounts; taxable value = the expense and asset legs; tax by head = the Purchase lines of that voucher; number = voucher reference, else voucher number. All in-scope expense and asset vouchers are documents, **including those with no GST booked and those with no supplier**, so that 2B items booked without credit are found (outcome "In 2B, booked without GST"). The user can exclude documents or change their category in bulk (by ledger, party, month, amount, search).
-- **Sales**: one document per voucher that touches a sales account. Customer = the debtor party; GSTIN from the chart of accounts; category from the sales account's class unless the line's reconciliation category says otherwise; tax by head from the Sale lines.
-- Every document links back to its voucher and lines, and every voucher that produced no document is listed with the reason.
+The dump route does not feed matching directly. It **builds a sales register and a purchase register** from the vouchers and the account classes, in the same shape as an uploaded register. From there on there is one path: the built registers go through exactly the same matching, review and reports as uploaded registers. The user can view the built registers, filter them and export them to Excel.
+
+**How a voucher becomes a register line** (one line per voucher and in-scope account):
+
+| Register | The voucher has | Line |
+| --- | --- | --- |
+| Sales | Cr sales account, Dr customer (or cash / bank), Cr output GST | Date, voucher no. and reference, customer, customer GSTIN (chart of accounts), sales account, category (from the account's class), taxable value (the sales account amount), IGST / CGST / SGST / cess (the output GST lines), total |
+| Sales return | Dr sales account, Cr customer, Dr output GST | The same, as a credit note |
+| Purchases | Dr expense or fixed-asset account, Cr supplier (or cash / bank, or none), Dr input GST | Date, voucher no. and reference, supplier (party, else the expense ledger name), supplier GSTIN, account, nature (inputs / capital goods / input services from the account class), taxable value, IGST / CGST / SGST / cess (the input GST lines), total |
+| Purchase return | Cr expense account, Dr supplier, Cr input GST | The same, as a debit note |
+| Purchases, RCM | Dr expense, Cr supplier, Dr input GST, Cr RCM payable | The same, type RCM |
+
+Rules for building:
+
+1. **Every** voucher touching an in-scope sales, expense or fixed-asset account gives a line, with or without GST and with or without a party, so nothing in the books is missed (2B items booked without GST show up as "In 2B, booked without GST").
+2. A voucher with several in-scope accounts gives one line per account; the GST of the voucher is split over them in proportion to their amounts, and the lines are flagged "tax split" for review.
+3. A voucher with GST lines but no in-scope account (for example GST posted against a balance-sheet ledger) gives a line flagged "no purchase / sales account" for the user to classify or exclude.
+4. Round-off, TDS and TCS legs are shown in their own columns and kept out of taxable value.
+5. Each line links back to its voucher and all its legs; every voucher that gave no line is listed with the reason.
+6. The user can exclude lines or change their category in bulk (by ledger, party, month, amount, search); those are decisions in the log, so rebuilding the register from a corrected dump keeps them.
 
 ## 6. Step 5: matching
 
-The documents go through the same rules as register documents (`matching-rules.md`), plus the ledger-dump rules P4L and P8L, because dumps carry no supplier invoice numbers. The system also maps every 2B and GSTR-1 document to the voucher it was matched with, so the GST ledger view shows each line's 2B or GSTR-1 status.
+The built registers go through the same rules as uploaded registers (`matching-rules.md`), plus the ledger-dump rules P4L and P8L, because dumps carry no supplier invoice numbers. The system also maps every 2B and GSTR-1 document to the voucher it was matched with, so the GST ledger view shows each line's 2B or GSTR-1 status.
 
 ## 7. What exists today and what changes
 
@@ -96,7 +113,7 @@ The documents go through the same rules as register documents (`matching-rules.m
 | Ledger master optional (`Customer list` file kind) | Chart of accounts required in the Masters slot |
 | Three stores for ledger roles, revenue classes and GST account types, kept in step by `glshared.ts` | One account class per ledger in the case |
 | "Check the GL dump" panel (ledgers, voucher types, vouchers, reconcile) | Becomes steps 1 to 4 of this route, with the dashboard added |
-| Purchases only from vouchers that debit an input-tax account | All in-scope expense and asset vouchers, with or without GST |
+| Purchases only from vouchers that debit an input-tax account; dump documents fed straight into matching | A purchase and a sales register built from all in-scope vouchers, with or without GST, reviewed and exportable, then the normal register route |
 | Flow rows chosen in the GST ledger flow tab | Entry category on each GST line, shared with matching and GSTR-9 |
 
 ## 8. Decided (Tobin, 9 Dec 2026)
