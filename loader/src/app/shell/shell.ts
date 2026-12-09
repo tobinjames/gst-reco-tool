@@ -1,6 +1,16 @@
 // The new shell, opened with ?ui=case: start screen, menu, top bar with save state, Overview, Files, Set-up.
 // The old four-tab page stays the default until this one covers the same work (docs/architecture/target-structure.md, section 8).
-import { addFiles, newCase, setFileSource, setFileStatus, setSetup } from '../../case/commands';
+import {
+  addFiles,
+  decide,
+  markReviewed,
+  isReviewed,
+  undo,
+  newCase,
+  setFileSource,
+  setFileStatus,
+  setSetup,
+} from '../../case/commands';
 import { NewerCaseError } from '../../case/format';
 import { fromLegacyState } from '../../case/legacy';
 import { readSavedFiles, readState } from '../../case/state';
@@ -8,6 +18,12 @@ import type { Case } from '../../case/types';
 import { classify } from '../../engine/annual/build/classify';
 import { GSTIN_RE } from '../../lib/util';
 import { LOADER_VERSION } from '../../lib/version';
+import { createCache } from '../../case/section';
+import { derivePurchases, type PurchasesResult } from '../../engine/purchases/section';
+import { hashOf } from '../../lib/hash';
+import { loadPurchases, type Loaded } from '../purchases/load';
+import { purchasesSection } from '../purchases/section';
+import { initialUi, purchasesHtml, type PurchasesUi } from '../purchases/view';
 import { caseFileName, readCaseFile, writeCaseFile } from '../../io/casefile';
 import { caseId, clearDraft, listDrafts, readDraft, writeDraft } from '../../io/draft';
 import { takeCaseLock } from '../../io/lock';
@@ -30,6 +46,15 @@ interface State {
   messages: string[];
   saver: Saver;
   releaseLock: () => void;
+  /** classified files by content hash (so a file is read once) */
+  parsed: Map<string, InFile>;
+  pur: {
+    ui: PurchasesUi;
+    loaded: Loaded | null;
+    loadedKey: string;
+    result: PurchasesResult | null;
+    cache: ReturnType<typeof createCache<ReturnType<typeof purchasesSection.inputs>, PurchasesResult>>;
+  };
 }
 const S: State = {
   c: null,
@@ -40,6 +65,8 @@ const S: State = {
   messages: [],
   saver: createSaver(),
   releaseLock: () => undefined,
+  parsed: new Map(),
+  pur: { ui: initialUi(), loaded: null, loadedKey: '', result: null, cache: createCache(hashOf, derivePurchases) },
 };
 const root = () => document.getElementById('caseApp')!;
 const now = () => new Date().toISOString();
@@ -155,6 +182,8 @@ async function openCase(c: Case, bytes: Map<string, Uint8Array>, fresh: boolean,
   S.bytes = bytes;
   S.screen = 'overview';
   S.messages = [];
+  S.parsed = new Map();
+  S.pur = { ui: initialUi(), loaded: null, loadedKey: '', result: null, cache: createCache(hashOf, derivePurchases) };
   S.save =
     save === 'unsaved' ? { kind: 'unsaved' } : fresh ? { kind: 'new' } : { kind: 'saved', at: clock(), how: 'opened from file' };
   render();
@@ -165,6 +194,7 @@ function change(fn: (c: Case) => Case) {
   S.c = fn(S.c);
   S.save = { kind: 'unsaved' };
   render();
+  if (S.screen === 'purchases') void refreshPurchases();
 }
 async function autosave() {
   if (S.c && !S.readOnly && S.save.kind === 'unsaved') await writeDraft(S.c, now());
@@ -196,6 +226,7 @@ async function addPicked(list: File[]) {
         continue;
       }
       S.bytes.set(y.hash, y.raw ?? bytes);
+      S.parsed.set(y.hash, y);
       refs.push(refOf(y));
     }
   }
@@ -217,7 +248,9 @@ function render() {
           : `<h2>${S.screen}</h2><p class="muted">This section comes in a later step.</p>`;
   root().innerHTML = `<div class="cs-app">${topBarHtml(c, S.save, S.readOnly)}${menuHtml(S.screen)}<main class="cs-main">${body}</main></div>`;
   const el = root();
-  el.querySelectorAll<HTMLElement>('[data-go]').forEach(b => (b.onclick = () => ((S.screen = b.dataset.go as Screen), render())));
+  el.querySelectorAll<HTMLElement>('[data-go]').forEach(
+    b => (b.onclick = () => ((S.screen = b.dataset.go as Screen), render(), S.screen === 'purchases' && void refreshPurchases())),
+  );
   (document.getElementById('csSave') as HTMLButtonElement).onclick = () => void save(false);
   (document.getElementById('csExport') as HTMLButtonElement).onclick = () => void save(true);
   (document.getElementById('csClose') as HTMLButtonElement).onclick = () => {
@@ -241,4 +274,63 @@ function render() {
   if (preset)
     preset.onchange = () =>
       change(x => setSetup(x, { matching: { ...x.setup.matching, itc: { preset: preset.value } } }, BY, now()));
+  if (S.screen === 'purchases') wirePurchases(el);
+}
+
+/** read the files and derive Purchases when the screen opens or the files change; decisions only re-derive */
+async function refreshPurchases() {
+  const c = S.c;
+  if (!c) return;
+  const key = hashOf(c.files.filter(f => f.status === 'confirmed').map(f => [f.hash, f.source]));
+  if (key !== S.pur.loadedKey) {
+    S.pur.loadedKey = key;
+    S.pur.loaded = await loadPurchases(c, S.bytes, S.parsed, parsePdf);
+  }
+  const p = S.pur.loaded?.parsed;
+  S.pur.result = p ? S.pur.cache.get(purchasesSection.inputs(c, p)).r : null;
+  if (S.screen === 'purchases' && S.c === c) renderBody();
+}
+function renderBody() {
+  const c = S.c;
+  const main = root().querySelector('.cs-main');
+  if (!c || !main) return;
+  main.innerHTML = purchasesHtml(c, S.pur.result, S.pur.ui, S.pur.loaded?.problems ?? [], S.pur.loaded?.warnings ?? []);
+  wirePurchases(root());
+}
+function wirePurchases(el: HTMLElement) {
+  const ui = S.pur.ui;
+  const again = () => renderBody();
+  const month = document.getElementById('pcMonth') as HTMLSelectElement | null;
+  if (month) month.onchange = () => ((ui.month = month.value), (ui.limit = 200), again());
+  const rev = document.getElementById('pcReview');
+  if (rev)
+    rev.onclick = () =>
+      change(x =>
+        markReviewed(x, 'purchases', ui.month || undefined, !isReviewed(x, 'purchases', ui.month || undefined), BY, now()),
+      );
+  el.querySelectorAll<HTMLElement>('[data-drill]').forEach(
+    b =>
+      (b.onclick = () => {
+        const f = JSON.parse(b.dataset.drill!) as { status?: string[]; gstin?: string };
+        ui.status = f.status ?? null;
+        ui.gstin = f.gstin ?? null;
+        ui.limit = 200;
+        again();
+      }),
+  );
+  const clear = document.getElementById('pcClear');
+  if (clear) clear.onclick = () => ((ui.status = null), (ui.gstin = null), again());
+  const search = document.getElementById('pcSearch') as HTMLInputElement | null;
+  if (search) search.onchange = () => ((ui.search = search.value), again());
+  const more = document.getElementById('pcMore');
+  if (more) more.onclick = () => ((ui.limit += 400), again());
+  el.querySelectorAll<HTMLSelectElement>('[data-act]').forEach(
+    sel =>
+      (sel.onchange = () =>
+        sel.value &&
+        change(x => decide(x, { section: 'purchases', kind: sel.value as 'keep-apart', key: sel.dataset.act! }, BY, now()))),
+  );
+  el.querySelectorAll<HTMLElement>('[data-undo]').forEach(
+    b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),
+  );
 }
