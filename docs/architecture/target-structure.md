@@ -35,6 +35,8 @@ lib/        money, dates, FY, names, escaping          ─┘
 | --- | --- | --- |
 | `src/lib/` | amounts, Indian number format, dates and FY maths, quarters, name normalisation, GSTIN checks, escaping | `util.ts`, `quarters.ts`, parts of `register.ts`, `suppliers.ts` |
 | `src/engine/parse/` | GSTR-1, 2B, 3B PDF, portal GSTR-9, 8A, portal ledgers, registers, GL dumps, Zoho, ERPNext GL, file detection and grading | `gstr1.ts`, `gstr2b.ts`, `gstr3b.ts`, `portal9.ts`, `check8a.ts`, `flow/portal.ts`, `register.ts`, `flow/books.ts`, `zoho.ts`, `detect.ts` |
+| `src/engine/rules/` | the rule catalogue as code: one entry per rule code (P1, S7, T3...) with its function, defaults and the presets; `pair()` runs the enabled entries in order and stamps each pair with its code | `recon.ts` `pair`, `MATCH_PRESETS`, `gstr9cat.ts` defaults |
+| `src/engine/books/` | the ledger-dump route: account classes, entry and reconciliation categories, books dashboard, documents from vouchers | `glpurchases.ts`, `glshared.ts`, `revenue/ledgers.ts`, parts of `flow/books.ts` |
 | `src/engine/purchases/` | 2B vs books matching, suppliers, URD, GSTR-9 categories, reversals, Rule 42, ITC summary vs 3B, purchases from GL | `recon.ts` (purchase half), `suppliers.ts`, `gstr9cat.ts`, `reversals.ts`, `glpurchases.ts` |
 | `src/engine/sales/` | books vs GSTR-1 vs 3B, customers, B2C by month, categories, sales from GL | `revenue/engine.ts`, `revenue/customers.ts`, `revenue/ledgers.ts`, `recon.ts` (sales half) |
 | `src/engine/ledgers/` | flow statements, year comparison, ITC three ways, journals, closing | `flow/engine.ts`, `flow/year.ts`, `flow/itc3.ts`, `flow/types.ts` |

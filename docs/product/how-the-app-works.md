@@ -81,9 +81,9 @@ For both kinds:
 ## 5. Set-up (once per client, used everywhere)
 
 - Client details, filing frequency (monthly or quarterly).
-- Books source: register, or GL dump with ledger roles. Column mapping is asked only for a layout the tool has not seen for this client.
+- Books source, chosen separately for purchases and for sales: the register, or the ledger dump with the chart of accounts (see `books-from-ledger-dump.md`). Never switched automatically. Column mapping is asked only for a layout the tool has not seen for this client.
 - Ledger roles and GST accounts: one list, used by Purchases, Sales and GST ledgers. (Today the same choices are kept three times and can disagree.)
-- Matching rules: a preset (Standard by default), with tolerances and date window under "Advanced". One set for the case; a section may override only where the rule is genuinely different, and the override is shown on that section's status line.
+- Matching rules (catalogue in `matching-rules.md`): a preset (Standard by default), with tolerances and date window under "Advanced". One set for the case; a section may override only where the rule is genuinely different, and the override is shown on that section's status line.
 
 Options appear in Set-up and nowhere else. Section screens do not carry settings.
 
