@@ -37,7 +37,7 @@ The app has a fixed left-hand menu inside a case. The order follows the work.
 Before a case is open, the start screen offers exactly two things: **Open a case file** and **Start a new case** (GSTIN and year). The four "what do you want to do" tabs go away.
 
 ### Overview: the month grid
-Rows are April to March. Columns are the inputs (GSTR-1, GSTR-2B, GSTR-3B, purchase books, sales books, portal ledgers) and the results (Purchases, Sales). Each cell shows one of: missing, loaded, needs a look (with a count), reviewed. Clicking a results cell opens that section on that month. This is how monthly reconciliation is navigated.
+Rows are April to March, then the next year's April to November under a separator ("Next year, for GSTR-9"). Columns are the inputs (GSTR-1, GSTR-2B, GSTR-3B, purchase books, sales books, portal ledgers) and the results (Purchases, Sales). Each cell shows one of: missing, loaded, needs a look (with a count), reviewed. Clicking a results cell opens that section on that month. This is how monthly reconciliation is navigated.
 
 ### Every section looks the same
 1. **Status line**: ready / needs files (with what is missing and where to get it) / up to date / out of date (inputs changed since last look).
@@ -55,7 +55,8 @@ Rule: **GST portal files go into one upload, and the tool identifies them. Books
 **GST portal upload** (one drop area, many files at once): GSTR-1 (JSON or ZIP), GSTR-2B (JSON), GSTR-3B (PDF), electronic credit ledger, electronic cash ledger, liability register (Excel or CSV), GSTR-9 auto-drafted and Table 8A (JSON). Each file is listed with what it is and the months it covers.
 
 - A file that is not a recognisable portal download is refused with the reason and, if it looks like a books file, "put it in the Purchase register slot" (or whichever fits). Nothing is accepted on a guess.
-- A portal file of another GSTIN, or outside the case year, is refused.
+- A portal file of another GSTIN, or outside the case period, is refused. The case period is the FY plus the next year's April to November.
+- **Next-year returns** (GSTR-1, GSTR-3B and GSTR-2B, April to November of the next year) are uploaded into the same case. They are kept apart from the year's own months and used only for GSTR-9: Table 8A/8C from 2B and 3B, Tables 10, 11, 12 and 13, and the checks on them. Following the ICAI guide (returns filed up to 30 November), the tables count the April to October periods. November is loaded and shown, but not counted, and the tool says so on the file.
 - **Portal files are permanent**: a second file for a month already loaded is refused, unless the user chooses "Replace" and gives a reason (kept in history).
 
 **Books slots** (each with "how to export this" from Tally, Zoho or Excel):
@@ -145,7 +146,18 @@ Files in hand: 12 GSTR-2B JSON, 12 GSTR-1 JSON, 12 GSTR-3B PDF, purchase registe
 | Client checklist page and client pack zip | Overview month grid; the case file is the pack |
 | Choices kept in the browser and copied into workpapers | Decisions in the case, with a Decision log |
 
-## 12. Open questions for Tobin
+## 12. Later phase (agreed, not in this build)
+
+Tobin, 9 Dec 2026: these come after the restructure.
+
+1. Carry forward into the next year's case: party mappings, ledger classes, GSTIN-to-customer links, URD tags, rule settings.
+2. Reviewer sign-off per month, with a month lock and "changed after review" for later changes.
+3. Materiality threshold: differences under a set amount accepted automatically and logged.
+4. Monthly reviewer pack: open exceptions, decisions (who and why), sign-off status.
+5. One case model shared with the monthly filing tool.
+6. Parallel pilot of two or three real clients on the new screens against the current tool, with anonymised files kept outside the public repo.
+
+## 13. Open questions for Tobin
 
 1. Is one case per GSTIN per FY right, or do some clients need several GSTINs in one case?
 2. Should the case file carry the source files (simplest, but larger: a big client's GL dump may push the file to tens of MB), or only the reconciled data with the source files kept beside it in a folder?
