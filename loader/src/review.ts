@@ -397,8 +397,9 @@ export class Review {
     const m = new Map<string, any>();
     const marks = this.side === 'purchases' ? this.d().rcm : undefined;
     for (const x of items) {
-      // documents not compared stay out of this view, except those of a supplier tagged as unregistered (so the tag can be removed)
-      if (x.group === 'nc' && !(x.code === 'URD' || x.code === 'URDN')) continue;
+      // purchases: a supplier whose invoices are all "not compared" (no GST charged, RCM, imports) is listed too, so it can be tagged
+      // as unregistered; on the sales side such documents stay out of this view
+      if (x.group === 'nc' && !(this.side === 'purchases' && x.bIds.length)) continue;
       const k = x.gstin || x.name || '(none)';
       const s = m.get(k) || {
         gstin: x.gstin,
@@ -413,7 +414,16 @@ export class Review {
         ur: 0,
         diffDocs: 0,
         urd: '' as UrdMark | '',
+        /** documents that take part in the comparison */
+        cmp: 0,
       };
+      if (x.group === 'nc') {
+        // not compared: listed (to tag it), but not counted in the comparison totals
+        if (!s.name) s.name = x.name;
+        if (marks) s.urd = urdMarkOf(marks, s.gstin, s.name);
+        m.set(k, s);
+        continue;
+      }
       if (x.bno) {
         s.nb += x.bIds.length || 1;
         s.bTx += x.bTx ?? 0;
@@ -424,6 +434,7 @@ export class Review {
         s.rTx += x.rTx ?? 0;
         s.rTax += x.rTax ?? 0;
       }
+      s.cmp++;
       if (x.group === 'books') s.ub++;
       if (x.group === 'ret') s.ur++;
       if (x.group === 'diff') s.diffDocs++;
@@ -437,13 +448,15 @@ export class Review {
         dTx = r2(s.bTx - s.rTx);
       const status = s.urd
         ? 'Unregistered'
-        : !s.nr
-          ? 'Only in books'
-          : !s.nb
-            ? 'Only in return'
-            : Math.abs(dTax) <= tol && Math.abs(dTx) <= tol
-              ? 'Agrees'
-              : 'Differs';
+        : !s.cmp
+          ? 'Not compared'
+          : !s.nr
+            ? 'Only in books'
+            : !s.nb
+              ? 'Only in return'
+              : Math.abs(dTax) <= tol && Math.abs(dTx) <= tol
+                ? 'Agrees'
+                : 'Differs';
       return { ...s, bTx: r2(s.bTx), rTx: r2(s.rTx), bTax: r2(s.bTax), rTax: r2(s.rTax), dTax, dTx, status };
     });
   }
@@ -968,7 +981,7 @@ export class Review {
           <button class="link" id="rvClear">Clear filters</button></div></div>`
         : `<div class="rv-filters"><div class="row">
           <label class="grow">Search<input data-f="q" value="${esc(f.q)}" placeholder="name or GSTIN"/></label>
-          <label>Status<select data-f="supStatus"><option value="">All</option>${['Agrees', 'Differs', 'Only in books', 'Only in return'].map(s => `<option value="${s}" ${s === f.supStatus ? 'selected' : ''}>${s.replace('return', L.ret)}</option>`).join('')}</select></label>
+          <label>Status<select data-f="supStatus"><option value="">All</option>${['Agrees', 'Differs', 'Only in books', 'Only in return', 'Unregistered', 'Not compared'].map(s => `<option value="${s}" ${s === f.supStatus ? 'selected' : ''}>${s.replace('return', L.ret)}</option>`).join('')}</select></label>
           <label>Tax diff at least ₹<input type="number" min="0" data-f="minDiff" value="${f.minDiff || ''}" style="min-width:0;width:110px"/></label>
           <label class="tg"><input type="checkbox" data-f="supUnmatched" ${f.supUnmatched ? 'checked' : ''}/> Has unmatched documents</label>
           <label class="tg"><input type="checkbox" data-f="diffOnly" ${f.diffOnly ? 'checked' : ''}/> Not agreeing only</label>
