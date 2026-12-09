@@ -127,12 +127,12 @@ export function packState(tab: TabId, gstin: string, fy: string, savedAt: string
 }
 
 // ------------------------------------------------------------------ writing the hidden sheets
-const b64 = (u: Uint8Array) => {
+export const b64 = (u: Uint8Array) => {
   let s = '';
   for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
   return btoa(s);
 };
-const unb64 = (s: string) => {
+export const unb64 = (s: string) => {
   const bin = atob(s);
   const u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
@@ -152,11 +152,9 @@ function sheetXml(note: string, parts: string[]) {
 
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 /** add (or replace) the two hidden sheets in a finished .xlsx */
-export async function addStateSheets(bytes: Uint8Array, pack: { state: SavedState; files: PackFile[] }): Promise<Uint8Array> {
+/** add hidden sheets holding text (chunked into cells) to a workbook: [sheet name, note for people, data] */
+export async function addHiddenSheets(bytes: Uint8Array, sheets: [string, string, string][]): Promise<Uint8Array> {
   const z = await JSZip.loadAsync(bytes);
-  const inner = new JSZip();
-  pack.state.files.forEach((f, i) => inner.file(f.p, pack.files[i].bytes));
-  const filesB64 = pack.files.length ? b64(await inner.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })) : '';
   let wb = await z.file('xl/workbook.xml')!.async('string');
   let rels = await z.file('xl/_rels/workbook.xml.rels')!.async('string');
   let ct = await z.file('[Content_Types].xml')!.async('string');
@@ -165,18 +163,6 @@ export async function addStateSheets(bytes: Uint8Array, pack: { state: SavedStat
       .map(m => m[0])
       .find(r => r.includes(`Id="${rid}"`))
       ?.match(/Target="([^"]+)"/)?.[1];
-  const sheets: [string, string, string][] = [
-    [
-      STATE_SHEET,
-      'Saved by the James & James GST Reco Loader: your settings and choices, read back when this workbook is dropped into the Loader. Do not edit.',
-      JSON.stringify(pack.state),
-    ],
-    [
-      FILES_SHEET,
-      'Saved by the James & James GST Reco Loader: the source files of this workpaper (zip, base64), so it can be dropped back alone. Do not edit.',
-      filesB64,
-    ],
-  ];
   for (const [name, note, data] of sheets) {
     const xml = sheetXml(note, chunks(data));
     const tag = [...wb.matchAll(/<sheet\b[^>]*\/>/g)].map(m => m[0]).find(t => t.includes(`name="${name}"`));
@@ -214,9 +200,26 @@ export async function addStateSheets(bytes: Uint8Array, pack: { state: SavedStat
   z.file('[Content_Types].xml', ct);
   return z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
+export async function addStateSheets(bytes: Uint8Array, pack: { state: SavedState; files: PackFile[] }): Promise<Uint8Array> {
+  const inner = new JSZip();
+  pack.state.files.forEach((f, i) => inner.file(f.p, pack.files[i].bytes));
+  const filesB64 = pack.files.length ? b64(await inner.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })) : '';
+  return addHiddenSheets(bytes, [
+    [
+      STATE_SHEET,
+      'Saved by the James & James GST Reco Loader: your settings and choices, read back when this workbook is dropped into the Loader. Do not edit.',
+      JSON.stringify(pack.state),
+    ],
+    [
+      FILES_SHEET,
+      'Saved by the James & James GST Reco Loader: the source files of this workpaper (zip, base64), so it can be dropped back alone. Do not edit.',
+      filesB64,
+    ],
+  ]);
+}
 
 // ------------------------------------------------------------------ reading them back
-async function joined(rd: Reader, sheet: string) {
+export async function joined(rd: Reader, sheet: string) {
   const parts: [number, string][] = [];
   for (const [ref, c] of await rd.sheet(sheet)) {
     const [r, col] = rc(ref);
