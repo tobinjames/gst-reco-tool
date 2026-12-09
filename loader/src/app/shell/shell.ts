@@ -9,13 +9,14 @@ import {
   undo,
   newCase,
   setFileSource,
+  setDecision,
   setFileStatus,
   setSetup,
 } from '../../case/commands';
 import { NewerCaseError } from '../../case/format';
 import { fromLegacyState } from '../../case/legacy';
 import { readSavedFiles, readState } from '../../case/state';
-import type { Case, SectionId } from '../../case/types';
+import type { Case, DecisionKind, SectionId } from '../../case/types';
 import { classify } from '../../engine/annual/build/classify';
 import { GSTIN_RE, esc } from '../../lib/util';
 import { LOADER_VERSION } from '../../lib/version';
@@ -473,6 +474,25 @@ function wireSection(el: HTMLElement, id: SectionKey) {
   el.querySelectorAll<HTMLElement>('[data-undo]').forEach(
     b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),
   );
+  wireDecisions(el);
+}
+type DecAttr = { section: SectionId; kind: DecisionKind; key: string; value?: unknown };
+/** controls that record a decision: a select (an empty choice takes the decision back) or a button (its own value; null takes it back) */
+function wireDecisions(el: HTMLElement) {
+  el.querySelectorAll<HTMLElement>('[data-dec]').forEach(node => {
+    const d = JSON.parse(node.dataset.dec!) as DecAttr;
+    const record = (value: unknown) =>
+      change(x => setDecision(x, { section: d.section, kind: d.kind, key: d.key }, value, BY, now()));
+    if (node instanceof HTMLSelectElement) node.onchange = () => record(node.value === '' ? null : node.value);
+    else node.onclick = () => record(d.value === undefined ? null : d.value);
+  });
+  el.querySelectorAll<HTMLElement>('[data-alias-ok]').forEach(b => {
+    b.onclick = () => {
+      const key = b.dataset.aliasOk!;
+      const pick = [...el.querySelectorAll<HTMLSelectElement>('[data-alias-pick]')].find(s => s.dataset.aliasPick === key);
+      if (pick?.value) change(x => setDecision(x, { section: 'purchases', kind: 'supplier-alias', key }, pick.value, BY, now()));
+    };
+  });
 }
 
 function wireReview(el: HTMLElement) {
