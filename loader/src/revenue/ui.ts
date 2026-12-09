@@ -31,6 +31,8 @@ import {
 import { ACC_TYPE_LABEL, AccType } from '../flow/types';
 import { accountsOf } from '../flow/books';
 import { AccMap, effectiveAccMap } from '../glpurchases';
+import { mountGlControl } from '../glctl-ui';
+import { glApi, glVm, readCtl } from '../glshared';
 import { GlResult, REV_CLASSES, REV_CLASS_LABEL, RevClass, glDocs } from './ledgers';
 import { ITEMS_SHEET, RevAudit, readItemsSheet, revenueWorkbook } from './workbook';
 import { REV_GUIDE } from './guide';
@@ -329,7 +331,11 @@ export class RevenueTab {
     }
     const bookFiles = c.files.filter(f => f.kind === 'Books ledger' && f.books).map(f => f.books!);
     this.gl = bookFiles.length
-      ? glDocs(bookFiles, this.cls, c.fy, { acc: this.accSaved(c), master: c.files.flatMap(f => f.master ?? []) })
+      ? glDocs(bookFiles, this.cls, c.fy, {
+          acc: this.accSaved(c),
+          master: c.files.flatMap(f => f.master ?? []),
+          ctl: readCtl(c.gstin || ''),
+        })
       : null;
     if (reg && reg.length) {
       this.source = 'register';
@@ -489,6 +495,8 @@ export class RevenueTab {
     else
       html +=
         '<p class="muted">Add the sales register (preferred), or a day book / GL dump if there is no proper sales register.</p>';
+    if (this.gl)
+      html += `<details class="gaps" open style="margin-top:8px"><summary><b>Check the GL dump</b> <span class="muted">(which ledgers and vouchers become sales: the same choices as on Input Reco, so a change here changes both tabs)</span></summary><div id="glctl"></div></details>`;
     if (this.gl) {
       const ls = this.gl.ledgers.filter(l => this.showAllLedgers || l.guess || this.cls[l.name]);
       const opts = (cur: string) =>
@@ -559,6 +567,24 @@ export class RevenueTab {
     html += this.guide(['tally', 'zoho', 'other'], 'How to export the sales register, day book or ledgers');
     const box = $('rvBooks');
     box.innerHTML = html;
+    const glHost = box.querySelector('#glctl') as HTMLElement | null;
+    if (glHost && this.gl) {
+      const src = {
+        gstin: c.gstin || '',
+        fy: c.fy,
+        books: c.files.filter(f => f.kind === 'Books ledger' && f.books).map(f => f.books!),
+        master: c.files.flatMap(f => f.master ?? []),
+      };
+      mountGlControl(
+        glHost,
+        'gl',
+        glVm(src, 'sales', { cls: this.cls }),
+        glApi(src, () => {
+          this.reload();
+          this.refresh();
+        }),
+      );
+    }
     const setCls = (name: string, v: RevClass) => {
       const old = this.cls[name];
       this.cls[name] = v;
