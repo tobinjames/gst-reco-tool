@@ -10,7 +10,12 @@ Status: draft 9 Dec 2026, from Tobin's description in the project thread. Some c
 
 ## 2. Step 1: classify the accounts
 
-Every ledger in the chart of accounts gets one class. The tool proposes a class from the group (Sales Accounts, Purchase Accounts, Direct and Indirect Expenses, Fixed Assets, Duties and Taxes, Sundry Debtors and Creditors, Bank, Cash...) and the name; the user confirms, with filters and bulk change.
+The chart of accounts can come from any software (Tally, Zoho, ERPNext, Excel). The user maps its columns once per client (ledger name, group or account type, parent group, GSTIN, state), the same way registers are mapped today.
+
+Classification is confirmed in two passes:
+
+1. **Groups**: the tool lists every group in the chart of accounts with the class it proposes (Sales Accounts = sales, Purchase Accounts and Direct / Indirect Expenses = expense, Fixed Assets = fixed asset, Duties and Taxes = GST account by name, Sundry Debtors / Creditors = party, Bank and Cash = not in scope...). The user confirms or changes each group.
+2. **Ledgers**: every ledger takes its group's class, and the tool shows where it has taken something different from its name (for example "Output IGST" under Duties and Taxes = GST output IGST; "Interest received" under Indirect Incomes = other income). The user confirms the list and changes any ledger, singly or in bulk.
 
 | Class | Used for |
 | --- | --- |
@@ -52,11 +57,11 @@ Every line posted to a GST account gets an **entry category**, proposed from the
 | Sale | Output tax on a sale |
 | Sale return / credit note | Output tax reduced |
 | Tax payment (cash) | Deposit or payment from the cash ledger |
-| Set-off | ITC used against output tax |
+| Set-off | ITC used against output tax, and every journal that moves GST between GST accounts (including year-end transfers) |
 | ITC reversal / reclaim | Rule-based reversal or reclaim |
 | Refund | Refund claimed or received |
 | Interest / late fee / penalty | Charged or paid |
-| Opening / adjustment | Opening balance or year-end adjustment |
+| Opening / adjustment | Opening balance |
 | Other | Not GST-related; excluded with a reason |
 
 ## 4a. Three layers of classification
@@ -99,8 +104,5 @@ The documents go through the same rules as register documents (`matching-rules.m
 1. Purchase documents include vouchers without a supplier; the user can exclude them or change their category in bulk.
 2. GSTR-9 treatment is a separate category from the filed-return category: auto-filled, changeable by the user.
 3. Unclassified ledgers do not block anything; work can be saved at any time.
-
-## 9. Open questions
-
-1. Journals that move GST between accounts (for example a year-end ITC transfer): default entry category "Opening / adjustment", or ask for each one?
-2. Does the chart of accounts always come from Tally (List of Accounts with groups), or also from Zoho and ERPNext?
+4. Journals moving GST between GST accounts, year-end transfers included, are "Set-off".
+5. The chart of accounts can come from any software: the user maps its columns, then confirms the group classes and the ledger classes the tool has taken.
