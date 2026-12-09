@@ -71,3 +71,33 @@ test('a second tab on the same case is read-only', async ({ context }) => {
   await expect(b.locator('#csSave')).toBeDisabled();
   await expect(a.locator('#csSave')).toBeEnabled();
 });
+
+test('purchases: summary, exceptions, a decision, undo, review, saved in the case file', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  const tile = (label: string) => page.locator('.cs-tile', { hasText: label });
+  await expect(tile('Documents').locator('b')).toHaveText('25', { timeout: 30_000 });
+  await expect(tile('Matched').first().locator('b')).toHaveText('23');
+  await expect(page.locator('.cs-status')).toContainText('need a look');
+  // an exception drills to its items
+  await tile('In books, not in 2B').click();
+  await expect(page.locator('.cs-list').last().locator('tr')).toHaveCount(2); // header + the one item
+  // a decision through the case: it shows in the list of decisions and the row says so; undo takes it out
+  await page.locator('select[data-act]').first().selectOption('ineligible');
+  await expect(page.locator('[data-undo]')).toHaveCount(1);
+  await expect(page.locator('.tag', { hasText: 'ineligible' })).toBeVisible();
+  await page.click('[data-undo]');
+  await expect(page.locator('[data-undo]')).toHaveCount(0);
+  await page.locator('select[data-act]').first().selectOption('keep-apart');
+  await page.click('#pcReview');
+  await expect(page.locator('.cs-status')).toContainText('Reviewed');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csSave')]);
+  const saved = (await readCaseFile(new Uint8Array(readFileSync((await dl.path())!))))!.case;
+  expect(saved.decisions.filter(d => !d.undoes).map(d => d.kind)).toEqual(['ineligible', 'keep-apart']);
+  expect(saved.decisions.some(d => d.undoes)).toBe(true);
+  expect(saved.reviews.at(-1)?.reviewed).toBe(true);
+});
