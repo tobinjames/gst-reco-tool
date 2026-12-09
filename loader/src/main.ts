@@ -15,7 +15,7 @@ import {
   typeChoosable,
 } from './build';
 import { linesFromItems, parse3b } from './gstr3b';
-import { esc, fyShift, inr, store } from './util';
+import { esc, fyShift, inr, nowTxt, store } from './util';
 import { step, withProgress } from './progress';
 import { generate9 } from './gen9';
 import { readDash9, dash9Html, wireDash9 } from './dash9';
@@ -1742,11 +1742,6 @@ const revenue = new RevenueTab(() => ({
 }));
 
 // what a workbook carries besides the tab's own settings: register mappings and defaults, supplier names, the source files
-const nowTxt = () => {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
-};
 setStateProvider(t => {
   const act = activeFiles(null); // ignored files are saved too, with the list of what the tab ignores
   // the settings in use, also when they are the standard ones (so a workpaper looks the same on another PC)

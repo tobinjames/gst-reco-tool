@@ -94,11 +94,7 @@ export const col = (i: number) => {
   }
   return s;
 };
-/** dd-mm-yyyy → Excel date serial */
-export const serial = (d: string) => {
-  const m = d.match(/^(\d{2})-(\d{2})-(\d{4})$/);
-  return m ? Math.round((Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000) : null;
-};
+export { serial } from './util';
 
 /** Excel refuses (and "repairs") a cell with more than 32,767 characters */
 const MAX_CELL = 32000;

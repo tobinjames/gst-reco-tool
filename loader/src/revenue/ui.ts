@@ -9,7 +9,9 @@ import type { MatchOptions } from '../recon';
 import { Reader } from '../xlsx';
 import { readRows } from '../integrity';
 import { msHtml, wireMs, chipsHtml, wireFpop, filtersOpen, setFiltersOpen, filtToggleHtml, MsUi, num } from '../multiselect';
-import { RawRow, Warn, esc, fyShift, inr, keepScroll, r2, store } from '../util';
+import { esc, fyShift, inr, inrDash, keepScroll, nowTxt, r2, RawRow, store, Warn } from '../util';
+
+const fmt = inrDash;
 import {
   CATS,
   Item,
@@ -52,11 +54,6 @@ import { DEFAULT_MATCH } from '../recon';
 import { collectNotes } from '../wizard';
 
 const $ = (id: string) => document.getElementById(id)! as any;
-const fmt = (v: number) => (Math.abs(v) < 0.005 ? '–' : inr(v));
-const nowTxt = () => {
-  const d = new Date();
-  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
 const PICKABLE = REASONS.filter(r => r.code !== 'MATCHED');
 
 export interface RevCtx {

@@ -2,13 +2,8 @@
 // (Tally Ledger Vouchers, Zoho Account Transactions, Zoho Manual Journals, any "Date · Particulars · Vch type · Debit · Credit" layout), pick the GST accounts by name.
 import { AccHead, AccType, BookFile, BookLine, Head } from './types';
 import { ddmmyyyy } from './portal';
-import { r2 } from '../util';
+import { low, r2, txt } from '../util';
 
-const txt = (v: any) =>
-  String(v ?? '')
-    .replace(/\s+/g, ' ')
-    .trim();
-const low = (v: any) => txt(v).toLowerCase();
 const key = (v: any) =>
   low(v)
     .replace(/[\s_.]+/g, ' ')

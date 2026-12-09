@@ -49,22 +49,19 @@ import { EntryLink, TieOut, buildLinks } from './links';
 import { processGstr1 } from '../gstr1';
 import { process2b } from '../gstr2b';
 import { msHtml, wireMs, chipsHtml, wireFpop, filtersOpen, setFiltersOpen, filtToggleHtml, MsUi, num } from '../multiselect';
-import { esc, fyShift, inr, keepScroll, r2, store } from '../util';
+import { esc, fyShift, inrDash, keepScroll, nowTxt, r2, store } from '../util';
+
+const fmt = inrDash;
 import { FLOW_GUIDE } from './guide';
 import { readTable } from '../register';
 import { Settings, describe } from '../settings';
 import { meter, ranked, stackedBars, statusLine, tile, short } from '../dash';
 import { collectNotes } from '../wizard';
 
-const fmt = (v: number) => (Math.abs(v) < 0.005 ? '–' : inr(v));
 const $ = (id: string) => document.getElementById(id)! as any;
 const HK_TXT: Record<HeadK, string> = { IGST: 'IGST', CGST: 'CGST', SGST: 'SGST', CESS: 'Cess', ALL: 'Not split' };
 const BLOCKS: Block[] = ['itc', 'liab', 'cash', 'fee'];
 const ACC_TYPES = Object.keys(ACC_TYPE_LABEL) as AccType[];
-const nowTxt = () => {
-  const d = new Date();
-  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
 
 interface AccState extends AccMapEntry {
   confirmed?: boolean;

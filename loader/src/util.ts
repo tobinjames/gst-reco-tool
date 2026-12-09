@@ -147,3 +147,49 @@ export async function sha1(bytes: Uint8Array) {
     .map(b => b.toString(16).padStart(2, '0'))
     .join('');
 }
+
+// ---- small helpers that were copied into several modules (WP8): one copy each, here
+/** a document number reduced to letters and digits in upper case: "inv/26-27/0045" becomes "INV26270045" */
+export const normNo = (s: unknown) =>
+  String(s ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+/** days since 1970 of a dd-mm-yyyy date, NaN when it is not one */
+export const dayNo = (d: string) => {
+  const m = String(d).match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) / 86400000 : NaN;
+};
+/** Excel date serial of a dd-mm-yyyy date, null when it is not one */
+export const serial = (d: string) => {
+  const m = d.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  return m ? Math.round((Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000) : null;
+};
+/** now as dd-mm-yyyy hh:mm, local time */
+export const nowTxt = () => {
+  const d = new Date();
+  return `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+/** text with every run of white space made one space, and trimmed */
+export const txt = (v: unknown) =>
+  String(v ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+/** the same, in lower case */
+export const low = (v: unknown) => txt(v).toLowerCase();
+/** a heading compared loosely: lower case, "_" "." and spaces as one space, no brackets or rupee signs */
+export const clean = (s: unknown) =>
+  String(s ?? '')
+    .toLowerCase()
+    .replace(/[\s_.]+/g, ' ')
+    .replace(/[()₹]/g, '')
+    .trim();
+/** lower case words: everything but letters and digits becomes one space */
+export const alnumKey = (s: string) =>
+  String(s || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+/** a number from a cell: numbers as they are, text with thousands commas parsed, anything else 0 */
+export const nz = (v: unknown) => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/,/g, '')) || 0);
+/** an amount for a table: an en dash when it is (nearly) zero */
+export const inrDash = (v: number) => (Math.abs(v) < 0.005 ? '–' : inr(v));
