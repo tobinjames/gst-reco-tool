@@ -2533,6 +2533,48 @@
         color: var(--strong);
         text-align: right;
       }
+      .d9tabs {
+        display: flex;
+        gap: 4px;
+        margin: 10px 0;
+        flex-wrap: wrap;
+      }
+      .d9tab {
+        background: #fff;
+        color: var(--strong);
+        border: 1px solid #d8dbe8;
+        border-radius: 99px;
+        padding: 4px 14px;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .d9tab.on {
+        background: #2c388e;
+        color: #fff;
+        border-color: #2c388e;
+      }
+      .d9n {
+        background: #fde9e7;
+        color: #b3261e;
+        border-radius: 99px;
+        padding: 0 7px;
+        font-size: 11px;
+        margin-left: 4px;
+      }
+      .d9tab.on .d9n {
+        background: #fff;
+      }
+      table.d9 {
+        width: 100%;
+        font-size: 13px;
+      }
+      table.d9 tr.d9tot td {
+        font-weight: 700;
+        background: #f3f4fb;
+      }
+      .d9view[hidden] {
+        display: none;
+      }
       ul.dash-list {
         list-style: none;
         margin: 6px 0 10px;

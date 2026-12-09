@@ -18,6 +18,7 @@ import { linesFromItems, parse3b } from './gstr3b';
 import { esc, fyShift, inr, store } from './util';
 import { step, withProgress } from './progress';
 import { generate9 } from './gen9';
+import { readDash9, dash9Html, wireDash9 } from './dash9';
 import { Review } from './review';
 import { meter, statusLine, tile } from './dash';
 import { workpaperCells, wpTabOf } from './annualwp';
@@ -1000,7 +1001,14 @@ async function gen(file: File) {
   el.innerHTML = '<span class="muted">Reading workbook…</span>';
   try {
     const tpl = new Uint8Array(await (await fetch(templateUrl)).arrayBuffer());
-    const r = await generate9(new Uint8Array(await file.arrayBuffer()), tpl);
+    const wbBytes = new Uint8Array(await file.arrayBuffer());
+    const r = await generate9(wbBytes, tpl);
+    let dash9 = '';
+    try {
+      dash9 = dash9Html(await readDash9(wbBytes));
+    } catch {
+      /* the summary is a view only: the JSON below does not depend on it */
+    }
     const errors = r.msgs.filter(m => m.level === 'error'),
       others = r.msgs.filter(m => m.level !== 'error');
     const name = `${r.gstin || 'GSTIN'}_${r.fy}_GSTR9_upload.json`;
@@ -1025,7 +1033,7 @@ async function gen(file: File) {
       }`
       : '';
     const dlBtn = `<a id="dl9" href="${url}" download="${esc(name)}"><button>Download ${esc(name)}</button></a>`;
-    el.innerHTML = `
+    el.innerHTML = `${dash9}
       <p><b>${esc(r.gstin)} · FY ${esc(r.fy)}</b> · ${r.lines.length} entries ready.</p>
       ${igHtml}
       ${
@@ -1046,6 +1054,7 @@ async function gen(file: File) {
         <li>Upload tab › choose this JSON › Upload. Wait for the status to show <b>Processed</b> (or download the error report if it shows Processed with Error).</li>
         <li>Back on the GSTR-9 tile, <b>Prepare Online</b> › Preview draft GSTR-9 (PDF) and compare it with the workbook.</li>
         <li>Uploading only saves a draft. Compute liabilities, pay any late fee, and file with DSC / EVC when the preview matches.</li></ol>`;
+    if (dash9) wireDash9(el);
     const ack = document.getElementById('ack') as HTMLInputElement | null;
     if (ack)
       ack.onchange = () => {
