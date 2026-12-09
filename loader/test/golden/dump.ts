@@ -55,7 +55,7 @@ export interface BookDump {
 }
 
 function show(c: Cell): string {
-  const v = c.v;
+  const v: unknown = c.v;
   const val =
     v === null || v === undefined
       ? ''

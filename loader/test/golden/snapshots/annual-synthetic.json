@@ -1,2290 +1,2287 @@
 {
- "files": [
-  "gstr1_102026_synthetic.json | GSTR-1 | 27AAACD0000A1Z9 | 102026 | 2026-27 | ",
-  "gstr2b_102026_synthetic.json | GSTR-2B | 27AAACD0000A1Z9 | 102026 | 2026-27 | ",
-  "tally_columnar_purchase.xlsx | Register |  |  |  | map columns below"
- ],
- "registers": [
-  {
-   "file": "tally_columnar_purchase.xlsx",
-   "sheet": "Purchase Register",
-   "headerRow": 7,
-   "kind": "purchases",
-   "columns": {
-    "date": "Supplier Invoice Date",
-    "no": "Supplier Invoice No.",
-    "party": "Particulars",
-    "gstin": "GSTIN/UIN",
-    "dtype": "Voucher Type",
-    "gross": "Gross Total",
-    "cess": "Input Cess",
-    "cgst": "Input CGST @ 9% + Input CGST @ 6%",
-    "sgst": "Input SGST @ 9% + Input SGST @ 6%",
-    "igst": "Input IGST @ 18%",
-    "taxable": "Purchase @ 18% (Local) + Purchase @ 12% (Local) + Purchase @ 18% (Interstate) + Freight Inward + Packing Charges + Professional Charges"
-   },
-   "stats": {
-    "lines": 6,
-    "docs": 6,
-    "skipped": 1,
-    "badDates": 0,
-    "outsideFy": 0,
-    "credit": 0,
-    "grossOff": 0,
-    "dateFmt": "dmy"
-   }
-  }
- ],
- "counts": {
-  "GSTR-1 documents": 3,
-  "HSN lines": 0,
-  "GSTR-3B months": 0,
-  "GSTR-2B documents": 6,
-  "Portal GSTR-9": 0
- },
- "summary": {
-  "GSTR-1 4B": 35000,
-  "2B 8A (tax)": 48585.07
- },
- "warnings": [
-  "error: GSTR-3B 2026-27 missing for: 04/2026, 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 10/2026, 11/2026, 12/2026, 01/2027, 02/2027, 03/2027 (QRMP filers: only quarter-end months are expected)",
-  "error: GSTR-2B 2026-27 missing for: 04/2026, 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 11/2026, 12/2026, 01/2027, 02/2027, 03/2027",
-  "warn: GSTR-2B 2027-28 (Apr–Oct, for 8A/8C/13) missing for: 04/2027, 05/2027, 06/2027, 07/2027, 08/2027, 09/2027, 10/2027",
-  "error: GSTR-1 2026-27 missing for: 04/2026, 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 11/2026, 12/2026, 01/2027, 02/2027, 03/2027",
-  "warn: GSTR-1 2027-28 (Apr–Oct, for Tables 10/11) missing for: 04/2027, 05/2027, 06/2027, 07/2027, 08/2027, 09/2027, 10/2027",
-  "warn: Portal GSTR-9 JSON not loaded - Pre-filled (Portal) columns will be blank",
-  "info: Sales reconciliation skipped: no sales register yet"
- ],
- "workbook": {
-  "sheets": {
-   "Index": [],
-   "Instructions": [],
-   "Summary": [],
-   "Workpapers": [],
-   "Basic": [
-    "C6 | \"27AAACD0000A1Z9\"",
-    "C7 | \"2026-27\""
-   ],
-   "4-5 Outward": [],
-   "6-8 ITC": [],
-   "9 & 14 Tax Paid": [],
-   "10-13 Next FY": [],
-   "15-16 Other": [],
-   "17 HSN Outward": [],
-   "18 HSN Inward": [],
-   "GSTR-9C": [],
-   "Checks": [],
-   "Books_Sales": [],
-   "Books_Purchase": [
-    "A6 | 46296",
-    "B6 | \"SST/26-27/1042\"",
-    "C6 | \"Sharma Steel Traders\"",
-    "D6 | \"27AABCS1234F1Z5\"",
-    "E6 | \"B2B\"",
-    "F6 | \"Inputs\"",
-    "G6 | \"Availed\"",
-    "H6 | \"2026-27\"",
-    "L6 | 18",
-    "M6 | 102500",
-    "N6 | 9225",
-    "O6 | 9225",
-    "P6 | 0",
-    "Q6 | 0",
-    "A7 | 46299",
-    "B7 | \"KP-889\"",
-    "C7 | \"Kaveri Packaging Pvt Ltd\"",
-    "D7 | \"27AAFCK5678M1Z2\"",
-    "E7 | \"B2B\"",
-    "F7 | \"Inputs\"",
-    "G7 | \"Availed\"",
-    "H7 | \"2026-27\"",
-    "L7 | 13.3",
-    "M7 | 51000",
-    "N7 | 3390",
-    "O7 | 3390",
-    "P7 | 0",
-    "Q7 | 0",
-    "A8 | 46302",
-    "B8 | \"GP/2026/0567\"",
-    "C8 | \"Gujarat Polymers LLP\"",
-    "D8 | \"24AAKFG2468H1ZQ\"",
-    "E8 | \"B2B\"",
-    "F8 | \"Inputs\"",
-    "G8 | \"Availed\"",
-    "H8 | \"2026-27\"",
-    "L8 | 18",
-    "M8 | 75550.4",
-    "N8 | 0",
-    "O8 | 0",
-    "P8 | 13599.07",
-    "Q8 | 0",
-    "A9 | 46307",
-    "B9 | \"MA/112\"",
-    "C9 | \"Mehta & Associates\"",
-    "D9 | \"27AAEFM9753K1Z8\"",
-    "E9 | \"B2B\"",
-    "F9 | \"Inputs\"",
-    "G9 | \"Availed\"",
-    "H9 | \"2026-27\"",
-    "L9 | 18",
-    "M9 | 50000",
-    "N9 | 4500",
-    "O9 | 4500",
-    "P9 | 0",
-    "Q9 | 0",
-    "A10 | 46315",
-    "B10 | \"455\"",
-    "C10 | \"Ramesh Hardware\"",
-    "E10 | \"RCM-UNREG\"",
-    "F10 | \"Inputs\"",
-    "G10 | \"Availed\"",
-    "H10 | \"2026-27\"",
-    "L10 | 0",
-    "M10 | 3200",
-    "N10 | 0",
-    "O10 | 0",
-    "P10 | 0",
-    "Q10 | 0",
-    "A11 | 46317",
-    "B11 | \"DTC-7781\"",
-    "C11 | \"Deccan Tobacco Co\"",
-    "D11 | \"29AACCD1357P1ZR\"",
-    "E11 | \"B2B\"",
-    "F11 | \"Inputs\"",
-    "G11 | \"Availed\"",
-    "H11 | \"2026-27\"",
-    "L11 | 23",
-    "M11 | 20000",
-    "N11 | 0",
-    "O11 | 0",
-    "P11 | 3600",
-    "Q11 | 1000"
-   ],
-   "Recon_Purchases": [
-    "G3 | \"Tax = CGST + SGST + IGST + cess. Matching: manual codes, invoice no., digits of no., last digits, GSTIN+date±3d+amount, no.+amount with other GSTIN, supplier totals; tolerance Rs 1 / 1%; compares taxable value and tax.\"",
-    "AN15 | \"GSTR-9 nature\"",
-    "AO15 | \"GSTR-9 treatment\"",
-    "AP15 | \"Suggested nature\"",
-    "AQ15 | \"Suggested treatment\"",
-    "AR15 | \"Why suggested\"",
-    "AS15 | \"GSTR-9 key (Table 6/8/13)\"",
-    "AT15 | \"Table 7 key\"",
-    "AU15 | \"Claim month (3B)\"",
-    "AV15 | \"Net ITC CGST\"",
-    "AW15 | \"Net ITC SGST\"",
-    "AX15 | \"Net ITC IGST\"",
-    "AY15 | \"Net ITC cess\"",
-    "AZ15 | \"Correct position\"",
-    "BA15 | \"Suggested position\"",
-    "BB15 | \"Taken in 3B 4A (1/0)\"",
-    "BC15 | \"Reversed as classified (3B 4B line)\"",
-    "BD15 | \"Short reversal (3B 4B line)\"",
-    "BE15 | \"Interest u/s 50 (estimate)\"",
-    "A16 | \"In books, not in 2B\"",
-    "C16 | \"29AACCD1357P1ZR\"",
-    "D16 | \"Deccan Tobacco Co\"",
-    "E16 | \"DTC-7781\"",
-    "G16 | \"22-10-2026\"",
-    "I16 | 20000",
-    "J16 | 0",
-    "K16 | 0",
-    "L16 | 3600",
-    "M16 | 1000",
-    "S16 | 20000",
-    "T16 | 4600",
-    "X16 | \"Availed\"",
-    "Y16 | \"2026-27\"",
-    "Z16 | \"ITC availed but invoice not in 2B - not eligible u/s 16(2)(aa): follow up with supplier or reverse\"",
-    "AC16 | \"B|29AACCD1357P1ZR|DTC7781~\"",
-    "AD16 | =J16+K16+L16+M16",
-    "AE16 | =O16+P16+Q16+R16",
-    "AF16 | =IF(AND(LEFT($A16,7)=\"Matched\",$W16<>\"N\",LEFT($X16,10)<>\"Ineligible\",LEFT($X16,7)<>\"Blocked\"),MIN(J16,O16),0)",
-    "AG16 | =IF(AND(LEFT($A16,7)=\"Matched\",$W16<>\"N\",LEFT($X16,10)<>\"Ineligible\",LEFT($X16,7)<>\"Blocked\"),MIN(K16,P16),0)",
-    "AH16 | =IF(AND(LEFT($A16,7)=\"Matched\",$W16<>\"N\",LEFT($X16,10)<>\"Ineligible\",LEFT($X16,7)<>\"Blocked\"),MIN(L16,Q16),0)",
-    "AI16 | =IF(AND(LEFT($A16,7)=\"Matched\",$W16<>\"N\",LEFT($X16,10)<>\"Ineligible\",LEFT($X16,7)<>\"Blocked\"),MIN(M16,R16),0)",
-    "AJ16 | =SUM(AF16:AI16)",
-    "AK16 | =IF(LEN($G16)=10,MID($G16,4,2)&\"/\"&RIGHT($G16,4),\"\")",
-    "A17 | \"In 2B, not in books\"",
-    "C17 | \"27AABCR9999Q1Z1\"",
-    "D17 | \"RAMESH TRADING COMPANY\"",
-    "F17 | \"RT-77\"",
-    "H17 | \"21-10-2026\"",
-    "N17 | 1000",
-    "O17 | 90",
-    "P17 | 90",
-    "Q17 | 0",
-    "R17 | 0",
-    "S17 | -1000",
-    "T17 | -180",
-    "U17 | \"10/2026\"",
-    "V17 | \"B2B\"",
-    "W17 | \"Y\"",
-    "Z17 | \"In 8A but not availed → 8E (or 8F if ineligible); or book the invoice\"",
-    "AC17 | \"~R|27AABCR9999Q1Z1|RT77\"",
-    "AD17 | =J17+K17+L17+M17",
-    "AE17 | =O17+P17+Q17+R17",
-    "AF17 | =IF(AND(LEFT($A17,7)=\"Matched\",$W17<>\"N\",LEFT($X17,10)<>\"Ineligible\",LEFT($X17,7)<>\"Blocked\"),MIN(J17,O17),0)",
-    "AG17 | =IF(AND(LEFT($A17,7)=\"Matched\",$W17<>\"N\",LEFT($X17,10)<>\"Ineligible\",LEFT($X17,7)<>\"Blocked\"),MIN(K17,P17),0)",
-    "AH17 | =IF(AND(LEFT($A17,7)=\"Matched\",$W17<>\"N\",LEFT($X17,10)<>\"Ineligible\",LEFT($X17,7)<>\"Blocked\"),MIN(L17,Q17),0)",
-    "AI17 | =IF(AND(LEFT($A17,7)=\"Matched\",$W17<>\"N\",LEFT($X17,10)<>\"Ineligible\",LEFT($X17,7)<>\"Blocked\"),MIN(M17,R17),0)",
-    "AJ17 | =SUM(AF17:AI17)",
-    "AK17 | =IF(LEN($G17)=10,MID($G17,4,2)&\"/\"&RIGHT($G17,4),\"\")",
-    "A18 | \"In 2B, not in books\"",
-    "C18 | \"27AAKPR4321J1Z3\"",
-    "D18 | \"RAMESH HARDWARES\"",
-    "F18 | \"455\"",
-    "H18 | \"20-10-2026\"",
-    "N18 | 3200",
-    "O18 | 288",
-    "P18 | 288",
-    "Q18 | 0",
-    "R18 | 0",
-    "S18 | -3200",
-    "T18 | -576",
-    "U18 | \"10/2026\"",
-    "V18 | \"B2B\"",
-    "W18 | \"Y\"",
-    "Z18 | \"In 8A but not availed → 8E (or 8F if ineligible); or book the invoice\"",
-    "AC18 | \"~R|27AAKPR4321J1Z3|455\"",
-    "AD18 | =J18+K18+L18+M18",
-    "AE18 | =O18+P18+Q18+R18",
-    "AF18 | =IF(AND(LEFT($A18,7)=\"Matched\",$W18<>\"N\",LEFT($X18,10)<>\"Ineligible\",LEFT($X18,7)<>\"Blocked\"),MIN(J18,O18),0)",
-    "AG18 | =IF(AND(LEFT($A18,7)=\"Matched\",$W18<>\"N\",LEFT($X18,10)<>\"Ineligible\",LEFT($X18,7)<>\"Blocked\"),MIN(K18,P18),0)",
-    "AH18 | =IF(AND(LEFT($A18,7)=\"Matched\",$W18<>\"N\",LEFT($X18,10)<>\"Ineligible\",LEFT($X18,7)<>\"Blocked\"),MIN(L18,Q18),0)",
-    "AI18 | =IF(AND(LEFT($A18,7)=\"Matched\",$W18<>\"N\",LEFT($X18,10)<>\"Ineligible\",LEFT($X18,7)<>\"Blocked\"),MIN(M18,R18),0)",
-    "AJ18 | =SUM(AF18:AI18)",
-    "AK18 | =IF(LEN($G18)=10,MID($G18,4,2)&\"/\"&RIGHT($G18,4),\"\")",
-    "A19 | \"Matched\"",
-    "B19 | \"Invoice no.\"",
-    "C19 | \"24AAKFG2468H1ZQ\"",
-    "D19 | \"Gujarat Polymers LLP\"",
-    "E19 | \"GP/2026/0567\"",
-    "F19 | \"GP/2026/0567\"",
-    "G19 | \"07-10-2026\"",
-    "H19 | \"07-10-2026\"",
-    "I19 | 75550.4",
-    "J19 | 0",
-    "K19 | 0",
-    "L19 | 13599.07",
-    "M19 | 0",
-    "N19 | 75550.4",
-    "O19 | 0",
-    "P19 | 0",
-    "Q19 | 13599.07",
-    "R19 | 0",
-    "S19 | 0",
-    "T19 | 0",
-    "U19 | \"10/2026\"",
-    "V19 | \"B2B\"",
-    "W19 | \"Y\"",
-    "X19 | \"Availed\"",
-    "Y19 | \"2026-27\"",
-    "AC19 | \"B|24AAKFG2468H1ZQ|GP20260567~R|24AAKFG2468H1ZQ|GP20260567\"",
-    "AD19 | =J19+K19+L19+M19",
-    "AE19 | =O19+P19+Q19+R19",
-    "AF19 | =IF(AND(LEFT($A19,7)=\"Matched\",$W19<>\"N\",LEFT($X19,10)<>\"Ineligible\",LEFT($X19,7)<>\"Blocked\"),MIN(J19,O19),0)",
-    "AG19 | =IF(AND(LEFT($A19,7)=\"Matched\",$W19<>\"N\",LEFT($X19,10)<>\"Ineligible\",LEFT($X19,7)<>\"Blocked\"),MIN(K19,P19),0)",
-    "AH19 | =IF(AND(LEFT($A19,7)=\"Matched\",$W19<>\"N\",LEFT($X19,10)<>\"Ineligible\",LEFT($X19,7)<>\"Blocked\"),MIN(L19,Q19),0)",
-    "AI19 | =IF(AND(LEFT($A19,7)=\"Matched\",$W19<>\"N\",LEFT($X19,10)<>\"Ineligible\",LEFT($X19,7)<>\"Blocked\"),MIN(M19,R19),0)",
-    "AJ19 | =SUM(AF19:AI19)",
-    "AK19 | =IF(LEN($G19)=10,MID($G19,4,2)&\"/\"&RIGHT($G19,4),\"\")",
-    "A20 | \"Matched\"",
-    "B20 | \"Invoice no.\"",
-    "C20 | \"27AABCS1234F1Z5\"",
-    "D20 | \"Sharma Steel Traders\"",
-    "E20 | \"SST/26-27/1042\"",
-    "F20 | \"SST/26-27/1042\"",
-    "G20 | \"01-10-2026\"",
-    "H20 | \"01-10-2026\"",
-    "I20 | 102500",
-    "J20 | 9225",
-    "K20 | 9225",
-    "L20 | 0",
-    "M20 | 0",
-    "N20 | 102500",
-    "O20 | 9225",
-    "P20 | 9225",
-    "Q20 | 0",
-    "R20 | 0",
-    "S20 | 0",
-    "T20 | 0",
-    "U20 | \"10/2026\"",
-    "V20 | \"B2B\"",
-    "W20 | \"Y\"",
-    "X20 | \"Availed\"",
-    "Y20 | \"2026-27\"",
-    "AC20 | \"B|27AABCS1234F1Z5|SST26271042~R|27AABCS1234F1Z5|SST26271042\"",
-    "AD20 | =J20+K20+L20+M20",
-    "AE20 | =O20+P20+Q20+R20",
-    "AF20 | =IF(AND(LEFT($A20,7)=\"Matched\",$W20<>\"N\",LEFT($X20,10)<>\"Ineligible\",LEFT($X20,7)<>\"Blocked\"),MIN(J20,O20),0)",
-    "AG20 | =IF(AND(LEFT($A20,7)=\"Matched\",$W20<>\"N\",LEFT($X20,10)<>\"Ineligible\",LEFT($X20,7)<>\"Blocked\"),MIN(K20,P20),0)",
-    "AH20 | =IF(AND(LEFT($A20,7)=\"Matched\",$W20<>\"N\",LEFT($X20,10)<>\"Ineligible\",LEFT($X20,7)<>\"Blocked\"),MIN(L20,Q20),0)",
-    "AI20 | =IF(AND(LEFT($A20,7)=\"Matched\",$W20<>\"N\",LEFT($X20,10)<>\"Ineligible\",LEFT($X20,7)<>\"Blocked\"),MIN(M20,R20),0)",
-    "AJ20 | =SUM(AF20:AI20)",
-    "AK20 | =IF(LEN($G20)=10,MID($G20,4,2)&\"/\"&RIGHT($G20,4),\"\")",
-    "A21 | \"Matched\"",
-    "B21 | \"Invoice no.\"",
-    "C21 | \"27AAEFM9753K1Z8\"",
-    "D21 | \"Mehta & Associates\"",
-    "E21 | \"MA/112\"",
-    "F21 | \"MA/112\"",
-    "G21 | \"12-10-2026\"",
-    "H21 | \"12-10-2026\"",
-    "I21 | 50000",
-    "J21 | 4500",
-    "K21 | 4500",
-    "L21 | 0",
-    "M21 | 0",
-    "N21 | 50000",
-    "O21 | 4500",
-    "P21 | 4500",
-    "Q21 | 0",
-    "R21 | 0",
-    "S21 | 0",
-    "T21 | 0",
-    "U21 | \"10/2026\"",
-    "V21 | \"B2B\"",
-    "W21 | \"Y\"",
-    "X21 | \"Availed\"",
-    "Y21 | \"2026-27\"",
-    "AC21 | \"B|27AAEFM9753K1Z8|MA112~R|27AAEFM9753K1Z8|MA112\"",
-    "AD21 | =J21+K21+L21+M21",
-    "AE21 | =O21+P21+Q21+R21",
-    "AF21 | =IF(AND(LEFT($A21,7)=\"Matched\",$W21<>\"N\",LEFT($X21,10)<>\"Ineligible\",LEFT($X21,7)<>\"Blocked\"),MIN(J21,O21),0)",
-    "AG21 | =IF(AND(LEFT($A21,7)=\"Matched\",$W21<>\"N\",LEFT($X21,10)<>\"Ineligible\",LEFT($X21,7)<>\"Blocked\"),MIN(K21,P21),0)",
-    "AH21 | =IF(AND(LEFT($A21,7)=\"Matched\",$W21<>\"N\",LEFT($X21,10)<>\"Ineligible\",LEFT($X21,7)<>\"Blocked\"),MIN(L21,Q21),0)",
-    "AI21 | =IF(AND(LEFT($A21,7)=\"Matched\",$W21<>\"N\",LEFT($X21,10)<>\"Ineligible\",LEFT($X21,7)<>\"Blocked\"),MIN(M21,R21),0)",
-    "AJ21 | =SUM(AF21:AI21)",
-    "AK21 | =IF(LEN($G21)=10,MID($G21,4,2)&\"/\"&RIGHT($G21,4),\"\")",
-    "A22 | \"Matched\"",
-    "B22 | \"Invoice no.\"",
-    "C22 | \"27AAFCK5678M1Z2\"",
-    "D22 | \"Kaveri Packaging Pvt Ltd\"",
-    "E22 | \"KP-889\"",
-    "F22 | \"KP-889\"",
-    "G22 | \"04-10-2026\"",
-    "H22 | \"04-10-2026\"",
-    "I22 | 51000",
-    "J22 | 3390",
-    "K22 | 3390",
-    "L22 | 0",
-    "M22 | 0",
-    "N22 | 51000",
-    "O22 | 3390",
-    "P22 | 3390",
-    "Q22 | 0",
-    "R22 | 0",
-    "S22 | 0",
-    "T22 | 0",
-    "U22 | \"10/2026\"",
-    "V22 | \"B2B\"",
-    "W22 | \"Y\"",
-    "X22 | \"Availed\"",
-    "Y22 | \"2026-27\"",
-    "AC22 | \"B|27AAFCK5678M1Z2|KP889~R|27AAFCK5678M1Z2|KP889\"",
-    "AD22 | =J22+K22+L22+M22",
-    "AE22 | =O22+P22+Q22+R22",
-    "AF22 | =IF(AND(LEFT($A22,7)=\"Matched\",$W22<>\"N\",LEFT($X22,10)<>\"Ineligible\",LEFT($X22,7)<>\"Blocked\"),MIN(J22,O22),0)",
-    "AG22 | =IF(AND(LEFT($A22,7)=\"Matched\",$W22<>\"N\",LEFT($X22,10)<>\"Ineligible\",LEFT($X22,7)<>\"Blocked\"),MIN(K22,P22),0)",
-    "AH22 | =IF(AND(LEFT($A22,7)=\"Matched\",$W22<>\"N\",LEFT($X22,10)<>\"Ineligible\",LEFT($X22,7)<>\"Blocked\"),MIN(L22,Q22),0)",
-    "AI22 | =IF(AND(LEFT($A22,7)=\"Matched\",$W22<>\"N\",LEFT($X22,10)<>\"Ineligible\",LEFT($X22,7)<>\"Blocked\"),MIN(M22,R22),0)",
-    "AJ22 | =SUM(AF22:AI22)",
-    "AK22 | =IF(LEN($G22)=10,MID($G22,4,2)&\"/\"&RIGHT($G22,4),\"\")",
-    "A23 | \"Not compared (RCM / ISD / imports)\"",
-    "B23 | \"No GST\"",
-    "D23 | \"Ramesh Hardware\"",
-    "E23 | \"455\"",
-    "G23 | \"20-10-2026\"",
-    "I23 | 3200",
-    "J23 | 0",
-    "K23 | 0",
-    "L23 | 0",
-    "M23 | 0",
-    "X23 | \"Availed\"",
-    "Y23 | \"2026-27\"",
-    "Z23 | \"No GST charged - nothing to match in 2B\"",
-    "AC23 | \"B||455~\"",
-    "AD23 | =J23+K23+L23+M23",
-    "AE23 | =O23+P23+Q23+R23",
-    "AF23 | =IF(AND(LEFT($A23,7)=\"Matched\",$W23<>\"N\",LEFT($X23,10)<>\"Ineligible\",LEFT($X23,7)<>\"Blocked\"),MIN(J23,O23),0)",
-    "AG23 | =IF(AND(LEFT($A23,7)=\"Matched\",$W23<>\"N\",LEFT($X23,10)<>\"Ineligible\",LEFT($X23,7)<>\"Blocked\"),MIN(K23,P23),0)",
-    "AH23 | =IF(AND(LEFT($A23,7)=\"Matched\",$W23<>\"N\",LEFT($X23,10)<>\"Ineligible\",LEFT($X23,7)<>\"Blocked\"),MIN(L23,Q23),0)",
-    "AI23 | =IF(AND(LEFT($A23,7)=\"Matched\",$W23<>\"N\",LEFT($X23,10)<>\"Ineligible\",LEFT($X23,7)<>\"Blocked\"),MIN(M23,R23),0)",
-    "AJ23 | =SUM(AF23:AI23)",
-    "AK23 | =IF(LEN($G23)=10,MID($G23,4,2)&\"/\"&RIGHT($G23,4),\"\")"
-   ],
-   "Recon_Suppliers": [
-    "A6 | \"29AACCD1357P1ZR\"",
-    "B6 | \"Deccan Tobacco Co\"",
-    "C6 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "D6 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "E6 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "F6 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "G6 | =E6-F6",
-    "H6 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
-    "I6 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
-    "J6 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
-    "K6 | =IF(ABS(G6)<=1,\"Yes\",\"No\")",
-    "A7 | \"27AAKPR4321J1Z3\"",
-    "B7 | \"RAMESH HARDWARES\"",
-    "C7 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "D7 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "E7 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "F7 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "G7 | =E7-F7",
-    "H7 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
-    "I7 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
-    "J7 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
-    "K7 | =IF(ABS(G7)<=1,\"Yes\",\"No\")",
-    "A8 | \"27AABCR9999Q1Z1\"",
-    "B8 | \"RAMESH TRADING COMPANY\"",
-    "C8 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "D8 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "E8 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "F8 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "G8 | =E8-F8",
-    "H8 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
-    "I8 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
-    "J8 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
-    "K8 | =IF(ABS(G8)<=1,\"Yes\",\"No\")",
-    "A9 | \"24AAKFG2468H1ZQ\"",
-    "B9 | \"Gujarat Polymers LLP\"",
-    "C9 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "D9 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "E9 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "F9 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "G9 | =E9-F9",
-    "H9 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
-    "I9 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
-    "J9 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
-    "K9 | =IF(ABS(G9)<=1,\"Yes\",\"No\")",
-    "A10 | \"27AABCS1234F1Z5\"",
-    "B10 | \"Sharma Steel Traders\"",
-    "C10 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "D10 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "E10 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "F10 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "G10 | =E10-F10",
-    "H10 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
-    "I10 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
-    "J10 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
-    "K10 | =IF(ABS(G10)<=1,\"Yes\",\"No\")",
-    "A11 | \"27AAEFM9753K1Z8\"",
-    "B11 | \"Mehta & Associates\"",
-    "C11 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "D11 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "E11 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "F11 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "G11 | =E11-F11",
-    "H11 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
-    "I11 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
-    "J11 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
-    "K11 | =IF(ABS(G11)<=1,\"Yes\",\"No\")",
-    "A12 | \"27AAFCK5678M1Z2\"",
-    "B12 | \"Kaveri Packaging Pvt Ltd\"",
-    "C12 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "D12 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "E12 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "F12 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
-    "G12 | =E12-F12",
-    "H12 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
-    "I12 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
-    "J12 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
-    "K12 | =IF(ABS(G12)<=1,\"Yes\",\"No\")"
-   ],
-   "Recon_Sales": [],
-   "Recon_Sales_Monthly": [],
-   "RAW_Portal9": [],
-   "RAW_GSTR1": [
-    "A6 | \"4B\"",
-    "B6 | 10000",
-    "C6 | 900",
-    "D6 | 900",
-    "E6 | 0",
-    "F6 | 0",
-    "G6 | \"2026-27\"",
-    "H6 | \"102026\"",
-    "I6 | \"B2B\"",
-    "J6 | \"INV\"",
-    "K6 | \"DM/26-27/101\"",
-    "L6 | \"02-10-2026\"",
-    "M6 | \"2026-27\"",
-    "N6 | \"27AAACX1111B1Z5\"",
-    "O6 | \"27\"",
-    "P6 | 18",
-    "Q6 | \"N\"",
-    "R6 | \"gstr1_102026_synthetic.json\"",
-    "A7 | \"4B\"",
-    "B7 | 20000",
-    "C7 | 0",
-    "D7 | 0",
-    "E7 | 3600",
-    "F7 | 0",
-    "G7 | \"2026-27\"",
-    "H7 | \"102026\"",
-    "I7 | \"B2B\"",
-    "J7 | \"INV\"",
-    "K7 | \"DM/26-27/102\"",
-    "L7 | \"05-10-2026\"",
-    "M7 | \"2026-27\"",
-    "N7 | \"29AAACY2222C1Z7\"",
-    "O7 | \"29\"",
-    "P7 | 18",
-    "Q7 | \"N\"",
-    "R7 | \"gstr1_102026_synthetic.json\"",
-    "A8 | \"4B\"",
-    "B8 | 5000",
-    "C8 | 450",
-    "D8 | 450",
-    "E8 | 0",
-    "F8 | 0",
-    "G8 | \"2026-27\"",
-    "H8 | \"102026\"",
-    "I8 | \"B2B\"",
-    "J8 | \"INV\"",
-    "K8 | \"DM/26-27/105\"",
-    "L8 | \"09-10-2026\"",
-    "M8 | \"2026-27\"",
-    "N8 | \"27AAACZ3333D1Z9\"",
-    "O8 | \"27\"",
-    "P8 | 18",
-    "Q8 | \"N\"",
-    "R8 | \"gstr1_102026_synthetic.json\""
-   ],
-   "RAW_GSTR1_HSN": [],
-   "RAW_3B": [],
-   "RAW_3B_PAY": [],
-   "RAW_2B": [
-    "A6 | \"8A\"",
-    "B6 | 102500",
-    "C6 | 9225",
-    "D6 | 9225",
-    "E6 | 0",
-    "F6 | 0",
-    "G6 | \"2B\"",
-    "H6 | \"2026-27\"",
-    "I6 | \"102026\"",
-    "J6 | \"B2B\"",
-    "K6 | \"27AABCS1234F1Z5\"",
-    "L6 | \"SHARMA STEEL TRADERS\"",
-    "M6 | \"INV\"",
-    "N6 | \"SST/26-27/1042\"",
-    "O6 | \"01-10-2026\"",
-    "P6 | \"2026-27\"",
-    "Q6 | \"Y\"",
-    "R6 | \"N\"",
-    "A7 | \"8A\"",
-    "B7 | 51000",
-    "C7 | 3390",
-    "D7 | 3390",
-    "E7 | 0",
-    "F7 | 0",
-    "G7 | \"2B\"",
-    "H7 | \"2026-27\"",
-    "I7 | \"102026\"",
-    "J7 | \"B2B\"",
-    "K7 | \"27AAFCK5678M1Z2\"",
-    "L7 | \"KAVERI PACKAGING PRIVATE LIMITED\"",
-    "M7 | \"INV\"",
-    "N7 | \"KP-889\"",
-    "O7 | \"04-10-2026\"",
-    "P7 | \"2026-27\"",
-    "Q7 | \"Y\"",
-    "R7 | \"N\"",
-    "A8 | \"8A\"",
-    "B8 | 75550.4",
-    "C8 | 0",
-    "D8 | 0",
-    "E8 | 13599.07",
-    "F8 | 0",
-    "G8 | \"2B\"",
-    "H8 | \"2026-27\"",
-    "I8 | \"102026\"",
-    "J8 | \"B2B\"",
-    "K8 | \"24AAKFG2468H1ZQ\"",
-    "L8 | \"GUJARAT POLYMERS LLP\"",
-    "M8 | \"INV\"",
-    "N8 | \"GP/2026/0567\"",
-    "O8 | \"07-10-2026\"",
-    "P8 | \"2026-27\"",
-    "Q8 | \"Y\"",
-    "R8 | \"N\"",
-    "A9 | \"8A\"",
-    "B9 | 50000",
-    "C9 | 4500",
-    "D9 | 4500",
-    "E9 | 0",
-    "F9 | 0",
-    "G9 | \"2B\"",
-    "H9 | \"2026-27\"",
-    "I9 | \"102026\"",
-    "J9 | \"B2B\"",
-    "K9 | \"27AAEFM9753K1Z8\"",
-    "L9 | \"MEHTA & ASSOCIATES\"",
-    "M9 | \"INV\"",
-    "N9 | \"MA/112\"",
-    "O9 | \"12-10-2026\"",
-    "P9 | \"2026-27\"",
-    "Q9 | \"Y\"",
-    "R9 | \"N\"",
-    "A10 | \"8A\"",
-    "B10 | 3200",
-    "C10 | 288",
-    "D10 | 288",
-    "E10 | 0",
-    "F10 | 0",
-    "G10 | \"2B\"",
-    "H10 | \"2026-27\"",
-    "I10 | \"102026\"",
-    "J10 | \"B2B\"",
-    "K10 | \"27AAKPR4321J1Z3\"",
-    "L10 | \"RAMESH HARDWARES\"",
-    "M10 | \"INV\"",
-    "N10 | \"455\"",
-    "O10 | \"20-10-2026\"",
-    "P10 | \"2026-27\"",
-    "Q10 | \"Y\"",
-    "R10 | \"N\"",
-    "A11 | \"8A\"",
-    "B11 | 1000",
-    "C11 | 90",
-    "D11 | 90",
-    "E11 | 0",
-    "F11 | 0",
-    "G11 | \"2B\"",
-    "H11 | \"2026-27\"",
-    "I11 | \"102026\"",
-    "J11 | \"B2B\"",
-    "K11 | \"27AABCR9999Q1Z1\"",
-    "L11 | \"RAMESH TRADING COMPANY\"",
-    "M11 | \"INV\"",
-    "N11 | \"RT-77\"",
-    "O11 | \"21-10-2026\"",
-    "P11 | \"2026-27\"",
-    "Q11 | \"Y\"",
-    "R11 | \"N\""
-   ],
-   "Check_8A": [],
-   "Revenue_Compare": [],
-   "Map": [],
-   "Masters": [],
-   "_Integrity": [
-    "A4 | \"built_at\"",
-    "B4 | \"2026-12-09 10:00\"",
-    "A5 | \"loader_version\"",
-    "B5 | \"<current LOADER_VERSION>\"",
-    "A6 | \"RAW_Portal9\"",
-    "B6 | \"da39a3ee5e6b4b0d\"",
-    "C6 | 0",
-    "A7 | \"RAW_GSTR1\"",
-    "B7 | \"0bc79b9156b79d31\"",
-    "C7 | 3",
-    "A8 | \"RAW_GSTR1_HSN\"",
-    "B8 | \"da39a3ee5e6b4b0d\"",
-    "C8 | 0",
-    "A9 | \"RAW_3B\"",
-    "B9 | \"da39a3ee5e6b4b0d\"",
-    "C9 | 0",
-    "A10 | \"RAW_3B_PAY\"",
-    "B10 | \"da39a3ee5e6b4b0d\"",
-    "C10 | 0",
-    "A11 | \"RAW_2B\"",
-    "B11 | \"2b68df3193b61439\"",
-    "C11 | 6",
-    "A12 | \"signature\"",
-    "B12 | \"<signature: depends on LOADER_VERSION>\""
-   ]
+  "files": [
+    "gstr1_102026_synthetic.json | GSTR-1 | 27AAACD0000A1Z9 | 102026 | 2026-27 | ",
+    "gstr2b_102026_synthetic.json | GSTR-2B | 27AAACD0000A1Z9 | 102026 | 2026-27 | ",
+    "tally_columnar_purchase.xlsx | Register |  |  |  | map columns below"
+  ],
+  "registers": [
+    {
+      "file": "tally_columnar_purchase.xlsx",
+      "sheet": "Purchase Register",
+      "headerRow": 7,
+      "kind": "purchases",
+      "columns": {
+        "date": "Supplier Invoice Date",
+        "no": "Supplier Invoice No.",
+        "party": "Particulars",
+        "gstin": "GSTIN/UIN",
+        "dtype": "Voucher Type",
+        "gross": "Gross Total",
+        "cess": "Input Cess",
+        "cgst": "Input CGST @ 9% + Input CGST @ 6%",
+        "sgst": "Input SGST @ 9% + Input SGST @ 6%",
+        "igst": "Input IGST @ 18%",
+        "taxable": "Purchase @ 18% (Local) + Purchase @ 12% (Local) + Purchase @ 18% (Interstate) + Freight Inward + Packing Charges + Professional Charges"
+      },
+      "stats": {
+        "lines": 6,
+        "docs": 6,
+        "skipped": 1,
+        "badDates": 0,
+        "outsideFy": 0,
+        "credit": 0,
+        "grossOff": 0,
+        "dateFmt": "dmy"
+      }
+    }
+  ],
+  "counts": {
+    "GSTR-1 documents": 3,
+    "HSN lines": 0,
+    "GSTR-3B months": 0,
+    "GSTR-2B documents": 6,
+    "Portal GSTR-9": 0
   },
-  "state": {
-   "v": 1,
-   "app": "<current LOADER_VERSION>",
-   "tab": "annual",
-   "gstin": "",
-   "fy": "2026-27",
-   "savedAt": "09-12-2026 10:00",
-   "keys": {},
-   "files": []
+  "summary": {
+    "GSTR-1 4B": 35000,
+    "2B 8A (tax)": 48585.07
+  },
+  "warnings": [
+    "error: GSTR-3B 2026-27 missing for: 04/2026, 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 10/2026, 11/2026, 12/2026, 01/2027, 02/2027, 03/2027 (QRMP filers: only quarter-end months are expected)",
+    "error: GSTR-2B 2026-27 missing for: 04/2026, 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 11/2026, 12/2026, 01/2027, 02/2027, 03/2027",
+    "warn: GSTR-2B 2027-28 (Apr–Oct, for 8A/8C/13) missing for: 04/2027, 05/2027, 06/2027, 07/2027, 08/2027, 09/2027, 10/2027",
+    "error: GSTR-1 2026-27 missing for: 04/2026, 05/2026, 06/2026, 07/2026, 08/2026, 09/2026, 11/2026, 12/2026, 01/2027, 02/2027, 03/2027",
+    "warn: GSTR-1 2027-28 (Apr–Oct, for Tables 10/11) missing for: 04/2027, 05/2027, 06/2027, 07/2027, 08/2027, 09/2027, 10/2027",
+    "warn: Portal GSTR-9 JSON not loaded - Pre-filled (Portal) columns will be blank",
+    "info: Sales reconciliation skipped: no sales register yet"
+  ],
+  "workbook": {
+    "sheets": {
+      "Index": [],
+      "Instructions": [],
+      "Summary": [],
+      "Workpapers": [],
+      "Basic": ["C6 | \"27AAACD0000A1Z9\"", "C7 | \"2026-27\""],
+      "4-5 Outward": [],
+      "6-8 ITC": [],
+      "9 & 14 Tax Paid": [],
+      "10-13 Next FY": [],
+      "15-16 Other": [],
+      "17 HSN Outward": [],
+      "18 HSN Inward": [],
+      "GSTR-9C": [],
+      "Checks": [],
+      "Books_Sales": [],
+      "Books_Purchase": [
+        "A6 | 46296",
+        "B6 | \"SST/26-27/1042\"",
+        "C6 | \"Sharma Steel Traders\"",
+        "D6 | \"27AABCS1234F1Z5\"",
+        "E6 | \"B2B\"",
+        "F6 | \"Inputs\"",
+        "G6 | \"Availed\"",
+        "H6 | \"2026-27\"",
+        "L6 | 18",
+        "M6 | 102500",
+        "N6 | 9225",
+        "O6 | 9225",
+        "P6 | 0",
+        "Q6 | 0",
+        "A7 | 46299",
+        "B7 | \"KP-889\"",
+        "C7 | \"Kaveri Packaging Pvt Ltd\"",
+        "D7 | \"27AAFCK5678M1Z2\"",
+        "E7 | \"B2B\"",
+        "F7 | \"Inputs\"",
+        "G7 | \"Availed\"",
+        "H7 | \"2026-27\"",
+        "L7 | 13.3",
+        "M7 | 51000",
+        "N7 | 3390",
+        "O7 | 3390",
+        "P7 | 0",
+        "Q7 | 0",
+        "A8 | 46302",
+        "B8 | \"GP/2026/0567\"",
+        "C8 | \"Gujarat Polymers LLP\"",
+        "D8 | \"24AAKFG2468H1ZQ\"",
+        "E8 | \"B2B\"",
+        "F8 | \"Inputs\"",
+        "G8 | \"Availed\"",
+        "H8 | \"2026-27\"",
+        "L8 | 18",
+        "M8 | 75550.4",
+        "N8 | 0",
+        "O8 | 0",
+        "P8 | 13599.07",
+        "Q8 | 0",
+        "A9 | 46307",
+        "B9 | \"MA/112\"",
+        "C9 | \"Mehta & Associates\"",
+        "D9 | \"27AAEFM9753K1Z8\"",
+        "E9 | \"B2B\"",
+        "F9 | \"Inputs\"",
+        "G9 | \"Availed\"",
+        "H9 | \"2026-27\"",
+        "L9 | 18",
+        "M9 | 50000",
+        "N9 | 4500",
+        "O9 | 4500",
+        "P9 | 0",
+        "Q9 | 0",
+        "A10 | 46315",
+        "B10 | \"455\"",
+        "C10 | \"Ramesh Hardware\"",
+        "E10 | \"RCM-UNREG\"",
+        "F10 | \"Inputs\"",
+        "G10 | \"Availed\"",
+        "H10 | \"2026-27\"",
+        "L10 | 0",
+        "M10 | 3200",
+        "N10 | 0",
+        "O10 | 0",
+        "P10 | 0",
+        "Q10 | 0",
+        "A11 | 46317",
+        "B11 | \"DTC-7781\"",
+        "C11 | \"Deccan Tobacco Co\"",
+        "D11 | \"29AACCD1357P1ZR\"",
+        "E11 | \"B2B\"",
+        "F11 | \"Inputs\"",
+        "G11 | \"Availed\"",
+        "H11 | \"2026-27\"",
+        "L11 | 23",
+        "M11 | 20000",
+        "N11 | 0",
+        "O11 | 0",
+        "P11 | 3600",
+        "Q11 | 1000"
+      ],
+      "Recon_Purchases": [
+        "G3 | \"Tax = CGST + SGST + IGST + cess. Matching: manual codes, invoice no., digits of no., last digits, GSTIN+date±3d+amount, no.+amount with other GSTIN, supplier totals; tolerance Rs 1 / 1%; compares taxable value and tax.\"",
+        "AN15 | \"GSTR-9 nature\"",
+        "AO15 | \"GSTR-9 treatment\"",
+        "AP15 | \"Suggested nature\"",
+        "AQ15 | \"Suggested treatment\"",
+        "AR15 | \"Why suggested\"",
+        "AS15 | \"GSTR-9 key (Table 6/8/13)\"",
+        "AT15 | \"Table 7 key\"",
+        "AU15 | \"Claim month (3B)\"",
+        "AV15 | \"Net ITC CGST\"",
+        "AW15 | \"Net ITC SGST\"",
+        "AX15 | \"Net ITC IGST\"",
+        "AY15 | \"Net ITC cess\"",
+        "AZ15 | \"Correct position\"",
+        "BA15 | \"Suggested position\"",
+        "BB15 | \"Taken in 3B 4A (1/0)\"",
+        "BC15 | \"Reversed as classified (3B 4B line)\"",
+        "BD15 | \"Short reversal (3B 4B line)\"",
+        "BE15 | \"Interest u/s 50 (estimate)\"",
+        "A16 | \"In books, not in 2B\"",
+        "C16 | \"29AACCD1357P1ZR\"",
+        "D16 | \"Deccan Tobacco Co\"",
+        "E16 | \"DTC-7781\"",
+        "G16 | \"22-10-2026\"",
+        "I16 | 20000",
+        "J16 | 0",
+        "K16 | 0",
+        "L16 | 3600",
+        "M16 | 1000",
+        "S16 | 20000",
+        "T16 | 4600",
+        "X16 | \"Availed\"",
+        "Y16 | \"2026-27\"",
+        "Z16 | \"ITC availed but invoice not in 2B - not eligible u/s 16(2)(aa): follow up with supplier or reverse\"",
+        "AC16 | \"B|29AACCD1357P1ZR|DTC7781~\"",
+        "AD16 | =J16+K16+L16+M16",
+        "AE16 | =O16+P16+Q16+R16",
+        "AF16 | =IF(AND(LEFT($A16,7)=\"Matched\",$W16<>\"N\",LEFT($X16,10)<>\"Ineligible\",LEFT($X16,7)<>\"Blocked\"),MIN(J16,O16),0)",
+        "AG16 | =IF(AND(LEFT($A16,7)=\"Matched\",$W16<>\"N\",LEFT($X16,10)<>\"Ineligible\",LEFT($X16,7)<>\"Blocked\"),MIN(K16,P16),0)",
+        "AH16 | =IF(AND(LEFT($A16,7)=\"Matched\",$W16<>\"N\",LEFT($X16,10)<>\"Ineligible\",LEFT($X16,7)<>\"Blocked\"),MIN(L16,Q16),0)",
+        "AI16 | =IF(AND(LEFT($A16,7)=\"Matched\",$W16<>\"N\",LEFT($X16,10)<>\"Ineligible\",LEFT($X16,7)<>\"Blocked\"),MIN(M16,R16),0)",
+        "AJ16 | =SUM(AF16:AI16)",
+        "AK16 | =IF(LEN($G16)=10,MID($G16,4,2)&\"/\"&RIGHT($G16,4),\"\")",
+        "A17 | \"In 2B, not in books\"",
+        "C17 | \"27AABCR9999Q1Z1\"",
+        "D17 | \"RAMESH TRADING COMPANY\"",
+        "F17 | \"RT-77\"",
+        "H17 | \"21-10-2026\"",
+        "N17 | 1000",
+        "O17 | 90",
+        "P17 | 90",
+        "Q17 | 0",
+        "R17 | 0",
+        "S17 | -1000",
+        "T17 | -180",
+        "U17 | \"10/2026\"",
+        "V17 | \"B2B\"",
+        "W17 | \"Y\"",
+        "Z17 | \"In 8A but not availed → 8E (or 8F if ineligible); or book the invoice\"",
+        "AC17 | \"~R|27AABCR9999Q1Z1|RT77\"",
+        "AD17 | =J17+K17+L17+M17",
+        "AE17 | =O17+P17+Q17+R17",
+        "AF17 | =IF(AND(LEFT($A17,7)=\"Matched\",$W17<>\"N\",LEFT($X17,10)<>\"Ineligible\",LEFT($X17,7)<>\"Blocked\"),MIN(J17,O17),0)",
+        "AG17 | =IF(AND(LEFT($A17,7)=\"Matched\",$W17<>\"N\",LEFT($X17,10)<>\"Ineligible\",LEFT($X17,7)<>\"Blocked\"),MIN(K17,P17),0)",
+        "AH17 | =IF(AND(LEFT($A17,7)=\"Matched\",$W17<>\"N\",LEFT($X17,10)<>\"Ineligible\",LEFT($X17,7)<>\"Blocked\"),MIN(L17,Q17),0)",
+        "AI17 | =IF(AND(LEFT($A17,7)=\"Matched\",$W17<>\"N\",LEFT($X17,10)<>\"Ineligible\",LEFT($X17,7)<>\"Blocked\"),MIN(M17,R17),0)",
+        "AJ17 | =SUM(AF17:AI17)",
+        "AK17 | =IF(LEN($G17)=10,MID($G17,4,2)&\"/\"&RIGHT($G17,4),\"\")",
+        "A18 | \"In 2B, not in books\"",
+        "C18 | \"27AAKPR4321J1Z3\"",
+        "D18 | \"RAMESH HARDWARES\"",
+        "F18 | \"455\"",
+        "H18 | \"20-10-2026\"",
+        "N18 | 3200",
+        "O18 | 288",
+        "P18 | 288",
+        "Q18 | 0",
+        "R18 | 0",
+        "S18 | -3200",
+        "T18 | -576",
+        "U18 | \"10/2026\"",
+        "V18 | \"B2B\"",
+        "W18 | \"Y\"",
+        "Z18 | \"In 8A but not availed → 8E (or 8F if ineligible); or book the invoice\"",
+        "AC18 | \"~R|27AAKPR4321J1Z3|455\"",
+        "AD18 | =J18+K18+L18+M18",
+        "AE18 | =O18+P18+Q18+R18",
+        "AF18 | =IF(AND(LEFT($A18,7)=\"Matched\",$W18<>\"N\",LEFT($X18,10)<>\"Ineligible\",LEFT($X18,7)<>\"Blocked\"),MIN(J18,O18),0)",
+        "AG18 | =IF(AND(LEFT($A18,7)=\"Matched\",$W18<>\"N\",LEFT($X18,10)<>\"Ineligible\",LEFT($X18,7)<>\"Blocked\"),MIN(K18,P18),0)",
+        "AH18 | =IF(AND(LEFT($A18,7)=\"Matched\",$W18<>\"N\",LEFT($X18,10)<>\"Ineligible\",LEFT($X18,7)<>\"Blocked\"),MIN(L18,Q18),0)",
+        "AI18 | =IF(AND(LEFT($A18,7)=\"Matched\",$W18<>\"N\",LEFT($X18,10)<>\"Ineligible\",LEFT($X18,7)<>\"Blocked\"),MIN(M18,R18),0)",
+        "AJ18 | =SUM(AF18:AI18)",
+        "AK18 | =IF(LEN($G18)=10,MID($G18,4,2)&\"/\"&RIGHT($G18,4),\"\")",
+        "A19 | \"Matched\"",
+        "B19 | \"Invoice no.\"",
+        "C19 | \"24AAKFG2468H1ZQ\"",
+        "D19 | \"Gujarat Polymers LLP\"",
+        "E19 | \"GP/2026/0567\"",
+        "F19 | \"GP/2026/0567\"",
+        "G19 | \"07-10-2026\"",
+        "H19 | \"07-10-2026\"",
+        "I19 | 75550.4",
+        "J19 | 0",
+        "K19 | 0",
+        "L19 | 13599.07",
+        "M19 | 0",
+        "N19 | 75550.4",
+        "O19 | 0",
+        "P19 | 0",
+        "Q19 | 13599.07",
+        "R19 | 0",
+        "S19 | 0",
+        "T19 | 0",
+        "U19 | \"10/2026\"",
+        "V19 | \"B2B\"",
+        "W19 | \"Y\"",
+        "X19 | \"Availed\"",
+        "Y19 | \"2026-27\"",
+        "AC19 | \"B|24AAKFG2468H1ZQ|GP20260567~R|24AAKFG2468H1ZQ|GP20260567\"",
+        "AD19 | =J19+K19+L19+M19",
+        "AE19 | =O19+P19+Q19+R19",
+        "AF19 | =IF(AND(LEFT($A19,7)=\"Matched\",$W19<>\"N\",LEFT($X19,10)<>\"Ineligible\",LEFT($X19,7)<>\"Blocked\"),MIN(J19,O19),0)",
+        "AG19 | =IF(AND(LEFT($A19,7)=\"Matched\",$W19<>\"N\",LEFT($X19,10)<>\"Ineligible\",LEFT($X19,7)<>\"Blocked\"),MIN(K19,P19),0)",
+        "AH19 | =IF(AND(LEFT($A19,7)=\"Matched\",$W19<>\"N\",LEFT($X19,10)<>\"Ineligible\",LEFT($X19,7)<>\"Blocked\"),MIN(L19,Q19),0)",
+        "AI19 | =IF(AND(LEFT($A19,7)=\"Matched\",$W19<>\"N\",LEFT($X19,10)<>\"Ineligible\",LEFT($X19,7)<>\"Blocked\"),MIN(M19,R19),0)",
+        "AJ19 | =SUM(AF19:AI19)",
+        "AK19 | =IF(LEN($G19)=10,MID($G19,4,2)&\"/\"&RIGHT($G19,4),\"\")",
+        "A20 | \"Matched\"",
+        "B20 | \"Invoice no.\"",
+        "C20 | \"27AABCS1234F1Z5\"",
+        "D20 | \"Sharma Steel Traders\"",
+        "E20 | \"SST/26-27/1042\"",
+        "F20 | \"SST/26-27/1042\"",
+        "G20 | \"01-10-2026\"",
+        "H20 | \"01-10-2026\"",
+        "I20 | 102500",
+        "J20 | 9225",
+        "K20 | 9225",
+        "L20 | 0",
+        "M20 | 0",
+        "N20 | 102500",
+        "O20 | 9225",
+        "P20 | 9225",
+        "Q20 | 0",
+        "R20 | 0",
+        "S20 | 0",
+        "T20 | 0",
+        "U20 | \"10/2026\"",
+        "V20 | \"B2B\"",
+        "W20 | \"Y\"",
+        "X20 | \"Availed\"",
+        "Y20 | \"2026-27\"",
+        "AC20 | \"B|27AABCS1234F1Z5|SST26271042~R|27AABCS1234F1Z5|SST26271042\"",
+        "AD20 | =J20+K20+L20+M20",
+        "AE20 | =O20+P20+Q20+R20",
+        "AF20 | =IF(AND(LEFT($A20,7)=\"Matched\",$W20<>\"N\",LEFT($X20,10)<>\"Ineligible\",LEFT($X20,7)<>\"Blocked\"),MIN(J20,O20),0)",
+        "AG20 | =IF(AND(LEFT($A20,7)=\"Matched\",$W20<>\"N\",LEFT($X20,10)<>\"Ineligible\",LEFT($X20,7)<>\"Blocked\"),MIN(K20,P20),0)",
+        "AH20 | =IF(AND(LEFT($A20,7)=\"Matched\",$W20<>\"N\",LEFT($X20,10)<>\"Ineligible\",LEFT($X20,7)<>\"Blocked\"),MIN(L20,Q20),0)",
+        "AI20 | =IF(AND(LEFT($A20,7)=\"Matched\",$W20<>\"N\",LEFT($X20,10)<>\"Ineligible\",LEFT($X20,7)<>\"Blocked\"),MIN(M20,R20),0)",
+        "AJ20 | =SUM(AF20:AI20)",
+        "AK20 | =IF(LEN($G20)=10,MID($G20,4,2)&\"/\"&RIGHT($G20,4),\"\")",
+        "A21 | \"Matched\"",
+        "B21 | \"Invoice no.\"",
+        "C21 | \"27AAEFM9753K1Z8\"",
+        "D21 | \"Mehta & Associates\"",
+        "E21 | \"MA/112\"",
+        "F21 | \"MA/112\"",
+        "G21 | \"12-10-2026\"",
+        "H21 | \"12-10-2026\"",
+        "I21 | 50000",
+        "J21 | 4500",
+        "K21 | 4500",
+        "L21 | 0",
+        "M21 | 0",
+        "N21 | 50000",
+        "O21 | 4500",
+        "P21 | 4500",
+        "Q21 | 0",
+        "R21 | 0",
+        "S21 | 0",
+        "T21 | 0",
+        "U21 | \"10/2026\"",
+        "V21 | \"B2B\"",
+        "W21 | \"Y\"",
+        "X21 | \"Availed\"",
+        "Y21 | \"2026-27\"",
+        "AC21 | \"B|27AAEFM9753K1Z8|MA112~R|27AAEFM9753K1Z8|MA112\"",
+        "AD21 | =J21+K21+L21+M21",
+        "AE21 | =O21+P21+Q21+R21",
+        "AF21 | =IF(AND(LEFT($A21,7)=\"Matched\",$W21<>\"N\",LEFT($X21,10)<>\"Ineligible\",LEFT($X21,7)<>\"Blocked\"),MIN(J21,O21),0)",
+        "AG21 | =IF(AND(LEFT($A21,7)=\"Matched\",$W21<>\"N\",LEFT($X21,10)<>\"Ineligible\",LEFT($X21,7)<>\"Blocked\"),MIN(K21,P21),0)",
+        "AH21 | =IF(AND(LEFT($A21,7)=\"Matched\",$W21<>\"N\",LEFT($X21,10)<>\"Ineligible\",LEFT($X21,7)<>\"Blocked\"),MIN(L21,Q21),0)",
+        "AI21 | =IF(AND(LEFT($A21,7)=\"Matched\",$W21<>\"N\",LEFT($X21,10)<>\"Ineligible\",LEFT($X21,7)<>\"Blocked\"),MIN(M21,R21),0)",
+        "AJ21 | =SUM(AF21:AI21)",
+        "AK21 | =IF(LEN($G21)=10,MID($G21,4,2)&\"/\"&RIGHT($G21,4),\"\")",
+        "A22 | \"Matched\"",
+        "B22 | \"Invoice no.\"",
+        "C22 | \"27AAFCK5678M1Z2\"",
+        "D22 | \"Kaveri Packaging Pvt Ltd\"",
+        "E22 | \"KP-889\"",
+        "F22 | \"KP-889\"",
+        "G22 | \"04-10-2026\"",
+        "H22 | \"04-10-2026\"",
+        "I22 | 51000",
+        "J22 | 3390",
+        "K22 | 3390",
+        "L22 | 0",
+        "M22 | 0",
+        "N22 | 51000",
+        "O22 | 3390",
+        "P22 | 3390",
+        "Q22 | 0",
+        "R22 | 0",
+        "S22 | 0",
+        "T22 | 0",
+        "U22 | \"10/2026\"",
+        "V22 | \"B2B\"",
+        "W22 | \"Y\"",
+        "X22 | \"Availed\"",
+        "Y22 | \"2026-27\"",
+        "AC22 | \"B|27AAFCK5678M1Z2|KP889~R|27AAFCK5678M1Z2|KP889\"",
+        "AD22 | =J22+K22+L22+M22",
+        "AE22 | =O22+P22+Q22+R22",
+        "AF22 | =IF(AND(LEFT($A22,7)=\"Matched\",$W22<>\"N\",LEFT($X22,10)<>\"Ineligible\",LEFT($X22,7)<>\"Blocked\"),MIN(J22,O22),0)",
+        "AG22 | =IF(AND(LEFT($A22,7)=\"Matched\",$W22<>\"N\",LEFT($X22,10)<>\"Ineligible\",LEFT($X22,7)<>\"Blocked\"),MIN(K22,P22),0)",
+        "AH22 | =IF(AND(LEFT($A22,7)=\"Matched\",$W22<>\"N\",LEFT($X22,10)<>\"Ineligible\",LEFT($X22,7)<>\"Blocked\"),MIN(L22,Q22),0)",
+        "AI22 | =IF(AND(LEFT($A22,7)=\"Matched\",$W22<>\"N\",LEFT($X22,10)<>\"Ineligible\",LEFT($X22,7)<>\"Blocked\"),MIN(M22,R22),0)",
+        "AJ22 | =SUM(AF22:AI22)",
+        "AK22 | =IF(LEN($G22)=10,MID($G22,4,2)&\"/\"&RIGHT($G22,4),\"\")",
+        "A23 | \"Not compared (RCM / ISD / imports)\"",
+        "B23 | \"No GST\"",
+        "D23 | \"Ramesh Hardware\"",
+        "E23 | \"455\"",
+        "G23 | \"20-10-2026\"",
+        "I23 | 3200",
+        "J23 | 0",
+        "K23 | 0",
+        "L23 | 0",
+        "M23 | 0",
+        "X23 | \"Availed\"",
+        "Y23 | \"2026-27\"",
+        "Z23 | \"No GST charged - nothing to match in 2B\"",
+        "AC23 | \"B||455~\"",
+        "AD23 | =J23+K23+L23+M23",
+        "AE23 | =O23+P23+Q23+R23",
+        "AF23 | =IF(AND(LEFT($A23,7)=\"Matched\",$W23<>\"N\",LEFT($X23,10)<>\"Ineligible\",LEFT($X23,7)<>\"Blocked\"),MIN(J23,O23),0)",
+        "AG23 | =IF(AND(LEFT($A23,7)=\"Matched\",$W23<>\"N\",LEFT($X23,10)<>\"Ineligible\",LEFT($X23,7)<>\"Blocked\"),MIN(K23,P23),0)",
+        "AH23 | =IF(AND(LEFT($A23,7)=\"Matched\",$W23<>\"N\",LEFT($X23,10)<>\"Ineligible\",LEFT($X23,7)<>\"Blocked\"),MIN(L23,Q23),0)",
+        "AI23 | =IF(AND(LEFT($A23,7)=\"Matched\",$W23<>\"N\",LEFT($X23,10)<>\"Ineligible\",LEFT($X23,7)<>\"Blocked\"),MIN(M23,R23),0)",
+        "AJ23 | =SUM(AF23:AI23)",
+        "AK23 | =IF(LEN($G23)=10,MID($G23,4,2)&\"/\"&RIGHT($G23,4),\"\")"
+      ],
+      "Recon_Suppliers": [
+        "A6 | \"29AACCD1357P1ZR\"",
+        "B6 | \"Deccan Tobacco Co\"",
+        "C6 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "D6 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "E6 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "F6 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "G6 | =E6-F6",
+        "H6 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
+        "I6 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
+        "J6 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A6,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
+        "K6 | =IF(ABS(G6)<=1,\"Yes\",\"No\")",
+        "A7 | \"27AAKPR4321J1Z3\"",
+        "B7 | \"RAMESH HARDWARES\"",
+        "C7 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "D7 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "E7 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "F7 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "G7 | =E7-F7",
+        "H7 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
+        "I7 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
+        "J7 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A7,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
+        "K7 | =IF(ABS(G7)<=1,\"Yes\",\"No\")",
+        "A8 | \"27AABCR9999Q1Z1\"",
+        "B8 | \"RAMESH TRADING COMPANY\"",
+        "C8 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "D8 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "E8 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "F8 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "G8 | =E8-F8",
+        "H8 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
+        "I8 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
+        "J8 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A8,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
+        "K8 | =IF(ABS(G8)<=1,\"Yes\",\"No\")",
+        "A9 | \"24AAKFG2468H1ZQ\"",
+        "B9 | \"Gujarat Polymers LLP\"",
+        "C9 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "D9 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "E9 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "F9 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "G9 | =E9-F9",
+        "H9 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
+        "I9 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
+        "J9 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A9,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
+        "K9 | =IF(ABS(G9)<=1,\"Yes\",\"No\")",
+        "A10 | \"27AABCS1234F1Z5\"",
+        "B10 | \"Sharma Steel Traders\"",
+        "C10 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "D10 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "E10 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "F10 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "G10 | =E10-F10",
+        "H10 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
+        "I10 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
+        "J10 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A10,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
+        "K10 | =IF(ABS(G10)<=1,\"Yes\",\"No\")",
+        "A11 | \"27AAEFM9753K1Z8\"",
+        "B11 | \"Mehta & Associates\"",
+        "C11 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "D11 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "E11 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "F11 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "G11 | =E11-F11",
+        "H11 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
+        "I11 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
+        "J11 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A11,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
+        "K11 | =IF(ABS(G11)<=1,\"Yes\",\"No\")",
+        "A12 | \"27AAFCK5678M1Z2\"",
+        "B12 | \"Kaveri Packaging Pvt Ltd\"",
+        "C12 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$E$16:$E$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "D12 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$F$16:$F$20000,\"<>\",Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "E12 | =SUMIFS(Recon_Purchases!$AD$16:$AD$20000,Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "F12 | =SUMIFS(Recon_Purchases!$AE$16:$AE$20000,Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$A$16:$A$20000,\"<>Not compared (RCM / ISD / imports)\")",
+        "G12 | =E12-F12",
+        "H12 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$A$16:$A$20000,\"In books, not in 2B\")",
+        "I12 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$A$16:$A$20000,\"In 2B, not in books\")",
+        "J12 | =COUNTIFS(Recon_Purchases!$C$16:$C$20000,$A12,Recon_Purchases!$A$16:$A$20000,\"Matched - value difference\")",
+        "K12 | =IF(ABS(G12)<=1,\"Yes\",\"No\")"
+      ],
+      "Recon_Sales": [],
+      "Recon_Sales_Monthly": [],
+      "RAW_Portal9": [],
+      "RAW_GSTR1": [
+        "A6 | \"4B\"",
+        "B6 | 10000",
+        "C6 | 900",
+        "D6 | 900",
+        "E6 | 0",
+        "F6 | 0",
+        "G6 | \"2026-27\"",
+        "H6 | \"102026\"",
+        "I6 | \"B2B\"",
+        "J6 | \"INV\"",
+        "K6 | \"DM/26-27/101\"",
+        "L6 | \"02-10-2026\"",
+        "M6 | \"2026-27\"",
+        "N6 | \"27AAACX1111B1Z5\"",
+        "O6 | \"27\"",
+        "P6 | 18",
+        "Q6 | \"N\"",
+        "R6 | \"gstr1_102026_synthetic.json\"",
+        "A7 | \"4B\"",
+        "B7 | 20000",
+        "C7 | 0",
+        "D7 | 0",
+        "E7 | 3600",
+        "F7 | 0",
+        "G7 | \"2026-27\"",
+        "H7 | \"102026\"",
+        "I7 | \"B2B\"",
+        "J7 | \"INV\"",
+        "K7 | \"DM/26-27/102\"",
+        "L7 | \"05-10-2026\"",
+        "M7 | \"2026-27\"",
+        "N7 | \"29AAACY2222C1Z7\"",
+        "O7 | \"29\"",
+        "P7 | 18",
+        "Q7 | \"N\"",
+        "R7 | \"gstr1_102026_synthetic.json\"",
+        "A8 | \"4B\"",
+        "B8 | 5000",
+        "C8 | 450",
+        "D8 | 450",
+        "E8 | 0",
+        "F8 | 0",
+        "G8 | \"2026-27\"",
+        "H8 | \"102026\"",
+        "I8 | \"B2B\"",
+        "J8 | \"INV\"",
+        "K8 | \"DM/26-27/105\"",
+        "L8 | \"09-10-2026\"",
+        "M8 | \"2026-27\"",
+        "N8 | \"27AAACZ3333D1Z9\"",
+        "O8 | \"27\"",
+        "P8 | 18",
+        "Q8 | \"N\"",
+        "R8 | \"gstr1_102026_synthetic.json\""
+      ],
+      "RAW_GSTR1_HSN": [],
+      "RAW_3B": [],
+      "RAW_3B_PAY": [],
+      "RAW_2B": [
+        "A6 | \"8A\"",
+        "B6 | 102500",
+        "C6 | 9225",
+        "D6 | 9225",
+        "E6 | 0",
+        "F6 | 0",
+        "G6 | \"2B\"",
+        "H6 | \"2026-27\"",
+        "I6 | \"102026\"",
+        "J6 | \"B2B\"",
+        "K6 | \"27AABCS1234F1Z5\"",
+        "L6 | \"SHARMA STEEL TRADERS\"",
+        "M6 | \"INV\"",
+        "N6 | \"SST/26-27/1042\"",
+        "O6 | \"01-10-2026\"",
+        "P6 | \"2026-27\"",
+        "Q6 | \"Y\"",
+        "R6 | \"N\"",
+        "A7 | \"8A\"",
+        "B7 | 51000",
+        "C7 | 3390",
+        "D7 | 3390",
+        "E7 | 0",
+        "F7 | 0",
+        "G7 | \"2B\"",
+        "H7 | \"2026-27\"",
+        "I7 | \"102026\"",
+        "J7 | \"B2B\"",
+        "K7 | \"27AAFCK5678M1Z2\"",
+        "L7 | \"KAVERI PACKAGING PRIVATE LIMITED\"",
+        "M7 | \"INV\"",
+        "N7 | \"KP-889\"",
+        "O7 | \"04-10-2026\"",
+        "P7 | \"2026-27\"",
+        "Q7 | \"Y\"",
+        "R7 | \"N\"",
+        "A8 | \"8A\"",
+        "B8 | 75550.4",
+        "C8 | 0",
+        "D8 | 0",
+        "E8 | 13599.07",
+        "F8 | 0",
+        "G8 | \"2B\"",
+        "H8 | \"2026-27\"",
+        "I8 | \"102026\"",
+        "J8 | \"B2B\"",
+        "K8 | \"24AAKFG2468H1ZQ\"",
+        "L8 | \"GUJARAT POLYMERS LLP\"",
+        "M8 | \"INV\"",
+        "N8 | \"GP/2026/0567\"",
+        "O8 | \"07-10-2026\"",
+        "P8 | \"2026-27\"",
+        "Q8 | \"Y\"",
+        "R8 | \"N\"",
+        "A9 | \"8A\"",
+        "B9 | 50000",
+        "C9 | 4500",
+        "D9 | 4500",
+        "E9 | 0",
+        "F9 | 0",
+        "G9 | \"2B\"",
+        "H9 | \"2026-27\"",
+        "I9 | \"102026\"",
+        "J9 | \"B2B\"",
+        "K9 | \"27AAEFM9753K1Z8\"",
+        "L9 | \"MEHTA & ASSOCIATES\"",
+        "M9 | \"INV\"",
+        "N9 | \"MA/112\"",
+        "O9 | \"12-10-2026\"",
+        "P9 | \"2026-27\"",
+        "Q9 | \"Y\"",
+        "R9 | \"N\"",
+        "A10 | \"8A\"",
+        "B10 | 3200",
+        "C10 | 288",
+        "D10 | 288",
+        "E10 | 0",
+        "F10 | 0",
+        "G10 | \"2B\"",
+        "H10 | \"2026-27\"",
+        "I10 | \"102026\"",
+        "J10 | \"B2B\"",
+        "K10 | \"27AAKPR4321J1Z3\"",
+        "L10 | \"RAMESH HARDWARES\"",
+        "M10 | \"INV\"",
+        "N10 | \"455\"",
+        "O10 | \"20-10-2026\"",
+        "P10 | \"2026-27\"",
+        "Q10 | \"Y\"",
+        "R10 | \"N\"",
+        "A11 | \"8A\"",
+        "B11 | 1000",
+        "C11 | 90",
+        "D11 | 90",
+        "E11 | 0",
+        "F11 | 0",
+        "G11 | \"2B\"",
+        "H11 | \"2026-27\"",
+        "I11 | \"102026\"",
+        "J11 | \"B2B\"",
+        "K11 | \"27AABCR9999Q1Z1\"",
+        "L11 | \"RAMESH TRADING COMPANY\"",
+        "M11 | \"INV\"",
+        "N11 | \"RT-77\"",
+        "O11 | \"21-10-2026\"",
+        "P11 | \"2026-27\"",
+        "Q11 | \"Y\"",
+        "R11 | \"N\""
+      ],
+      "Check_8A": [],
+      "Revenue_Compare": [],
+      "Map": [],
+      "Masters": [],
+      "_Integrity": [
+        "A4 | \"built_at\"",
+        "B4 | \"2026-12-09 10:00\"",
+        "A5 | \"loader_version\"",
+        "B5 | \"<current LOADER_VERSION>\"",
+        "A6 | \"RAW_Portal9\"",
+        "B6 | \"da39a3ee5e6b4b0d\"",
+        "C6 | 0",
+        "A7 | \"RAW_GSTR1\"",
+        "B7 | \"0bc79b9156b79d31\"",
+        "C7 | 3",
+        "A8 | \"RAW_GSTR1_HSN\"",
+        "B8 | \"da39a3ee5e6b4b0d\"",
+        "C8 | 0",
+        "A9 | \"RAW_3B\"",
+        "B9 | \"da39a3ee5e6b4b0d\"",
+        "C9 | 0",
+        "A10 | \"RAW_3B_PAY\"",
+        "B10 | \"da39a3ee5e6b4b0d\"",
+        "C10 | 0",
+        "A11 | \"RAW_2B\"",
+        "B11 | \"2b68df3193b61439\"",
+        "C11 | 6",
+        "A12 | \"signature\"",
+        "B12 | \"<signature: depends on LOADER_VERSION>\""
+      ]
+    },
+    "state": {
+      "v": 1,
+      "app": "<current LOADER_VERSION>",
+      "tab": "annual",
+      "gstin": "",
+      "fy": "2026-27",
+      "savedAt": "09-12-2026 10:00",
+      "keys": {},
+      "files": []
+    }
+  },
+  "summaryOnScreen": {
+    "gstin": "27AAACD0000A1Z9",
+    "fy": "2026-27",
+    "rows": [
+      {
+        "key": "4A",
+        "table": "4A",
+        "label": "Supplies made to un-registered persons (B2C)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "4B",
+        "table": "4B",
+        "label": "Supplies made to registered persons (B2B)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 35000,
+            "tax": 6300
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 35000,
+            "tax": 6300
+          }
+        }
+      },
+      {
+        "key": "4C",
+        "table": "4C",
+        "label": "Zero rated supply (Export) on payment of tax (except supplies to SEZs)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "4D",
+        "table": "4D",
+        "label": "Supply to SEZs on payment of tax",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "4E",
+        "table": "4E",
+        "label": "Deemed Exports",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "4F",
+        "table": "4F",
+        "label": "Advances on which tax has been paid but invoice has not been issued",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "4G",
+        "table": "4G",
+        "label": "Inward supplies on which tax is to be paid on reverse charge basis",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": null,
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "4G1",
+        "table": "4G",
+        "label": "Supplies on which e-commerce operator is required to pay tax as per section 9(5) [ECO to report]",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "4I",
+        "table": "4I",
+        "label": "Credit Notes issued in respect of transactions specified in (B) to (E) above (-)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "4J",
+        "table": "4J",
+        "label": "Debit Notes issued in respect of transactions specified in (B) to (E) above (+)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "4K",
+        "table": "4K",
+        "label": "Supplies / tax declared through Amendments (+)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "4L",
+        "table": "4L",
+        "label": "Supplies / tax reduced through Amendments (-)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "4N",
+        "table": "4N",
+        "label": "Supplies and advances on which tax is to be paid (H + M) above",
+        "total": true,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 35000,
+            "tax": 6300
+          },
+          "books": null,
+          "final": {
+            "tx": 35000,
+            "tax": 6300
+          }
+        }
+      },
+      {
+        "key": "5A",
+        "table": "5A",
+        "label": "Zero rated supply (Export) without payment of tax",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "5B",
+        "table": "5B",
+        "label": "Supply to SEZs without payment of tax",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "5C",
+        "table": "5C",
+        "label": "Supplies on which tax is to be paid by the recipient on reverse charge basis",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "5C1",
+        "table": "5C",
+        "label": "Supplies on which tax is to be paid by e-commerce operators as per section 9(5) [Supplier to report]",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "5D",
+        "table": "5D",
+        "label": "Exempted",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "5E",
+        "table": "5E",
+        "label": "Nil Rated",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "5F",
+        "table": "5F",
+        "label": "Non-GST supply (includes 'no supply')",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "5H",
+        "table": "5H",
+        "label": "Credit Notes issued in respect of transactions specified in A to F above (-)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "5I",
+        "table": "5I",
+        "label": "Debit Notes issued in respect of transactions specified in A to F above (+)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "5J",
+        "table": "5J",
+        "label": "Supplies declared through Amendments (+)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "5K",
+        "table": "5K",
+        "label": "Supplies reduced through Amendments (-)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "5N",
+        "table": "5N",
+        "label": "Total Turnover (including advances) (4N + 5M - 4G - 4G1) above",
+        "total": true,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 35000,
+            "tax": 0
+          },
+          "books": null,
+          "final": {
+            "tx": 35000,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6A",
+        "table": "6A",
+        "label": "Total amount of input tax credit availed through FORM GSTR-3B (sum total of Table 4A of FORM GSTR-3B)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": null,
+          "final": null
+        }
+      },
+      {
+        "key": "6A1",
+        "table": "6A",
+        "label": "ITC of preceding financial year availed in the financial year (included in 6A) other than ITC reclaimed under rule 37 and rule 37A",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6B-ip",
+        "table": "6B",
+        "label": "Inward supplies (other than imports and inward supplies liable to reverse charge but includes services received from SEZs) · Inputs",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 52429.07
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6B-cg",
+        "table": "6B",
+        "label": "6B-cg · Capital Goods",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6B-is",
+        "table": "6B",
+        "label": "6B-is · Input Services",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6C-ip",
+        "table": "6C",
+        "label": "Inward supplies received from unregistered persons liable to reverse charge (other than B above) on which tax is paid & ITC availed · Inputs",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6C-cg",
+        "table": "6C",
+        "label": "6C-cg · Capital Goods",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6C-is",
+        "table": "6C",
+        "label": "6C-is · Input Services",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6D-ip",
+        "table": "6D",
+        "label": "Inward supplies received from registered persons liable to reverse charge (other than B above) on which tax is paid and ITC availed · Inputs",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6D-cg",
+        "table": "6D",
+        "label": "6D-cg · Capital Goods",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6D-is",
+        "table": "6D",
+        "label": "6D-is · Input Services",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6E-ip",
+        "table": "6E",
+        "label": "Import of goods (including supplies from SEZ) · Inputs",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6E-cg",
+        "table": "6E",
+        "label": "6E-cg · Capital Goods",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6F",
+        "table": "6F",
+        "label": "Import of services (excluding inward supplies from SEZs)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6G",
+        "table": "6G",
+        "label": "Input Tax credit received from ISD",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6H",
+        "table": "6H",
+        "label": "Amount of ITC reclaimed under the provisions of the Act",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6I",
+        "table": "6I",
+        "label": "Sub-total (B to H above)",
+        "total": true,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 52429.07
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "6J",
+        "table": "6J",
+        "label": "Difference (I - A2 above)",
+        "total": true,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 52429.07
+          },
+          "final": null
+        }
+      },
+      {
+        "key": "6O",
+        "table": "6O",
+        "label": "Total ITC availed (I + N) above",
+        "total": true,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 52429.07
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7A",
+        "table": "7A",
+        "label": "As per Rule 37",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7A1",
+        "table": "7A",
+        "label": "As per Rule 37A",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7A2",
+        "table": "7A",
+        "label": "As per Rule 38",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7B",
+        "table": "7B",
+        "label": "As per Rule 39",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7C",
+        "table": "7C",
+        "label": "As per Rule 42",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7D",
+        "table": "7D",
+        "label": "As per Rule 43",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7E",
+        "table": "7E",
+        "label": "As per section 17(5)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7F",
+        "table": "7F",
+        "label": "Reversal of TRAN-I credit",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7G",
+        "table": "7G",
+        "label": "Reversal of TRAN-II credit",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7H",
+        "table": "7H",
+        "label": "Other reversals (specify)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7I",
+        "table": "7I",
+        "label": "Total ITC Reversed (Sum of A to H above)",
+        "total": true,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "7J",
+        "table": "7J",
+        "label": "Net ITC Available for Utilization (6O - 7I)",
+        "total": true,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 52429.07
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "8A",
+        "table": "8A",
+        "label": "ITC as per GSTR-2B [Table 3(I) thereof]",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 48585.07
+          },
+          "books": null,
+          "final": {
+            "tx": 0,
+            "tax": 48585.07
+          }
+        }
+      },
+      {
+        "key": "8B",
+        "table": "8B",
+        "label": "ITC as per sum total of 6(B) above",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 52429.07
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "8C",
+        "table": "8C",
+        "label": "ITC on inward supplies (other than imports and RCM, but incl. services from SEZs) of this FY availed in the next FY",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "8D",
+        "table": "8D",
+        "label": "Difference [A - (B + C)]",
+        "total": true,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 48585.07
+          },
+          "books": {
+            "tx": 0,
+            "tax": -52429.07
+          },
+          "final": {
+            "tx": 0,
+            "tax": 48585.07
+          }
+        }
+      },
+      {
+        "key": "8E",
+        "table": "8E",
+        "label": "ITC available but not availed",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "8F",
+        "table": "8F",
+        "label": "ITC available but ineligible",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": null,
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "8G",
+        "table": "8G",
+        "label": "IGST paid on import of goods (including supplies from SEZ)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "8H1",
+        "table": "8H",
+        "label": "IGST credit availed on import of goods in the next financial year",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      },
+      {
+        "key": "8J",
+        "table": "8J",
+        "label": "ITC available but not availed on import of goods (Equal to I)",
+        "total": false,
+        "vals": {
+          "portal": {
+            "tx": 0,
+            "tax": 0
+          },
+          "returns": {
+            "tx": 0,
+            "tax": 0
+          },
+          "books": {
+            "tx": 0,
+            "tax": 0
+          },
+          "final": {
+            "tx": 0,
+            "tax": 0
+          }
+        }
+      }
+    ],
+    "issues": [
+      {
+        "n": 4,
+        "level": "Check",
+        "area": "Revenue",
+        "text": "Table 9 payable vs 4N tax - Integrated",
+        "value": -3600,
+        "todo": "Table 9 payable should equal tax in 4N (incl. RCM 4G). Differences go to Table 14 / DRC-03."
+      },
+      {
+        "n": 5,
+        "level": "Check",
+        "area": "Revenue",
+        "text": "Table 9 payable vs 4N tax - Central",
+        "value": -1350,
+        "todo": "Table 9 payable should equal tax in 4N (incl. RCM 4G). Differences go to Table 14 / DRC-03."
+      },
+      {
+        "n": 6,
+        "level": "Check",
+        "area": "Revenue",
+        "text": "Table 9 payable vs 4N tax - State/UT",
+        "value": -1350,
+        "todo": "Table 9 payable should equal tax in 4N (incl. RCM 4G). Differences go to Table 14 / DRC-03."
+      },
+      {
+        "n": 8,
+        "level": "Check",
+        "area": "Other",
+        "text": "Portal GSTR-9 JSON loaded (RAW_Portal9)",
+        "value": 1,
+        "todo": "Load the auto-drafted GSTR-9 JSON through the Loader before finalising"
+      },
+      {
+        "n": 1,
+        "level": "Review",
+        "area": "ITC",
+        "text": "8D difference [A-(B+C)] - Central tax",
+        "value": 17493,
+        "todo": "Positive = ITC in 2B not availed; negative = availed beyond 2B. Explain in working."
+      },
+      {
+        "n": 2,
+        "level": "Review",
+        "area": "ITC",
+        "text": "8D difference [A-(B+C)] - State/UT tax",
+        "value": 17493,
+        "todo": "Positive = ITC in 2B not availed; negative = availed beyond 2B. Explain in working."
+      },
+      {
+        "n": 3,
+        "level": "Review",
+        "area": "ITC",
+        "text": "8D difference [A-(B+C)] - Integrated tax",
+        "value": 13599.07,
+        "todo": "Positive = ITC in 2B not availed; negative = availed beyond 2B. Explain in working."
+      },
+      {
+        "n": 7,
+        "level": "Review",
+        "area": "Revenue",
+        "text": "Table 17 taxable value vs (4N - 4G - 4G1 - 4F + 5M) [indicative]",
+        "value": -35000,
+        "todo": "Large gaps usually mean missing HSN rows"
+      },
+      {
+        "n": 9,
+        "level": "Review",
+        "area": "Other",
+        "text": "9C 5R - un-reconciled gross turnover",
+        "value": 35000,
+        "todo": "Explain in 9C Table 6"
+      },
+      {
+        "n": 10,
+        "level": "Review",
+        "area": "ITC",
+        "text": "Purchases in books, not in 2B - tax (Recon_Purchases)",
+        "value": 4600,
+        "todo": "Follow up with suppliers; ITC not in 2B cannot be availed (section 16(2)(aa))"
+      },
+      {
+        "n": 11,
+        "level": "Review",
+        "area": "ITC",
+        "text": "Purchases in 2B, not in books - tax (Recon_Purchases)",
+        "value": 756,
+        "todo": "Book the invoice, or report in 8E / 8F if not availed"
+      }
+    ],
+    "ok": 16,
+    "fromFormulas": true,
+    "unavailable": 45
+  },
+  "gstr9Json": {
+    "gstin": "27AAACD0000A1Z9",
+    "fy": "2026-27",
+    "messages": [
+      "error: 459 formula cell(s) have no calculated value. Open the workbook in Excel (or LibreOffice), let it calculate, save, and drop the saved file here again."
+    ],
+    "lines": [],
+    "text": "{\"gstin\":\"27AAACD0000A1Z9\",\"fp\":\"032027\"}"
   }
- },
- "summaryOnScreen": {
-  "gstin": "27AAACD0000A1Z9",
-  "fy": "2026-27",
-  "rows": [
-   {
-    "key": "4A",
-    "table": "4A",
-    "label": "Supplies made to un-registered persons (B2C)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "4B",
-    "table": "4B",
-    "label": "Supplies made to registered persons (B2B)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 35000,
-      "tax": 6300
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 35000,
-      "tax": 6300
-     }
-    }
-   },
-   {
-    "key": "4C",
-    "table": "4C",
-    "label": "Zero rated supply (Export) on payment of tax (except supplies to SEZs)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "4D",
-    "table": "4D",
-    "label": "Supply to SEZs on payment of tax",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "4E",
-    "table": "4E",
-    "label": "Deemed Exports",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "4F",
-    "table": "4F",
-    "label": "Advances on which tax has been paid but invoice has not been issued",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "4G",
-    "table": "4G",
-    "label": "Inward supplies on which tax is to be paid on reverse charge basis",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": null,
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "4G1",
-    "table": "4G",
-    "label": "Supplies on which e-commerce operator is required to pay tax as per section 9(5) [ECO to report]",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "4I",
-    "table": "4I",
-    "label": "Credit Notes issued in respect of transactions specified in (B) to (E) above (-)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "4J",
-    "table": "4J",
-    "label": "Debit Notes issued in respect of transactions specified in (B) to (E) above (+)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "4K",
-    "table": "4K",
-    "label": "Supplies / tax declared through Amendments (+)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "4L",
-    "table": "4L",
-    "label": "Supplies / tax reduced through Amendments (-)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "4N",
-    "table": "4N",
-    "label": "Supplies and advances on which tax is to be paid (H + M) above",
-    "total": true,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 35000,
-      "tax": 6300
-     },
-     "books": null,
-     "final": {
-      "tx": 35000,
-      "tax": 6300
-     }
-    }
-   },
-   {
-    "key": "5A",
-    "table": "5A",
-    "label": "Zero rated supply (Export) without payment of tax",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "5B",
-    "table": "5B",
-    "label": "Supply to SEZs without payment of tax",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "5C",
-    "table": "5C",
-    "label": "Supplies on which tax is to be paid by the recipient on reverse charge basis",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "5C1",
-    "table": "5C",
-    "label": "Supplies on which tax is to be paid by e-commerce operators as per section 9(5) [Supplier to report]",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "5D",
-    "table": "5D",
-    "label": "Exempted",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "5E",
-    "table": "5E",
-    "label": "Nil Rated",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "5F",
-    "table": "5F",
-    "label": "Non-GST supply (includes 'no supply')",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "5H",
-    "table": "5H",
-    "label": "Credit Notes issued in respect of transactions specified in A to F above (-)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "5I",
-    "table": "5I",
-    "label": "Debit Notes issued in respect of transactions specified in A to F above (+)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "5J",
-    "table": "5J",
-    "label": "Supplies declared through Amendments (+)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "5K",
-    "table": "5K",
-    "label": "Supplies reduced through Amendments (-)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "5N",
-    "table": "5N",
-    "label": "Total Turnover (including advances) (4N + 5M - 4G - 4G1) above",
-    "total": true,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 35000,
-      "tax": 0
-     },
-     "books": null,
-     "final": {
-      "tx": 35000,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6A",
-    "table": "6A",
-    "label": "Total amount of input tax credit availed through FORM GSTR-3B (sum total of Table 4A of FORM GSTR-3B)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": null,
-     "final": null
-    }
-   },
-   {
-    "key": "6A1",
-    "table": "6A",
-    "label": "ITC of preceding financial year availed in the financial year (included in 6A) other than ITC reclaimed under rule 37 and rule 37A",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6B-ip",
-    "table": "6B",
-    "label": "Inward supplies (other than imports and inward supplies liable to reverse charge but includes services received from SEZs) · Inputs",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 52429.07
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6B-cg",
-    "table": "6B",
-    "label": "6B-cg · Capital Goods",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6B-is",
-    "table": "6B",
-    "label": "6B-is · Input Services",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6C-ip",
-    "table": "6C",
-    "label": "Inward supplies received from unregistered persons liable to reverse charge (other than B above) on which tax is paid & ITC availed · Inputs",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6C-cg",
-    "table": "6C",
-    "label": "6C-cg · Capital Goods",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6C-is",
-    "table": "6C",
-    "label": "6C-is · Input Services",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6D-ip",
-    "table": "6D",
-    "label": "Inward supplies received from registered persons liable to reverse charge (other than B above) on which tax is paid and ITC availed · Inputs",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6D-cg",
-    "table": "6D",
-    "label": "6D-cg · Capital Goods",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6D-is",
-    "table": "6D",
-    "label": "6D-is · Input Services",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6E-ip",
-    "table": "6E",
-    "label": "Import of goods (including supplies from SEZ) · Inputs",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6E-cg",
-    "table": "6E",
-    "label": "6E-cg · Capital Goods",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6F",
-    "table": "6F",
-    "label": "Import of services (excluding inward supplies from SEZs)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6G",
-    "table": "6G",
-    "label": "Input Tax credit received from ISD",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6H",
-    "table": "6H",
-    "label": "Amount of ITC reclaimed under the provisions of the Act",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6I",
-    "table": "6I",
-    "label": "Sub-total (B to H above)",
-    "total": true,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 52429.07
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "6J",
-    "table": "6J",
-    "label": "Difference (I - A2 above)",
-    "total": true,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 52429.07
-     },
-     "final": null
-    }
-   },
-   {
-    "key": "6O",
-    "table": "6O",
-    "label": "Total ITC availed (I + N) above",
-    "total": true,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 52429.07
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7A",
-    "table": "7A",
-    "label": "As per Rule 37",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7A1",
-    "table": "7A",
-    "label": "As per Rule 37A",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7A2",
-    "table": "7A",
-    "label": "As per Rule 38",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7B",
-    "table": "7B",
-    "label": "As per Rule 39",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7C",
-    "table": "7C",
-    "label": "As per Rule 42",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7D",
-    "table": "7D",
-    "label": "As per Rule 43",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7E",
-    "table": "7E",
-    "label": "As per section 17(5)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7F",
-    "table": "7F",
-    "label": "Reversal of TRAN-I credit",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7G",
-    "table": "7G",
-    "label": "Reversal of TRAN-II credit",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7H",
-    "table": "7H",
-    "label": "Other reversals (specify)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7I",
-    "table": "7I",
-    "label": "Total ITC Reversed (Sum of A to H above)",
-    "total": true,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "7J",
-    "table": "7J",
-    "label": "Net ITC Available for Utilization (6O - 7I)",
-    "total": true,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 52429.07
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "8A",
-    "table": "8A",
-    "label": "ITC as per GSTR-2B [Table 3(I) thereof]",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 48585.07
-     },
-     "books": null,
-     "final": {
-      "tx": 0,
-      "tax": 48585.07
-     }
-    }
-   },
-   {
-    "key": "8B",
-    "table": "8B",
-    "label": "ITC as per sum total of 6(B) above",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 52429.07
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "8C",
-    "table": "8C",
-    "label": "ITC on inward supplies (other than imports and RCM, but incl. services from SEZs) of this FY availed in the next FY",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "8D",
-    "table": "8D",
-    "label": "Difference [A - (B + C)]",
-    "total": true,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 48585.07
-     },
-     "books": {
-      "tx": 0,
-      "tax": -52429.07
-     },
-     "final": {
-      "tx": 0,
-      "tax": 48585.07
-     }
-    }
-   },
-   {
-    "key": "8E",
-    "table": "8E",
-    "label": "ITC available but not availed",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "8F",
-    "table": "8F",
-    "label": "ITC available but ineligible",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": null,
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "8G",
-    "table": "8G",
-    "label": "IGST paid on import of goods (including supplies from SEZ)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "8H1",
-    "table": "8H",
-    "label": "IGST credit availed on import of goods in the next financial year",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   },
-   {
-    "key": "8J",
-    "table": "8J",
-    "label": "ITC available but not availed on import of goods (Equal to I)",
-    "total": false,
-    "vals": {
-     "portal": {
-      "tx": 0,
-      "tax": 0
-     },
-     "returns": {
-      "tx": 0,
-      "tax": 0
-     },
-     "books": {
-      "tx": 0,
-      "tax": 0
-     },
-     "final": {
-      "tx": 0,
-      "tax": 0
-     }
-    }
-   }
-  ],
-  "issues": [
-   {
-    "n": 4,
-    "level": "Check",
-    "area": "Revenue",
-    "text": "Table 9 payable vs 4N tax - Integrated",
-    "value": -3600,
-    "todo": "Table 9 payable should equal tax in 4N (incl. RCM 4G). Differences go to Table 14 / DRC-03."
-   },
-   {
-    "n": 5,
-    "level": "Check",
-    "area": "Revenue",
-    "text": "Table 9 payable vs 4N tax - Central",
-    "value": -1350,
-    "todo": "Table 9 payable should equal tax in 4N (incl. RCM 4G). Differences go to Table 14 / DRC-03."
-   },
-   {
-    "n": 6,
-    "level": "Check",
-    "area": "Revenue",
-    "text": "Table 9 payable vs 4N tax - State/UT",
-    "value": -1350,
-    "todo": "Table 9 payable should equal tax in 4N (incl. RCM 4G). Differences go to Table 14 / DRC-03."
-   },
-   {
-    "n": 8,
-    "level": "Check",
-    "area": "Other",
-    "text": "Portal GSTR-9 JSON loaded (RAW_Portal9)",
-    "value": 1,
-    "todo": "Load the auto-drafted GSTR-9 JSON through the Loader before finalising"
-   },
-   {
-    "n": 1,
-    "level": "Review",
-    "area": "ITC",
-    "text": "8D difference [A-(B+C)] - Central tax",
-    "value": 17493,
-    "todo": "Positive = ITC in 2B not availed; negative = availed beyond 2B. Explain in working."
-   },
-   {
-    "n": 2,
-    "level": "Review",
-    "area": "ITC",
-    "text": "8D difference [A-(B+C)] - State/UT tax",
-    "value": 17493,
-    "todo": "Positive = ITC in 2B not availed; negative = availed beyond 2B. Explain in working."
-   },
-   {
-    "n": 3,
-    "level": "Review",
-    "area": "ITC",
-    "text": "8D difference [A-(B+C)] - Integrated tax",
-    "value": 13599.07,
-    "todo": "Positive = ITC in 2B not availed; negative = availed beyond 2B. Explain in working."
-   },
-   {
-    "n": 7,
-    "level": "Review",
-    "area": "Revenue",
-    "text": "Table 17 taxable value vs (4N - 4G - 4G1 - 4F + 5M) [indicative]",
-    "value": -35000,
-    "todo": "Large gaps usually mean missing HSN rows"
-   },
-   {
-    "n": 9,
-    "level": "Review",
-    "area": "Other",
-    "text": "9C 5R - un-reconciled gross turnover",
-    "value": 35000,
-    "todo": "Explain in 9C Table 6"
-   },
-   {
-    "n": 10,
-    "level": "Review",
-    "area": "ITC",
-    "text": "Purchases in books, not in 2B - tax (Recon_Purchases)",
-    "value": 4600,
-    "todo": "Follow up with suppliers; ITC not in 2B cannot be availed (section 16(2)(aa))"
-   },
-   {
-    "n": 11,
-    "level": "Review",
-    "area": "ITC",
-    "text": "Purchases in 2B, not in books - tax (Recon_Purchases)",
-    "value": 756,
-    "todo": "Book the invoice, or report in 8E / 8F if not availed"
-   }
-  ],
-  "ok": 16,
-  "fromFormulas": true,
-  "unavailable": 45
- },
- "gstr9Json": {
-  "gstin": "27AAACD0000A1Z9",
-  "fy": "2026-27",
-  "messages": [
-   "error: 459 formula cell(s) have no calculated value. Open the workbook in Excel (or LibreOffice), let it calculate, save, and drop the saved file here again."
-  ],
-  "lines": [],
-  "text": "{\"gstin\":\"27AAACD0000A1Z9\",\"fp\":\"032027\"}"
- }
 }

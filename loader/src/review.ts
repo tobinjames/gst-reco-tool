@@ -18,7 +18,7 @@ import {
 import { describeInvoices } from './settings';
 import { simpleXlsx } from './xlsxbook';
 import { esc, inr, keepScroll, store } from './util';
-import { meter, ranked, stackedBars, tile, short } from './dash';
+import { meter, ranked, stackedBars, tile } from './dash';
 
 type Side = 'purchases' | 'sales';
 type View = 'suppliers' | 'invoices';
