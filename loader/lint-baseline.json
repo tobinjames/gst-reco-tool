@@ -1,9 +1,9 @@
 {
   "about": "Lint ratchet baseline: warnings per rule and per file. A count may go down, never up. Update with: npm run lint -- --update",
   "totals": {
-    "@typescript-eslint/no-explicit-any": 540,
+    "@typescript-eslint/no-explicit-any": 520,
     "@typescript-eslint/no-floating-promises": 8,
-    "@typescript-eslint/no-unsafe-assignment": 330,
+    "@typescript-eslint/no-unsafe-assignment": 326,
     "@typescript-eslint/no-unused-vars": 6
   },
   "counts": {
@@ -36,7 +36,6 @@
       "src/portal9.ts": 4,
       "src/recon.ts": 24,
       "src/reconsheets.ts": 5,
-      "src/register.ts": 20,
       "src/revenue/customers.ts": 6,
       "src/revenue/engine.ts": 7,
       "src/revenue/ledgers.ts": 1,
@@ -93,7 +92,6 @@
       "src/portal9.ts": 7,
       "src/recon.ts": 11,
       "src/reconsheets.ts": 3,
-      "src/register.ts": 4,
       "src/revenue/customers.ts": 1,
       "src/revenue/ui.ts": 30,
       "src/revenue/workbook.ts": 2,
