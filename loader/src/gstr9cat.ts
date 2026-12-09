@@ -52,6 +52,7 @@ export const TREAT = {
   INELIG_NA: 'Ineligible - not availed',
   BLOCKED_NA: 'Blocked u/s 17(5) - not availed',
   NEXTFY: 'Claimed in next FY',
+  NOITC: 'No ITC taken (unregistered, no RCM)',
   TOCLASS: 'To classify',
 } as const;
 
@@ -254,7 +255,11 @@ export function defaultCategory(f: CatFacts, fy: string, ny: string, kw: Keyword
     if (nfy && (nfy === ny || nfy === `${ny}`)) treatment = TREAT.NEXTFY;
     else if (d && d < new Date(+fy.slice(0, 4), 3, 1)) treatment = TREAT.EARLIER;
     if (treatment === TREAT.AVAILED && f.urd === 'URDN')
-      [treatment, tsrc, twhy] = [TREAT.INELIG, 'Default', 'Unregistered supplier, no RCM: no ITC without RCM tax paid'];
+      [treatment, tsrc, twhy] = [
+        TREAT.NOITC,
+        'Default',
+        'Unregistered supplier, no RCM: no ITC, nothing reported in Table 6 / 8',
+      ];
     if (treatment === TREAT.AVAILED && kw.on) {
       const b = keywordHit(f.name, kw.blocked);
       const i = b ? undefined : keywordHit(f.name, kw.ineligible);

@@ -1,10 +1,10 @@
 // Supplier tagged as unregistered (URD): its invoices are left out of the 2B comparison, kept as the Match code URD / URDN on every
-// row of the supplier, read back from the workpaper, and carried into the GSTR-9 category (6C with RCM; 6B and ineligible without).
+// row of the supplier, read back from the workpaper, and carried into the GSTR-9 category (6C with RCM; no-ITC treatment without).
 // Run: npx tsx test/urd.test.ts (or npm test for all)
 import { readFileSync } from 'fs';
 import assert from 'assert/strict';
 import { buildItc, classify, readReconState } from '../src/build';
-import { NATURES, TREAT, natureOf } from '../src/gstr9cat';
+import { NATURES, TREAT, keysOf, natureOf } from '../src/gstr9cat';
 import { urdKeys, urdMarkOf } from '../src/recon';
 import { Reader } from '../src/xlsx';
 
@@ -86,12 +86,12 @@ assert.equal(await at('Recon_Purchases', 'AB' + rv1), 'URD');
 assert.equal(await at('Recon_Purchases', 'AB' + rv2), 'URD');
 assert.equal(await at('Recon_Purchases', 'AB' + fl), 'URDN');
 assert.equal(await at('Recon_Purchases', 'C' + rv1), 'Unregistered supplier (tagged)');
-// GSTR-9 category: RCM -> 6C, availed; no RCM -> 6B, ineligible (availed, to be reversed), correct position not allowable
+// GSTR-9 category: RCM -> 6C, availed; no RCM -> no ITC taken, no Table 6 / 8 key
 assert.equal(natureOf(String(await at('Recon_Purchases', 'AO' + rv1)))?.code, '6C-ip');
 assert.equal(await at('Recon_Purchases', 'AP' + rv1), TREAT.AVAILED);
 assert.equal(natureOf(String(await at('Recon_Purchases', 'AO' + fl)))?.code, '6B-ip');
-assert.equal(await at('Recon_Purchases', 'AP' + fl), TREAT.INELIG);
-assert.match(String(await at('Recon_Purchases', 'Y' + fl)), /^Ineligible/, 'status: never claimable');
+assert.equal(await at('Recon_Purchases', 'AP' + fl), TREAT.NOITC);
+assert.equal(keysOf({ nature: String(await at('Recon_Purchases', 'AO' + fl)), treatment: TREAT.NOITC }).key, '', 'no GSTR-9 key');
 // the compared supplier is untouched
 const sh = await find('SST/26-27/1042');
 assert.doesNotMatch(String(await at('Recon_Purchases', 'B' + sh)), /^Not compared/);
@@ -101,7 +101,7 @@ assert.equal(natureOf(String(await at('Recon_Purchases', 'AO' + sh)))?.code, NAT
 const st = await readReconState(rd);
 assert.ok(st.rcm.has('URD:N:ravikumartransport'));
 assert.ok(st.rcm.has('URDN:N:freelanceadvocate'));
-assert.ok(![...st.rcm].some(k => k.startsWith('INELIG:')), 'status of a URDN row is not read back as an ineligible mark');
+assert.ok(![...st.rcm].some(k => k.startsWith('INELIG:')), 'no stray ineligible mark');
 
 // ---- refresh from the saved workpaper keeps the tags; removing a tag in the Loader puts the invoices back into the comparison
 const [wbIn] = await classify('ITC_Recon_x.xlsx', r1.bytes, noPdf);
