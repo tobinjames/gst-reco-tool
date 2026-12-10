@@ -807,7 +807,18 @@ function wireBulk(el: HTMLElement, id: SectionKey, ui: SectionUi, again: () => v
     const all = document.getElementById('selAll') as HTMLInputElement | null;
     if (all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
   };
-  boxes.forEach(b => {
+  let last = -1;
+  boxes.forEach((b, idx) => {
+    b.addEventListener('click', e => {
+      // shift-click ticks (or unticks) every row between this one and the last one clicked
+      if (e.shiftKey && last >= 0)
+        for (const x of boxes.slice(Math.min(last, idx), Math.max(last, idx) + 1)) {
+          x.checked = b.checked;
+          if (b.checked) ui.sel.add(x.dataset.sel!);
+          else ui.sel.delete(x.dataset.sel!);
+        }
+      last = idx;
+    });
     b.addEventListener('change', () => {
       if (b.checked) ui.sel.add(b.dataset.sel!);
       else ui.sel.delete(b.dataset.sel!);
