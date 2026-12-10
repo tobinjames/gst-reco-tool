@@ -5,7 +5,9 @@ import ROWMAP from './rowmap.json';
 import { Reader } from '../../io/xlsx';
 import { Evaluator, Unsupported } from '../../lib/miniformula';
 import { esc, inr, r2 } from '../../lib/util';
-import { tile, statusLine } from '../../app/dash';
+import { tile } from '../../app/dash';
+import { findingsFromIssues, type Dispositions } from '../review/findings';
+import { reviewerHtml, wireReviewer } from '../review/view';
 
 const COLS = {
   portal: ['E', 'F', 'G', 'H', 'I'],
@@ -32,6 +34,8 @@ export interface D9Row {
 }
 export interface D9Issue {
   n: number;
+  /** row of the Checks sheet */
+  row: number;
   level: 'Check' | 'Review';
   area: 'Revenue' | 'ITC' | 'Other';
   text: string;
@@ -43,6 +47,8 @@ export interface Dash9 {
   fy: string;
   rows: D9Row[];
   issues: D9Issue[];
+  /** answers typed on the workbook's Reviewer sheet (yellow cells), by finding id */
+  answers: Dispositions;
   ok: number;
   /** the workbook was not saved in Excel: figures were worked out by the tool from the workbook's own formulas */
   fromFormulas: boolean;
@@ -189,6 +195,7 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
     else if (status === 'Check' || status === 'Review')
       issues.push({
         n: issues.length + 1,
+        row: r,
         level: status,
         area: areaOf(label),
         text: label,
@@ -196,12 +203,22 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
         todo: await text('Checks', 'E' + r),
       });
   }
+  const answers: Dispositions = {};
+  if (rd.has('Reviewer'))
+    for (let r = 6; r < 400 && ch.has('B' + r); r++) {
+      const id = await text('Reviewer', 'J' + r);
+      const st = await text('Reviewer', 'H' + r);
+      const rem = await text('Reviewer', 'I' + r);
+      if (id && ((st && st !== 'Open') || rem))
+        answers[id] = { s: st === 'Explained' || st === 'Accepted' ? st : 'Open', r: rem };
+    }
   issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'Check' ? -1 : 1));
   return {
     gstin: (await text('Basic', 'C6')).toUpperCase(),
     fy: await text('Basic', 'C7'),
     rows,
     issues,
+    answers,
     ok,
     fromFormulas: ev.evaluated,
     unavailable,
@@ -233,7 +250,9 @@ function tableHtml(rows: D9Row[], withTaxable: boolean) {
   return `<div style="overflow-x:auto"><table class="d9"><tr><th>Row</th><th>Description</th>${used.map(s => `<th class="r">${SRC_LABEL[s]}</th>`).join('')}<th class="r">To be filed − ${rows.some(r => r.vals.books) ? 'books / returns' : 'returns'}</th></tr>${body}</table></div>`;
 }
 
-export function dash9Html(d: Dash9) {
+export function dash9Html(d: Dash9, kept: Dispositions = {}) {
+  // answers typed in the workbook win over the ones kept in the browser (`kept`)
+  const disp: Dispositions = { ...kept, ...d.answers };
   const fix = d.issues.filter(i => i.level === 'Check'),
     rev = d.issues.filter(i => i.level === 'Review');
   const row = (k: string) => d.rows.find(r => r.key === k);
@@ -260,12 +279,12 @@ export function dash9Html(d: Dash9) {
   const tab = (id: string, name: string, n = 0) =>
     `<button type="button" class="d9tab" data-d9="${id}">${name}${n ? ` <span class="d9n">${n}</span>` : ''}</button>`;
   const byArea = (a: D9Issue['area']) => d.issues.filter(i => i.area === a);
-  return `<div class="d9wrap"><h3 class="eyebrow" style="margin:6px 0 0">GSTR-9 summary · ${esc(d.gstin)} · FY ${esc(d.fy)}</h3>${calc}
-    <div class="d9tabs">${tab('ov', 'Overview')}${tab('rev', 'Revenue (Tables 4, 5)', byArea('Revenue').length)}${tab('itc', 'ITC (Tables 6, 7, 8)', byArea('ITC').length)}${tab('iss', 'All issues', d.issues.length)}</div>
+  return `<div class="d9wrap" data-gstin="${esc(d.gstin)}" data-fy="${esc(d.fy)}"><h3 class="eyebrow" style="margin:6px 0 0">GSTR-9 summary · ${esc(d.gstin)} · FY ${esc(d.fy)}</h3>${calc}
+    <div class="d9tabs">${tab('ov', 'Overview')}${tab('rev', 'Revenue (Tables 4, 5)', byArea('Revenue').length)}${tab('itc', 'ITC (Tables 6, 7, 8)', byArea('ITC').length)}${tab('iss', 'Reviewer summary', d.issues.length)}</div>
     <div class="d9view" data-d9v="ov"><div class="kpis">
       ${tile('Fix', String(fix.length), 'checks that fail', fix.length ? 'bad' : 'ok')}${tile('To explain', String(rev.length), 'review lines', rev.length ? 'warn' : 'ok')}${tile('Passed', String(d.ok), 'checks', 'ok')}
       ${tile('Taxable, tax payable (4N)', t('4N', false), `tax ${t('4N', true)}`, 'tot')}${tile('ITC availed (6A) / net available (7J)', t('6A', true), `net ${t('7J', true)}`, 'tot')}${tile('6J: classified ITC vs 3B', t('6J', true), 'should be nil', Math.abs(row('6J')?.vals.final?.tax ?? 0) >= 1 ? 'bad' : 'ok')}
-      </div><p class="muted">Every line is a warning: nothing here stops the JSON.</p>${issueList(d.issues.slice(0, 5))}${d.issues.length > 5 ? '<p class="muted">More in All issues.</p>' : ''}</div>
+      </div><p class="muted">Every line is a warning: nothing here stops the JSON.</p>${issueList(d.issues.slice(0, 5))}${d.issues.length > 5 ? '<p class="muted">More in the Reviewer summary.</p>' : ''}</div>
     <div class="d9view" data-d9v="rev" hidden>${tableHtml(
       d.rows.filter(r => /^[45]/.test(r.key)),
       true,
@@ -274,15 +293,26 @@ export function dash9Html(d: Dash9) {
       d.rows.filter(r => /^[678]/.test(r.key)),
       false,
     )}<h4>ITC issues</h4>${issueList(byArea('ITC'))}</div>
-    <div class="d9view" data-d9v="iss" hidden>${issueList(d.issues)}<ul class="dash-list">${statusLine('ok', `${d.ok} checks passed`)}</ul></div></div>`;
+    <div class="d9view" data-d9v="iss" hidden>${reviewerHtml(findingsFromIssues(d.issues), disp, d.ok)}</div></div>`;
 }
 
 /** switch between the views of a rendered dashboard */
-export function wireDash9(root: HTMLElement) {
+export interface ReviewStore {
+  load(gstin: string, fy: string): Dispositions;
+  save(gstin: string, fy: string, d: Dispositions): void;
+}
+export function wireDash9(root: HTMLElement, store?: ReviewStore) {
   const show = (id: string) => {
     root.querySelectorAll<HTMLElement>('.d9view').forEach(v => (v.hidden = v.dataset.d9v !== id));
     root.querySelectorAll<HTMLElement>('.d9tab').forEach(b => b.classList.toggle('on', b.dataset.d9 === id));
   };
   root.querySelectorAll<HTMLElement>('.d9tab').forEach(b => (b.onclick = () => show(b.dataset.d9!)));
+  const w = root.querySelector<HTMLElement>('.d9wrap');
+  if (w) {
+    const g = w.dataset.gstin ?? '',
+      f = w.dataset.fy ?? '';
+    const mine = store?.load(g, f) ?? {};
+    wireReviewer(root, mine, d => store?.save(g, f, d));
+  }
   show('ov');
 }

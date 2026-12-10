@@ -138,3 +138,50 @@ assert.deepEqual(e4a.vals.books, { tx: 1100, tax: 0 });
 assert.equal(e.ok, 1, 'the Checks status formula is worked out too');
 assert.ok(dash9Html(e).includes('not been through Excel'));
 console.log('dash9 ok');
+
+// reviewer summary (findings from the Checks lines, answers kept apart from the workbook)
+{
+  const { findingsFromIssues, tally, tablesOf, sortFindings } = await import('../src/engine/review/findings');
+  const fs = sortFindings(findingsFromIssues(d.issues));
+  assert.deepEqual(
+    fs.map(f => [f.severity, f.form]),
+    [
+      ['must', '9'],
+      ['explain', '9'],
+      ['explain', '9'],
+    ],
+  );
+  assert.equal(fs[0].target.sheet, 'Checks');
+  assert.equal(fs[0].target.row, 6, 'the row of the Checks line');
+  assert.equal(findingsFromIssues(d.issues)[0].id, fs.find(f => f.title.startsWith('6J'))!.id, 'ids do not depend on order');
+  assert.ok(fs[0].id.startsWith('A-'));
+  assert.deepEqual(tablesOf('9C 7G - un-reconciled taxable turnover'), ['7G']);
+  assert.deepEqual(tablesOf('Table 13 more than next-FY GSTR-3B 4A (Apr-Oct)'), ['Table 13', '4A']);
+  assert.deepEqual(tally(fs, {}, '9'), { must: 1, explain: 2, info: 0, signed: 0 });
+  assert.deepEqual(tally(fs, { [fs[1].id]: { s: 'Explained', r: 'ok' } }, '9'), { must: 1, explain: 1, info: 0, signed: 1 });
+  assert.equal(tally(fs, {}, '9C').must, 0);
+  const h = dash9Html(d);
+  assert.ok(h.includes('Reviewer summary') && h.includes('data-fid="' + fs[0].id + '"'));
+}
+
+// answers on the Reviewer sheet are read back by id
+{
+  const { findingsFromIssues } = await import('../src/engine/review/findings');
+  const id = findingsFromIssues(d.issues)[0].id;
+  const rv: C[][] = [];
+  put(rv, 'J6', id);
+  put(rv, 'H6', 'Explained');
+  put(rv, 'I6', 'Booked in Jan');
+  put(rv, 'J7', 'A-zzz');
+  put(rv, 'H7', 'Open');
+  const b2 = await writeBook([
+    { name: 'Basic', rows: basic },
+    { name: M['4A'][0], rows: out },
+    { name: M['6J'][0], rows: itc },
+    { name: 'Checks', rows: checks },
+    { name: 'Reviewer', rows: rv },
+  ]);
+  const d2 = await readDash9(b2);
+  assert.deepEqual(d2.answers, { [id]: { s: 'Explained', r: 'Booked in Jan' } });
+  assert.deepEqual(d.answers, {}, 'an old workbook without the sheet has no answers');
+}

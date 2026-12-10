@@ -71,6 +71,7 @@
       "18 HSN Inward": [],
       "GSTR-9C": [],
       "Checks": [],
+      "Reviewer": [],
       "Books_Sales": [],
       "Books_Purchase": [
         "A6 | 46296",
@@ -2184,6 +2185,7 @@
     "issues": [
       {
         "n": 4,
+        "row": 14,
         "level": "Check",
         "area": "Revenue",
         "text": "Table 9 payable vs 4N tax - Integrated",
@@ -2192,6 +2194,7 @@
       },
       {
         "n": 5,
+        "row": 15,
         "level": "Check",
         "area": "Revenue",
         "text": "Table 9 payable vs 4N tax - Central",
@@ -2200,6 +2203,7 @@
       },
       {
         "n": 6,
+        "row": 16,
         "level": "Check",
         "area": "Revenue",
         "text": "Table 9 payable vs 4N tax - State/UT",
@@ -2208,6 +2212,7 @@
       },
       {
         "n": 8,
+        "row": 27,
         "level": "Check",
         "area": "Other",
         "text": "Portal GSTR-9 JSON loaded (RAW_Portal9)",
@@ -2216,6 +2221,7 @@
       },
       {
         "n": 1,
+        "row": 10,
         "level": "Review",
         "area": "ITC",
         "text": "8D difference [A-(B+C)] - Central tax",
@@ -2224,6 +2230,7 @@
       },
       {
         "n": 2,
+        "row": 11,
         "level": "Review",
         "area": "ITC",
         "text": "8D difference [A-(B+C)] - State/UT tax",
@@ -2232,6 +2239,7 @@
       },
       {
         "n": 3,
+        "row": 12,
         "level": "Review",
         "area": "ITC",
         "text": "8D difference [A-(B+C)] - Integrated tax",
@@ -2240,6 +2248,7 @@
       },
       {
         "n": 7,
+        "row": 26,
         "level": "Review",
         "area": "Revenue",
         "text": "Table 17 taxable value vs (4N - 4G - 4G1 - 4F + 5M) [indicative]",
@@ -2248,6 +2257,7 @@
       },
       {
         "n": 9,
+        "row": 29,
         "level": "Review",
         "area": "Other",
         "text": "9C 5R - un-reconciled gross turnover",
@@ -2256,6 +2266,7 @@
       },
       {
         "n": 10,
+        "row": 44,
         "level": "Review",
         "area": "ITC",
         "text": "Purchases in books, not in 2B - tax (Recon_Purchases)",
@@ -2264,6 +2275,7 @@
       },
       {
         "n": 11,
+        "row": 45,
         "level": "Review",
         "area": "ITC",
         "text": "Purchases in 2B, not in books - tax (Recon_Purchases)",
@@ -2271,6 +2283,7 @@
         "todo": "Book the invoice, or report in 8E / 8F if not availed"
       }
     ],
+    "answers": {},
     "ok": 16,
     "fromFormulas": true,
     "unavailable": 45

@@ -845,6 +845,49 @@ ws.conditional_formatting.add(f'D6:D{nchk}', FormulaRule(formula=['D6="Check"'],
 ws.conditional_formatting.add(f'D6:D{nchk}', FormulaRule(formula=['D6="Review"'], fill=PatternFill('solid', fgColor='FFE699')))
 ws.conditional_formatting.add(f'D6:D{nchk}', FormulaRule(formula=['D6="OK"'], fill=PatternFill('solid', fgColor='C6EFCE')))
 
+
+# ================================================================= REVIEWER (Dec 2026): every Checks line for the reviewer to answer
+def finding_id(label):
+    """same hash as loader/src/engine/review/findings.ts hashOf, so the loader reads the answers back by id"""
+    import re
+    h = 5381
+    for ch in re.sub(r'[^a-z0-9]+', ' ', label.lower()).strip():
+        h = (h * 33 + ord(ch)) & 0xFFFFFFFF
+    out = ''
+    while h:
+        out = '0123456789abcdefghijklmnopqrstuvwxyz'[h % 36] + out; h //= 36
+    return out or '0'
+ws = wb.create_sheet('Reviewer')
+title(ws, 'Reviewer summary', 'One line for every check on the Checks sheet. Severity, amount and what to do are read from Checks (nothing to type there); the reviewer answers in the yellow cells. Filter Severity to see only what is open.')
+for j, h in enumerate(['#', 'Severity', 'Form', 'Finding', 'Amount', 'What to do', 'Where', 'Answer', 'Reviewer remark', 'Id']):
+    cell(ws, f'{CL(j + 1)}5', h, f_hdr, fill_hdr, align=center)
+for col, w in zip('ABCDEFGHIJ', [5, 12, 10, 58, 16, 52, 14, 12, 40, 10]):
+    ws.column_dimensions[col].width = w
+dvr_ = DataValidation(type='list', formula1='"Open,Explained,Accepted"', allow_blank=True); ws.add_data_validation(dvr_)
+for i, (t, f, kind, todo) in enumerate(checks):
+    r = 6 + i
+    cell(ws, f'A{r}', f'=Checks!A{r}', align=center)
+    cell(ws, f'B{r}', f'=IF(Checks!D{r}="Check","Must fix",IF(Checks!D{r}="Review","To explain","OK"))', f_bold, align=center)
+    cell(ws, f'C{r}', f'=IF(LEFT(Checks!B{r},2)="9C","GSTR-9C","GSTR-9")', align=center)
+    cell(ws, f'D{r}', f'=Checks!B{r}', align=wrap)
+    cell(ws, f'E{r}', f'=Checks!C{r}', fmt=NUM)
+    cell(ws, f'F{r}', f'=Checks!E{r}', f_sub, align=wrap)
+    cell(ws, f'G{r}', f'=HYPERLINK("#\'Checks\'!B{r}","Checks row {r}")', Font(name=F, size=9, color='0563C1', underline='single'), align=center)
+    cell(ws, f'H{r}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{r}')
+    cell(ws, f'I{r}', None, f_input, fill_input, align=wrap)
+    cell(ws, f'J{r}', ('C9-' if t.startswith('9C') else 'A-') + finding_id(t), f_sub)
+ws.column_dimensions['J'].hidden = True
+ws.auto_filter.ref = f'A5:J{nchk}'
+ws.freeze_panes = 'E6'
+ws.conditional_formatting.add(f'B6:B{nchk}', FormulaRule(formula=['B6="Must fix"'], fill=PatternFill('solid', fgColor='F8CBAD'), font=Font(name=F, size=9, bold=True, color='C00000')))
+ws.conditional_formatting.add(f'B6:B{nchk}', FormulaRule(formula=['B6="To explain"'], fill=PatternFill('solid', fgColor='FFE699')))
+ws.conditional_formatting.add(f'B6:B{nchk}', FormulaRule(formula=['B6="OK"'], fill=PatternFill('solid', fgColor='C6EFCE')))
+ws.conditional_formatting.add(f'A6:G{nchk}', FormulaRule(formula=['OR($H6="Explained",$H6="Accepted")'], font=Font(name=F, size=9, color='808080')))
+cell(ws, f'A{nchk + 2}', 'Open must-fix lines', f_bold, border=False)
+cell(ws, f'E{nchk + 2}', f'=COUNTIFS($B$6:$B${nchk},"Must fix",$H$6:$H${nchk},"Open")', f_bold, fmt='#,##0', border=False)
+cell(ws, f'A{nchk + 3}', 'Open lines to explain', f_bold, border=False)
+cell(ws, f'E{nchk + 3}', f'=COUNTIFS($B$6:$B${nchk},"To explain",$H$6:$H${nchk},"Open")', f_bold, fmt='#,##0', border=False)
+
 # ================================================================= RAW & BOOKS sheets
 def data_sheet(name, sub, headers, widths, example=None, input_cols='', formulas=None, nform=0):
     ws = wb.create_sheet(name)
@@ -1254,6 +1297,7 @@ rows = [
     ('5. Table 9 / 14 / 15 / 16 / HSN', 'Check tax payable vs paid; fill manual tables; review HSN tables 17/18 (invalid HSN/UQC flagged).'),
     ('6. GSTR-9C', 'Enter audited financial statement figures (yellow). GSTR-9 figures link automatically (green).'),
     ('7. Checks', 'Clear every "Check" and explain every "Review" before generating the JSON.'),
+    ('7b. Reviewer', 'The Reviewer sheet lists every check with a link to its row. The reviewer answers in the yellow cells (Explained / Accepted + remark); the Loader shows the same list in the Annual return tab and reads these answers back.'),
     ('7a. Reconcile', 'After pasting the registers, save the workbook and drop it into the Loader with the returns: Recon_Purchases / Recon_Suppliers (books vs 2B) and Recon_Sales / Recon_Sales_Monthly (books vs GSTR-1) are filled. Your remarks there are kept on refresh. To match invoices manually, type the same code (e.g. M1) in the Match code column of the rows that belong together, save, and drop the workbook into the Loader again.'),
     ('8. Generate JSON', 'Drop the saved workbook into the Loader -> GSTR-9 upload JSON. GSTR-9C: type the GSTR-9C sheet into the GSTN 9C offline tool (no 9C JSON is generated).'),
     ('', ''),
@@ -1300,11 +1344,11 @@ for rr in range(5, 5 + len(rows)):
 
 # sheet order & tab colours
 order = ['Instructions', 'Summary', 'Workpapers', 'Basic', '4-5 Outward', '6-8 ITC', '9 & 14 Tax Paid', '10-13 Next FY', '15-16 Other', '17 HSN Outward', '18 HSN Inward',
-         'GSTR-9C', 'Checks', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Check_8A', 'Revenue_Compare', 'Map', 'Masters']
+         'GSTR-9C', 'Checks', 'Reviewer', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Check_8A', 'Revenue_Compare', 'Map', 'Masters']
 wb._sheets = [wb[n] for n in order]
 for n in order:
     wb[n].sheet_properties.tabColor = ('2C388E' if n in ('Instructions', 'Summary', 'Workpapers', 'Basic') else '7030A0' if n[0].isdigit() or n == 'GSTR-9C' else
-                                       'C00000' if n == 'Checks' else 'ED7D31' if n.startswith('Books') else 'FFC000' if n.startswith('Recon') else '70AD47' if n.startswith('RAW') else '808080')
+                                       'C00000' if n in ('Checks', 'Reviewer') else 'ED7D31' if n.startswith('Books') else 'FFC000' if n.startswith('Recon') else '70AD47' if n.startswith('RAW') else '808080')
 for ws in wb.worksheets:
     if ws.title not in ('Instructions', 'Basic', 'Map', 'Masters'):
         ws['A1'] = "='Basic'!$C$4&\"  |  \"&'Basic'!$C$6&\"  |  FY \"&'Basic'!$C$7"
@@ -1380,6 +1424,7 @@ jjfront.add_index(wb, 'GST annual return: GSTR-9 and GSTR-9C',
                    ('18 HSN Inward', 'Working', 'Table 18: HSN summary of inward supplies.'),
                    ('GSTR-9C', 'Working', 'Reconciliation statement: turnover, tax and ITC against the accounts.'),
                    ('Checks', 'Working', 'Checks to clear and items to explain before filing.'),
+                   ('Reviewer', 'Working', 'Reviewer summary: every check with its severity, amount and a link back; the reviewer answers Open / Explained / Accepted with a remark.'),
                    ('Books_Sales', 'Source data', 'Sales register as mapped in the Loader, with the GSTR-9 key of each line.'),
                    ('Books_Purchase', 'Source data', 'Purchase register as mapped in the Loader, with the GSTR-9 key of each line.'),
                    ('Recon_Purchases', 'Working', 'Purchases vs GSTR-2B invoice by invoice (match codes from the Input Reco workpaper).'),

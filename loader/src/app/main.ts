@@ -19,6 +19,7 @@ import { esc, fyShift, inr, nowTxt, store } from '../lib/util';
 import { step, withProgress } from '../ui/progress';
 import { generate9 } from '../engine/annual/gen9';
 import { readDash9, dash9Html, wireDash9 } from '../engine/annual/dash9';
+import { mergedAnswers, reviewStore } from './review-store';
 import { Review } from './review';
 import { meter, statusLine, tile } from './dash';
 import { workpaperCells, wpTabOf } from '../engine/annual/annualwp';
@@ -253,6 +254,14 @@ const detectNote = (f: InFile) => {
   return bits;
 };
 /** apply a type the user confirmed earlier (saved in the workpapers) to a file just loaded */
+/** the summary of a saved annual workbook with the reviewer's answers (those typed in the workbook are kept from here on) */
+async function dash9For(
+  bytes: Uint8Array,
+): Promise<[Awaited<ReturnType<typeof readDash9>>, Record<string, { s: any; r: string }>]> {
+  const d = await readDash9(bytes);
+  return [d, mergedAnswers(d.gstin, d.fy, d.answers)];
+}
+
 async function applyChosenType(f: InFile) {
   const t = ((store.get(FTYPE_KEY) || {}) as Record<string, FileType>)[f.name];
   if (!t || !typeChoosable(f) || !FILE_TYPE_LABEL[t]) return;
@@ -988,7 +997,7 @@ const buildNow = async () => {
     );
     let early = '';
     try {
-      early = dash9Html(await readDash9(res.bytes));
+      early = dash9Html(...(await dash9For(res.bytes)));
     } catch (e: any) {
       early = `<p class="warn-warn">The GSTR-9 summary could not be shown: ${esc(e.message)}</p>`;
     }
@@ -1005,7 +1014,7 @@ const buildNow = async () => {
         .map(([k, v]) => `<tr><td>${k}</td><td class="r">${v.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td></tr>`)
         .join('')}</table></div></div>
       ${w.length ? `<h3 style="font-size:14px;margin:16px 0 0">Messages (${w.length})</h3><ul class="warns">${w.map(x => `<li class="warn-${x.level}">${x.file ? `<b>${esc(x.file)}:</b> ` : ''}${esc(x.msg)}</li>`).join('')}</ul>` : '<p class="muted">No warnings.</p>'}`;
-    if (early.includes('d9wrap')) wireDash9($('result'));
+    if (early.includes('d9wrap')) wireDash9($('result'), reviewStore);
     $('status').textContent = '';
   } catch (e: any) {
     $('status').innerHTML = `<span class="warn-error">${esc(e.message)}</span>`;
@@ -1042,7 +1051,7 @@ async function gen(file: File) {
     const tpl = new Uint8Array(await (await fetch(templateUrl)).arrayBuffer());
     const wbBytes = new Uint8Array(await file.arrayBuffer());
     try {
-      dash9 = dash9Html(await readDash9(wbBytes));
+      dash9 = dash9Html(...(await dash9For(wbBytes)));
     } catch (e: any) {
       // the summary is a view only: the JSON below does not depend on it
       dash9 = `<p class="warn-warn">The GSTR-9 summary could not be shown: ${esc(e.message)}</p>`;
@@ -1093,7 +1102,7 @@ async function gen(file: File) {
         <li>Upload tab › choose this JSON › Upload. Wait for the status to show <b>Processed</b> (or download the error report if it shows Processed with Error).</li>
         <li>Back on the GSTR-9 tile, <b>Prepare Online</b> › Preview draft GSTR-9 (PDF) and compare it with the workbook.</li>
         <li>Uploading only saves a draft. Compute liabilities, pay any late fee, and file with DSC / EVC when the preview matches.</li></ol>`;
-    if (dash9.includes('d9wrap')) wireDash9(el);
+    if (dash9.includes('d9wrap')) wireDash9(el, reviewStore);
     const ack = document.getElementById('ack') as HTMLInputElement | null;
     if (ack)
       ack.onchange = () => {
@@ -1102,7 +1111,7 @@ async function gen(file: File) {
   } catch (e: any) {
     // the summary is still useful when the JSON cannot be made (it shows what is wrong)
     el.innerHTML = `${dash9}<p class="warn-error">${esc(e.message)}</p>`;
-    if (dash9.includes('d9wrap')) wireDash9(el);
+    if (dash9.includes('d9wrap')) wireDash9(el, reviewStore);
   }
 }
 
