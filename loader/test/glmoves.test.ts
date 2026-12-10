@@ -93,3 +93,34 @@ assert.equal(tie(p2), 0);
 assert.equal(tie(pur({ vouchers: moved })), 0);
 assert.equal(s1.dumpOutput, 360, 'dump output tax includes the moved voucher, so the sales reconcile ties');
 console.log('glmoves ok');
+
+// "Make it an invoice" / "Count it as a sale" confirms a voucher that needed a look
+{
+  const L2: typeof L = [
+    // two parties on the credit side: needs a look
+    ['q1', 'Journal', '2025-04-04', '3', 'Gamma', 'Office Expenses', -2000],
+    ['q1', 'Journal', '2025-04-04', '3', 'Gamma', 'IGST Receivable', -360],
+    ['q1', 'Journal', '2025-04-04', '3', 'Gamma', 'Gamma', 1360],
+    ['q1', 'Journal', '2025-04-04', '3', 'Gamma', 'Delta', 1000],
+    // a sale journalled to an unclassed ledger: needs a look
+    ['j1', 'Journal', '2025-04-05', '21', 'Beta', 'Beta', -1180],
+    ['j1', 'Journal', '2025-04-05', '21', 'Beta', 'Consulting Charges', 1000],
+    ['j1', 'Journal', '2025-04-05', '21', 'Beta', 'IGST Output', 180],
+  ];
+  const b2 = parseBooks('gl2.csv', [H, ...L2.map(l => [...l, ''])]);
+  const Q = key('Journal', '3', '04-04-2025');
+  const J = key('Journal', '21', '05-04-2025');
+  const p = (ctl: GlCtl = {}) => purchasesFromGl([b2], '2025-26', [], acc, ctl);
+  const s = (ctl: GlCtl = {}) => glDocs([b2], {}, '2025-26', { acc, ctl });
+  assert.equal(p().list.find(v => v.key === Q)!.outcome, 'review');
+  const pi = p({ vouchers: { [Q]: 'include' } });
+  assert.equal(pi.list.find(v => v.key === Q)!.outcome, 'invoice');
+  assert.match(pi.list.find(v => v.key === Q)!.reason, /confirmed by you/);
+  assert.equal(pi.rows.length, p().rows.length, 'same invoice, now confirmed');
+  assert.equal(p({ vouchers: { [Q]: { as: 'purchase' } } }).list.find(v => v.key === Q)!.outcome, 'invoice');
+  assert.equal(s().list.find(v => v.key === J)!.outcome, 'review');
+  const si = s({ vouchers: { [J]: 'include' } });
+  assert.equal(si.list.find(v => v.key === J)!.outcome, 'invoice');
+  assert.equal(si.docs.length, s().docs.length);
+  assert.equal(si.docs[0].row[20], '', 'no review flag once confirmed');
+}
