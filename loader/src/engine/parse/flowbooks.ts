@@ -134,8 +134,42 @@ export function layoutOf(rows: any[][]): Layout | null {
 }
 export const looksLikeBooks = (rows: any[][]) => !!layoutOf(rows);
 
-export function parseBooks(name: string, rows: any[][], ledgerName?: string): BookFile {
-  const lay = layoutOf(rows);
+/** the fields a person can point at a column when the automatic reading is wrong or the export has unusual headers */
+export const MANUAL_FIELDS = [
+  'date',
+  'account',
+  'debit',
+  'credit',
+  'amount',
+  'vchType',
+  'vchNo',
+  'party',
+  'narration',
+  'ref',
+  'vkey',
+  'group',
+] as const;
+export type ManualField = (typeof MANUAL_FIELDS)[number];
+/** a column mapping chosen by the person: the heading row (0-based) and the column index (0-based) of each field; amounts are either one Amount column or Debit and Credit */
+export interface ManualLayout {
+  header: number;
+  col: Partial<Record<ManualField, number>>;
+}
+/** the layout a mapping gives, when it has the two columns a GL needs (date and account, with debit or credit); null otherwise */
+export function manualLayoutOf(m: ManualLayout | undefined): Layout | null {
+  if (!m) return null;
+  const c = m.col;
+  if (c.date === undefined || c.account === undefined) return null;
+  if (c.debit === undefined && c.credit === undefined && c.amount === undefined) return null;
+  const col: Record<string, number> = {};
+  for (const k of MANUAL_FIELDS) col[k] = c[k] ?? -1;
+  // one Amount column (negative = debit, as in a Tally dump) or separate Debit and Credit columns
+  const single = c.debit === undefined && c.credit === undefined;
+  return { fmt: single ? 'tally-dump' : 'zoho-gl', header: m.header, col };
+}
+
+export function parseBooks(name: string, rows: any[][], ledgerName?: string, manual?: ManualLayout): BookFile {
+  const lay = manualLayoutOf(manual) ?? layoutOf(rows);
   if (!lay)
     throw new Error(
       'This file does not look like a ledger or GL export. It needs a Date column, an Account or Particulars column and Debit and Credit (or Amount) columns. Open it in Excel and check the header row',
