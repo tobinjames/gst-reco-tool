@@ -837,6 +837,11 @@
       .glc .gl-body {
         overflow-x: auto;
       }
+      .glc table.glt td select[data-rdec],
+      .glc table.glt td select[data-gdec] {
+        min-width: 150px;
+        max-width: 190px;
+      }
       .glc .gl-tabs {
         padding: 4px;
         background: var(--tint);
@@ -901,7 +906,10 @@
       }
       .glc table.glt td select {
         max-width: 320px;
-        min-width: 270px;
+        min-width: 200px;
+      }
+      .glc .gl-body {
+        overflow-x: auto;
       }
       .glc .pill {
         border-radius: 10px;

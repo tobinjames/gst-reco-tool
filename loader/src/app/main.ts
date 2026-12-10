@@ -1725,6 +1725,8 @@ const dumpStage = new DumpStage($('dumpHost'), {
   fy: () => $('fy').value,
   gstin: () => clientGstin(),
   cls: () => undefined,
+  setUrd: (names, mode) => review.setUrdByName(names, mode, clientGstin()),
+  urdOf: name => review.urdOfName(name, clientGstin()),
   changed: () => {
     flow.reload();
     revenue.reload();

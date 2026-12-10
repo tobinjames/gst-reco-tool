@@ -578,6 +578,33 @@ export class Review {
     this.saveUrd();
     this.refresh(0);
   }
+  /** mark suppliers unregistered ('URD' RCM applies, 'URDN' no RCM) or clear the mark, by name: used by the Ledger dump stage */
+  setUrdByName(names: string[], mode: UrdMark | '', gstin = this.gstin): void {
+    const decided = !!this.decisions.purchases;
+    const marks = new Set(Object.keys((store.get(urdStoreKey(gstin)) as Record<string, number>) || {}));
+    for (const n of names)
+      for (const k of urdKeys('', n)) {
+        for (const c of URD_CODES) marks.delete(`${c}:${k}`);
+        if (mode) marks.add(`${mode}:${k}`);
+      }
+    if (decided) {
+      const d = this.d();
+      d.rcm ||= new Set();
+      for (const n of names)
+        for (const k of urdKeys('', n)) {
+          for (const c of URD_CODES) d.rcm.delete(`${c}:${k}`);
+          if (mode) d.rcm.add(`${mode}:${k}`);
+        }
+      this.saveUrd();
+      this.refresh(0);
+    } else store.set(urdStoreKey(gstin), Object.fromEntries([...marks].map(k => [k, 1])));
+  }
+  /** which of these suppliers (by name) carry an unregistered mark now */
+  urdOfName(name: string, gstin = this.gstin): UrdMark | '' {
+    const marks = new Set(Object.keys((store.get(urdStoreKey(gstin)) as Record<string, number>) || {}));
+    for (const k of this.decisions.purchases?.rcm ?? []) marks.add(k);
+    return urdMarkOf(marks, '', name);
+  }
   /** the tags are kept in the browser per client, so the Annual return tab applies the ones set in Input Reco (and the other way) */
   private saveUrd() {
     const o: Record<string, number> = {};

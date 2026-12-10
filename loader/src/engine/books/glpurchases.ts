@@ -5,6 +5,7 @@
 import { AccHead, AccType, BookFile, BookLine, Head } from '../ledgers/types';
 import { accountsOf, contraOf, guessAccount, headOfName, isGstName } from '../parse/flowbooks';
 import { alnumKey, r2, GSTIN_RE } from '../../lib/util';
+import { DocKind, isOutputTax, kindOf, mirrorLines, sideOf } from './moves';
 
 export interface LedgerInfo {
   name: string;
@@ -68,7 +69,7 @@ export const PUR_ROLE_LABEL: Record<PurRole, string> = {
   blocked: 'Blocked credit u/s 17(5): no ITC',
   ignore: 'Ignore (not a supplier or cost)',
 };
-export type VDecision = 'include' | 'exclude' | 'rcm' | 'blocked' | { supplier: string };
+export type VDecision = 'include' | 'exclude' | 'rcm' | 'blocked' | { supplier: string } | { as: DocKind };
 export interface GlCtl {
   /** ledger name → role chosen by the user */
   roles?: Record<string, PurRole>;
@@ -136,7 +137,7 @@ export function purchasesFromGl(
   accMap?: AccMap,
   ctl: GlCtl = {},
 ): GlPurchases {
-  const am = accMap ?? effectiveAccMap(files);
+  const am: AccMap = { ...(accMap ?? effectiveAccMap(files)) };
   const inputs = inputHeads(am);
   const isInput = (name: string): Head | null => inputs.get(name) ?? null;
   const rcmAcc = (name: string) => am[name]?.type === 'rcm_payable';
@@ -190,7 +191,25 @@ export function purchasesFromGl(
   const ledgers = new Map<string, GlLedger>();
   const typeStat = new Map<string, { type: string; vouchers: number; withGst: number }>();
   const ledgerVouchers = new Map<string, Set<string>>();
-  for (const [vk, ls] of byV) {
+  for (const [vk, ls0] of byV) {
+    // a voucher the user made a purchase of, that the automatic rules read as a sale: seen from this side (debit and credit swapped)
+    let ls = ls0;
+    const asK = kindOf(ctl.vouchers?.[voucherKey(ls0[0])]);
+    if (asK && sideOf(asK) === 'purchase' && !ls0.some(l => isInput(l.account))) {
+      const outHead = (a: string): Head | null =>
+        am[a]
+          ? am[a].type === 'output'
+            ? ((am[a].head && am[a].head !== 'ALL' ? am[a].head : headOfName(a)) as Head | null)
+            : null
+          : isOutputTax(a)
+            ? headOfName(a)
+            : null;
+      if (ls0.some(l => outHead(l.account))) {
+        const m = mirrorLines(ls0, outHead, 'input', am);
+        for (const [n, h] of m.synth) inputs.set(n, h);
+        ls = m.lines;
+      }
+    }
     const l0 = ls[0];
     const ts =
       typeStat.get(l0.vchType) || typeStat.set(l0.vchType, { type: l0.vchType, vouchers: 0, withGst: 0 }).get(l0.vchType)!;
@@ -257,8 +276,13 @@ export function purchasesFromGl(
       v.outcome = outcome;
       v.reason = reason;
     };
-    if (dec === 'exclude') {
+    const kind = kindOf(dec);
+    if (dec === 'exclude' || kind === 'exclude') {
       skip('Excluded by you');
+      continue;
+    }
+    if (kind && sideOf(kind) === 'sales') {
+      skip('Moved to the sales register by you');
       continue;
     }
     const typeOut = ctl.types?.[l0.vchType] ? ctl.types[l0.vchType] === 'out' : SALES_TYPE_DEFAULT(l0.vchType);
@@ -276,6 +300,8 @@ export function purchasesFromGl(
     }
     out.vouchers++;
     const sign = net > 0 ? 1 : -1;
+    // the type the user chose: a debit note on a positive voucher (or a purchase on a negative one) turns every amount round
+    const fl = (kind === 'debit_note' && sign > 0) || (kind === 'purchase' && sign < 0) ? -1 : 1;
     // the supplier: the party ledger credited for a purchase (debited for a debit note), the largest first
     const others = ls.filter(l => !isInput(l.account));
     const cands = others
@@ -286,7 +312,7 @@ export function purchasesFromGl(
     const cand = cands[0];
     v.candidates = [...new Set(cands.filter(x => x.rank >= 2).map(x => x.l.account))];
     const named = l0.party && !isInput(l0.party) && !isGstName(l0.party) && !NOT_SUPPLIER_NAME.test(l0.party) ? l0.party : '';
-    const picked = typeof dec === 'object' ? dec.supplier : '';
+    const picked = dec && typeof dec === 'object' && 'supplier' in dec ? dec.supplier : '';
     const supplier = picked || cand?.l.account || named;
     if (!supplier) {
       const rcmJournal = others.some(l => rcmAcc(l.account)) || gst.some(l => /\b(rcm|reverse charge)\b/i.test(l.account));
@@ -309,13 +335,15 @@ export function purchasesFromGl(
     v.supplier = supplier;
     // taxable value: everything on the debit side (credit side for a debit note) other than the GST lines
     const side = others.reduce((a, l) => a + (sign > 0 ? l.dr : l.cr), 0);
-    const taxable = r2(side) * sign;
+    const taxable = r2(side) * sign * fl;
     v.taxable = taxable;
+    v.tax = r2(net * fl);
+    if (fl < 0) for (const h of Object.keys(tax) as Head[]) tax[h] = -tax[h];
     // reverse charge: a credit to an RCM payable account, or the user says so
-    const rcm = dec === 'rcm' || others.some(l => rcmAcc(l.account) && l.cr > 0);
+    const rcm = dec === 'rcm' || kind === 'rcm' || others.some(l => rcmAcc(l.account) && l.cr > 0);
     const costLedgers = others.filter(l => (sign > 0 ? l.dr > 0 : l.cr > 0) && !isGstName(l.account) && !am[l.account]);
     const rolesOf = (acc: string) => roles[acc] ?? roleOf(acc, ls.find(x => x.account === acc)?.accGroup ?? '').role;
-    const blocked = dec === 'blocked' || costLedgers.some(l => rolesOf(l.account) === 'blocked');
+    const blocked = dec === 'blocked' || kind === 'blocked' || costLedgers.some(l => rolesOf(l.account) === 'blocked');
     const asset = costLedgers.some(l => rolesOf(l.account) === 'asset');
     v.costs = costLedgers.map(l => ({ account: l.account, amount: r2(sign > 0 ? l.dr : l.cr) * sign }));
     v.rcm = rcm;
@@ -353,7 +381,7 @@ export function purchasesFromGl(
     ]);
     const several =
       !picked && v.candidates.length > 1 && !(cand && cand.rank >= 3 && cands.filter(x => x.rank >= 3).length === 1);
-    v.outcome = several ? 'review' : !picked && !cand ? 'review' : sign > 0 ? 'invoice' : 'debit';
+    v.outcome = several ? 'review' : !picked && !cand ? 'review' : sign * fl > 0 ? 'invoice' : 'debit';
     v.reason = several
       ? 'Several parties on the credit side: largest used'
       : !picked && !cand
@@ -362,7 +390,7 @@ export function purchasesFromGl(
           ? 'Reverse charge: tax paid by you, not in 2B'
           : blocked
             ? 'Blocked credit (17(5)): not claimable'
-            : sign > 0
+            : sign * fl > 0
               ? 'Purchase invoice'
               : 'Debit note';
   }

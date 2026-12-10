@@ -25,6 +25,9 @@ export interface DumpDeps {
   gstin: () => string;
   /** the revenue tab's own ledger classes, when it is the open tab */
   cls: () => Record<string, RevClass> | undefined;
+  /** mark suppliers unregistered by name (or clear), and read the mark of one: the same tags as Input Reco's supplier list */
+  setUrd: (names: string[], mode: 'URD' | 'URDN' | '') => void;
+  urdOf: (name: string) => string;
   /** the dump was read again or a choice was saved: refresh the tabs that use it */
   changed: () => void;
 }
@@ -41,7 +44,7 @@ const SUBS: [Sub, string][] = [
 
 export class DumpStage {
   private sub: Sub = 'file';
-  private mode: 'purchase' | 'sales' = 'purchase';
+  private mode: 'purchase' | 'sales' | 'gst' = 'purchase';
   // column mapper state (one file at a time)
   private mapOpen = '';
   private mapRows: CellRow[] = [];
@@ -62,6 +65,7 @@ export class DumpStage {
   }
 
   render() {
+    if (this.sub !== 'reg' && this.mode === 'gst') this.mode = 'purchase';
     const dumps = this.dumps();
     const tab = (s: Sub, l: string) =>
       `<button type="button" class="${s === this.sub ? 'on' : ''}" data-sub="${s}">${l}</button>`;
@@ -81,19 +85,23 @@ export class DumpStage {
     );
     this.host.querySelectorAll<HTMLElement>('button[data-mode]').forEach(b =>
       b.addEventListener('click', () => {
-        this.mode = b.dataset.mode as 'purchase' | 'sales';
+        this.mode = b.dataset.mode as 'purchase' | 'sales' | 'gst';
         this.render();
       }),
     );
     if (!dumps.length) return;
     if (this.sub === 'file') this.bindFile();
     else if (this.sub !== 'sup') this.mountGl();
+    else
+      this.host
+        .querySelectorAll<HTMLSelectElement>('select[data-urd]')
+        .forEach(el => (el.onchange = () => this.d.setUrd([el.dataset.urd!], el.value as 'URD' | 'URDN' | '')));
   }
 
   private modeHtml() {
     const b = (m: string, l: string) =>
       `<button type="button" class="${this.mode === m ? 'on' : ''}" data-mode="${m}">${l}</button>`;
-    return `<div class="dump-mode"><span class="muted">Show it for</span> ${b('purchase', 'Purchases (Input Reco)')}${b('sales', 'Sales (Revenue reco)')}<span class="muted">The roles and types are one set-up: a change applies to both.</span></div>`;
+    return `<div class="dump-mode"><span class="muted">Show it for</span> ${b('purchase', 'Purchases (Input Reco)')}${b('sales', 'Sales (Revenue reco)')}${this.sub === 'reg' ? b('gst', 'GST ledger') : ''}<span class="muted">The roles and types are one set-up: a change applies to both.</span></div>`;
   }
 
   private mountGl() {
@@ -105,11 +113,13 @@ export class DumpStage {
       books: this.dumps().map(f => f.books!),
       master: this.d.files().flatMap(f => f.master ?? []),
     };
-    const only = this.sub === 'ledgers' ? 'ledgers' : this.sub === 'types' ? 'types' : this.sub === 'reg' ? 'reg' : 'sum';
+    const gst = this.sub === 'reg' && this.mode === 'gst';
+    const only =
+      this.sub === 'ledgers' ? 'ledgers' : this.sub === 'types' ? 'types' : gst ? 'gst' : this.sub === 'reg' ? 'reg' : 'sum';
     mountGlControl(
       host,
       `stage-${this.mode}`,
-      glVm(src, this.mode, this.mode === 'sales' ? { cls: this.d.cls() } : {}),
+      glVm(src, this.mode === 'sales' ? 'sales' : 'purchase', this.mode === 'sales' ? { cls: this.d.cls() } : {}),
       glApi(src, () => this.d.changed()),
       only,
     );
@@ -137,13 +147,23 @@ export class DumpStage {
       .sort((a, b) => Number(!!a[1].gstin) - Number(!!b[1].gstin) || Math.abs(b[1].tax) - Math.abs(a[1].tax))
       .map(
         ([n, r]) =>
-          `<tr><td>${esc(n)}</td><td class="r">${r.n}</td><td class="r">${inr(r2(r.tax))}</td><td>${r.gstin ? esc(r.gstin) : '<span class="pill warn">none</span>'}</td></tr>`,
+          `<tr><td>${esc(n)}</td><td class="r">${r.n}</td><td class="r">${inr(r2(r.tax))}</td><td>${r.gstin ? esc(r.gstin) : '<span class="pill warn">none</span>'}</td><td>${
+            r.gstin
+              ? '<span class="muted">registered</span>'
+              : `<select class="small" data-urd="${esc(n)}">${[
+                  ['', 'Decide later (match to 2B by name)'],
+                  ['URD', 'Unregistered (reverse charge applies)'],
+                  ['URDN', 'Unregistered (no reverse charge, no ITC)'],
+                ]
+                  .map(([v, l]) => `<option value="${v}" ${this.d.urdOf(n) === v ? 'selected' : ''}>${l}</option>`)
+                  .join('')}</select>`
+          }</td></tr>`,
       )
       .join('');
     const noGstin = [...by.values()].filter(r => !r.gstin).length;
-    return `<p class="muted">Every party on a voucher with input GST, and every ledger you marked as a supplier. The ones without a GSTIN are matched to 2B by name, or marked unregistered, on the supplier list of Input Reco.</p>
+    return `<p class="muted">Every party on a voucher with input GST, and every ledger you marked as a supplier. The ones without a GSTIN are matched to 2B by name. Mark an unregistered supplier here, or later on the supplier list of Input Reco: it is the same tag.</p>
       <p><b>${by.size}</b> suppliers on invoices · <b>${noGstin}</b> without a GSTIN${asSupplier.length ? ` · <b>${asSupplier.length}</b> more ledgers marked as supplier with no invoice` : ''}</p>
-      <div class="tablewrap"><table class="fl"><tr><th>Supplier (books)</th><th class="r">Documents</th><th class="r">GST</th><th>GSTIN</th></tr>${rows || '<tr><td colspan="4" class="muted">No suppliers found: no voucher with input GST.</td></tr>'}</table></div>`;
+      <div class="tablewrap"><table class="fl"><tr><th>Supplier (books)</th><th class="r">Documents</th><th class="r">GST</th><th>GSTIN</th><th>Registration</th></tr>${rows || '<tr><td colspan="5" class="muted">No suppliers found: no voucher with input GST.</td></tr>'}</table></div>`;
   }
 
   // ---------------------------------------------------------------- A: file and layout
