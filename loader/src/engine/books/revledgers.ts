@@ -2,9 +2,9 @@
 // ledgers (read by flow/books.ts), classified by the user, and turned into invoice-level rows in the Books_Sales layout
 // (the layout register.ts normalise() writes and recon.ts reconSales() reads).
 import type { BookFile, BookLine, Head } from '../ledgers/types';
-import { guessAccount, headOfName, isGstName } from '../parse/flowbooks';
+import { headOfName, isGstName } from '../parse/flowbooks';
 import { AccMap, GlCtl, LedgerInfo, effectiveAccMap, ledgerMasterMap, voucherKey } from './glpurchases';
-import { DocKind, isOutputTax, kindOf, mirrorLines, sideOf } from './moves';
+import { isOutputTax, kindOf, mirrorLines, sideOf } from './moves';
 import { serial } from '../../io/xlsxbook';
 import { alnumKey, fyOfDate, r2 } from '../../lib/util';
 
