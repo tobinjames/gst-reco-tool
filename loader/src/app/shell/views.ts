@@ -5,6 +5,7 @@ import { MATCH_PRESETS } from '../../engine/purchases/recon';
 import { esc, MON3 } from '../../lib/util';
 import { LOADER_VERSION } from '../../lib/version';
 import type { Case, SectionId } from '../../case/types';
+import { prefsHtml } from './prefs';
 import { purchasesSection } from '../purchases/section';
 import { annualSection } from '../annual/section';
 import { ledgersSection } from '../ledgers/section';
@@ -102,7 +103,8 @@ export function setupHtml(c: Case): string {
   <h3>Matching rules for purchases</h3>
   <label>Preset <select id="suPreset"><option value="">Standard</option>${Object.keys(MATCH_PRESETS)
     .map(k => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(k)}</option>`)
-    .join('')}</select></label>`;
+    .join('')}</select></label>
+  ${prefsHtml()}`;
 }
 export function startHtml(drafts: { id: string; label: string; at: string }[], thisYear: string): string {
   return `<div class="cs-start"><h1>GST Reco Loader</h1><p class="muted">One case per client and year. Everything about it is saved in one file.</p>
@@ -115,33 +117,4 @@ export function startHtml(drafts: { id: string; label: string; at: string }[], t
   </div>
   ${drafts.length ? `<h3>Unsaved work found in this browser</h3>${drafts.map(d => `<div><button class="link" data-draft="${esc(d.id)}">${esc(d.label)}</button> <span class="muted">${esc(d.at)}</span></div>`).join('')}` : ''}</div>`;
 }
-export const CSS = `
-body.case-ui{margin:0;font:14px/1.45 system-ui,sans-serif;color:#1a2433;background:#f6f8fb}
-.cs-app{display:grid;grid-template-columns:200px 1fr;grid-template-rows:auto 1fr;min-height:100vh}
-.cs-top{grid-column:1/3;display:flex;justify-content:space-between;align-items:center;padding:10px 18px;background:#0b2a55;color:#fff}
-.cs-top .muted{color:#b9c7dc}.cs-save{display:flex;gap:8px;align-items:center}.cs-save.unsaved #csSaveState{color:#ffd27a}
-.cs-menu{background:#fff;border-right:1px solid #dde4ee;padding:10px;display:flex;flex-direction:column;gap:4px}
-.cs-menu button{text-align:left;border:0;background:none;color:#1a2433;padding:8px 10px;border-radius:6px;cursor:pointer;font:inherit}
-.cs-menu button.on{background:#e6eefb;font-weight:600}.cs-menu small{color:#8a97aa}
-.cs-main{padding:18px 24px;max-width:1100px}
-button{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid #1d5fd1;background:#1d5fd1;color:#fff;cursor:pointer}
-button.ghost{background:none;color:inherit;border-color:#7d8da6}button.link{background:none;border:0;color:#1d5fd1;padding:0;text-decoration:underline}
-button:disabled{opacity:.5;cursor:default}
-.cs-grid{border-collapse:collapse}.cs-grid th,.cs-grid td{border:1px solid #dde4ee;padding:4px 7px;text-align:center;font-size:12px}
-.cs-grid td.ok{background:#e3f5e8;color:#17703a}.cs-grid td.miss{color:#98a3b5}
-.cs-list{border-collapse:collapse;width:100%;background:#fff}.cs-list th,.cs-list td{border-bottom:1px solid #e6ebf2;padding:6px 8px;text-align:left;vertical-align:top}
-.cs-list tr.excluded td{color:#8a97aa;text-decoration:line-through}
-.cs-drop,.cs-card{background:#fff;border:1px dashed #9fb3d1;border-radius:8px;padding:12px;margin:10px 0}.cs-card{border-style:solid;border-color:#dde4ee;flex:1}
-.cs-cards{display:flex;gap:16px;margin:18px 0}.cs-start{max-width:900px;margin:40px auto;padding:0 20px}
-.cs-msg{background:#fff4d6;border:1px solid #e8cf86;padding:6px 10px;border-radius:6px;margin:6px 0}
-label{display:block;margin:8px 0}label input,label select{display:block;margin-top:3px;padding:5px;min-width:260px}
-.muted{color:#6c7a90}
-.cs-tiles{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
-.cs-tile{display:flex;flex-direction:column;align-items:flex-start;min-width:150px;background:#fff;color:#1a2433;border:1px solid #dde4ee;padding:8px 12px;text-align:left}
-.cs-tile span{font-size:12px;color:#6c7a90}.cs-tile b{font-size:18px}.cs-tile:disabled{opacity:1;cursor:default}
-.cs-status{display:flex;gap:12px;align-items:center;padding:8px 12px;border-radius:8px;background:#fff;border:1px solid #dde4ee;margin:8px 0}
-.cs-status.has-exceptions{border-color:#e8cf86;background:#fff9e6}.cs-status.reviewed{border-color:#9bd3ac;background:#eefaf1}.cs-status.missing-files{border-color:#e6b0b0;background:#fff1f1}
-.tag{display:inline-block;background:#e6eefb;border-radius:10px;padding:1px 8px;font-size:12px}
-tr.orphan td{color:#a15c00}.ok-text{color:#17703a}td.num{text-align:right;font-variant-numeric:tabular-nums}
-#pcSearch{padding:5px;min-width:300px;margin:6px 0}
-`;
+export { WP_CSS as CSS } from './wp';
