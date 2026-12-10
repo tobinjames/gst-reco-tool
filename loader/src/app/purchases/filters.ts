@@ -1,12 +1,19 @@
 // The filters of the Invoices tab beyond status and search: date range, tax difference, differences only, needs a look, match rule,
 // and the GSTR-9 nature and treatment. A control carries `data-xf`; the value is kept in the screen's state and the rows are
 // kept or dropped by the item they stand for.
-import { esc } from '../../lib/util';
+import { alnumKey, esc } from '../../lib/util';
 import type { Case } from '../../case/types';
 import type { PurchaseItem, PurchasesResult } from '../../engine/purchases/section';
 import { NATURES, POSITIONS, TREATMENTS } from '../../engine/purchases/gstr9cat';
 import type { SectionUi } from '../section-view';
 
+const nameKey = (n: string) => `name:${alnumKey(n)}`;
+/** the supplier a document belongs to: its GSTIN, else the GSTIN of the supplier of that name on the other side, else its name */
+export function supplierKeyOf(r: PurchasesResult) {
+  const byName = new Map<string, string>();
+  for (const s of r.summaries[''].suppliers) if (s.gstin && s.name) byName.set(alnumKey(s.name), s.gstin);
+  return (i: Pick<PurchaseItem, 'gstin' | 'supplier'>) => i.gstin || byName.get(alnumKey(i.supplier)) || nameKey(i.supplier);
+}
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 export const taxDiff = (i: PurchaseItem) => Math.abs(sum(i.books) - sum(i.twoB));
 /** dd-mm-yyyy -> yyyy-mm-dd, '' when it is not a date */
@@ -17,8 +24,9 @@ export function invoiceFiltersHtml(_c: Case, r: PurchasesResult, ui: SectionUi):
   const v = (k: string) => ui.xf[k] ?? '';
   const sel = (k: string, label: string, opts: string[]) =>
     `<label class="wp-field"><span class="wp-field__label">${label}</span><select class="wp-select" data-xf="${k}"><option value="">Any</option>${opts.map(o => `<option value="${esc(o)}" ${v(k) === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
-  const on = Object.values(ui.xf).some(Boolean);
-  return `<div class="wp-card" id="xfBar"><div class="wp-card__head"><b>Filters</b>${on ? '<button class="link" id="xfClear">clear these filters</button>' : ''}</div>
+  const on = Object.entries(ui.xf).some(([k, x]) => x && !k.startsWith('sup_'));
+  const sup = ui.xf.supplier ? `<span class="tag">Supplier: ${esc(ui.xf.supplier.replace(/^name:/, ''))}</span>` : '';
+  return `<div class="wp-card" id="xfBar"><div class="wp-card__head"><b>Filters</b> ${sup}${on ? '<button class="link" id="xfClear">clear these filters</button>' : ''}</div>
   <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:end">
   <label class="wp-field"><span class="wp-field__label">Date from</span><input class="wp-input" type="date" data-xf="from" value="${esc(v('from'))}"></label>
   <label class="wp-field"><span class="wp-field__label">Date to</span><input class="wp-input" type="date" data-xf="to" value="${esc(v('to'))}"></label>
@@ -33,8 +41,9 @@ export function invoiceFiltersHtml(_c: Case, r: PurchasesResult, ui: SectionUi):
 /** which rows stay for the filters in force */
 export function invoiceKeep(r: PurchasesResult, ui: SectionUi): (key: string) => boolean {
   const x = ui.xf;
-  if (!Object.values(x).some(Boolean)) return () => true;
+  if (!Object.entries(x).some(([k, v]) => v && !k.startsWith('sup_'))) return () => true;
   const by = new Map(r.items.map(i => [i.key, i]));
+  const keyOf = supplierKeyOf(r);
   const min = +(x.minDiff || 0);
   return key => {
     const i = by.get(key);
@@ -48,6 +57,7 @@ export function invoiceKeep(r: PurchasesResult, ui: SectionUi): (key: string) =>
     if (x.basis && i.basis !== x.basis) return false;
     if (x.nature && i.category?.nature !== x.nature) return false;
     if (x.treatment && i.category?.treatment !== x.treatment) return false;
+    if (x.supplier && keyOf(i) !== x.supplier) return false;
     return true;
   };
 }

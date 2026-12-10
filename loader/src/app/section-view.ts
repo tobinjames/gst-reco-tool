@@ -19,6 +19,8 @@ export interface SectionUi {
   tab: string;
   /** the keys of the rows ticked for a bulk action */
   sel: Set<string>;
+  /** the suppliers ticked on the Suppliers tab */
+  supSel: Set<string>;
   /** sort by this column of the items table */
   sort: { col: number; dir: 1 | -1 } | null;
   /** the section's own filters of the items (a control's id and its value) */
@@ -32,6 +34,7 @@ export const initialUi = (): SectionUi => ({
   limit: 200,
   tab: '',
   sel: new Set(),
+  supSel: new Set(),
   sort: null,
   xf: {},
 });

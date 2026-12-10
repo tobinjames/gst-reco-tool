@@ -43,6 +43,9 @@ import { deriveLedgers } from '../../engine/ledgers/section';
 import { hashOf } from '../../lib/hash';
 import { loadPurchases } from '../purchases/load';
 import { sourceHtml } from '../purchases/ledger';
+import { supplierRows } from '../purchases/suppliers-tab';
+import { urdKeys } from '../../engine/purchases/recon';
+import { decisionsOf } from '../../case/decisions';
 import { matchCardHtml } from '../purchases/matchui';
 import { applyMapChange, mappingHtml, type MapChange, type TwoBInfo } from '../purchases/mapping';
 import type { RegPreview } from '../../engine/parse/regrows';
@@ -496,16 +499,39 @@ function wireSection(el: HTMLElement, id: SectionKey) {
     };
   });
   el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-xf]').forEach(i => {
-    i.onchange = () => {
+    const k = i.dataset.xf!;
+    const set = () => {
       const v = i instanceof HTMLInputElement && i.type === 'checkbox' ? (i.checked ? '1' : '') : i.value;
-      if (v) ui.xf[i.dataset.xf!] = v;
-      else delete ui.xf[i.dataset.xf!];
+      if (v) ui.xf[k] = v;
+      else delete ui.xf[k];
       ui.limit = 200;
       again();
     };
+    const typed = i instanceof HTMLInputElement && (i.type === 'text' || i.type === 'number' || i.type === '');
+    if (!typed) i.onchange = set;
+    else {
+      // text and number filters work while typing; the screen is drawn again, so the cursor is put back
+      let t: ReturnType<typeof setTimeout> | undefined;
+      i.oninput = () => {
+        clearTimeout(t);
+        t = setTimeout(() => {
+          set();
+          const again2 = document.querySelector<HTMLInputElement>(`[data-xf="${k}"]`);
+          again2?.focus();
+          again2?.setSelectionRange?.(again2.value.length, again2.value.length);
+        }, 250);
+      };
+    }
   });
   const xfClear = document.getElementById('xfClear');
-  if (xfClear) xfClear.onclick = () => ((ui.xf = {}), again());
+  if (xfClear)
+    xfClear.onclick = () => ((ui.xf = Object.fromEntries(Object.entries(ui.xf).filter(([k]) => k.startsWith('sup_')))), again());
+  const supClear = document.getElementById('supClear');
+  if (supClear)
+    supClear.onclick = () => (
+      (ui.xf = Object.fromEntries(Object.entries(ui.xf).filter(([k]) => !k.startsWith('sup_')))), again()
+    );
+  if (id === 'purchases') wireSuppliers(el, ui, again);
   wireBulk(el, id, ui, again);
   wireMatchCard();
   const more = document.getElementById('pcMore');
@@ -673,6 +699,98 @@ function wireMapping(el: HTMLElement) {
     });
   });
 }
+/** the Suppliers tab: tick suppliers, one action for all their invoices, and open a supplier's invoices */
+function wireSuppliers(el: HTMLElement, ui: SectionUi, again: () => void) {
+  const bar = document.getElementById('supBar');
+  if (!bar) return;
+  const act = document.getElementById('supAct') as HTMLSelectElement;
+  const go = document.getElementById('supGo') as HTMLButtonElement;
+  const boxes = [...el.querySelectorAll<HTMLInputElement>('#supTable input[data-supsel]')];
+  const sync = () => {
+    go.disabled = !act.value || !ui.supSel.size;
+    bar.hidden = !ui.supSel.size;
+    const b = bar.querySelector('b');
+    if (b) b.textContent = `${ui.supSel.size} selected`;
+    const cat = document.getElementById('bulkCat');
+    if (cat) cat.hidden = act.value !== 'cat';
+    const all = document.getElementById('supAll') as HTMLInputElement | null;
+    if (all) all.checked = boxes.length > 0 && boxes.every(x => x.checked);
+  };
+  boxes.forEach(b =>
+    b.addEventListener('change', () => {
+      if (b.checked) ui.supSel.add(b.dataset.supsel!);
+      else ui.supSel.delete(b.dataset.supsel!);
+      sync();
+    }),
+  );
+  const all = document.getElementById('supAll') as HTMLInputElement | null;
+  if (all)
+    all.onchange = () => {
+      boxes.forEach(b => {
+        b.checked = all.checked;
+        if (all.checked) ui.supSel.add(b.dataset.supsel!);
+        else ui.supSel.delete(b.dataset.supsel!);
+      });
+      sync();
+    };
+  const allF = document.getElementById('supAllF');
+  if (allF)
+    allF.onclick = () => {
+      for (const k of JSON.parse(bar.dataset.all ?? '[]') as string[]) ui.supSel.add(k);
+      again();
+    };
+  const none = document.getElementById('supNone');
+  if (none) none.onclick = () => (ui.supSel.clear(), again());
+  act.onchange = sync;
+  el.querySelectorAll<HTMLElement>('[data-opensup]').forEach(
+    b =>
+      (b.onclick = () => {
+        ui.xf.supplier = b.dataset.opensup!;
+        ui.tab = 'invoices';
+        ui.limit = 200;
+        again();
+      }),
+  );
+  go.onclick = () => {
+    const r = S.sec.purchases.result as ReturnType<typeof derivePurchases> | null;
+    if (!r || !act.value || !ui.supSel.size) return;
+    const rows = supplierRows(S.c!, r).filter(s => ui.supSel.has(s.key));
+    const invoices = rows.flatMap(s => s.items);
+    const kind = act.value;
+    let choice: Record<string, string> | null = null;
+    if (kind === 'cat') {
+      const g = (i: string) => (document.getElementById(i) as HTMLSelectElement).value;
+      choice = Object.fromEntries(
+        Object.entries({ nature: g('bulkNature'), treatment: g('bulkTreat'), position: g('bulkPos') }).filter(([, v]) => v),
+      );
+      if (!Object.keys(choice).length) return;
+    }
+    ui.supSel.clear(); // before the screen is drawn again
+    change(x => {
+      if (kind === 'cat' || kind === 'catclear')
+        return bulkDecide(
+          x,
+          invoices.map(key => ({ section: 'purchases', kind: 'category', key })),
+          choice,
+          BY,
+          now(),
+        );
+      // registration: one decision for the supplier itself
+      return bulkDecide(
+        x,
+        rows.flatMap(s => {
+          const k = urdKeys(s.gstin, s.name);
+          const key = k.find(z => decisionsOf(x, 'purchases', 'urd').some(d => d.key === z)) ?? k[0];
+          return key ? [{ section: 'purchases' as const, kind: 'urd' as const, key }] : [];
+        }),
+        kind === 'reg' ? null : kind,
+        BY,
+        now(),
+      );
+    });
+  };
+  sync();
+}
 /** ticking rows and doing one thing to all of them: select all shown, select all that match the filters, apply, clear */
 function wireBulk(el: HTMLElement, id: SectionKey, ui: SectionUi, again: () => void) {
   const boxes = [...el.querySelectorAll<HTMLInputElement>('#csItems input[data-sel]')];
@@ -682,7 +800,7 @@ function wireBulk(el: HTMLElement, id: SectionKey, ui: SectionUi, again: () => v
   const sync = () => {
     if (go && act) go.disabled = !act.value || !ui.sel.size;
     const cat = document.getElementById('bulkCat');
-    if (cat) cat.hidden = purchasesDef.actions[+act!.value]?.value !== 'choose';
+    if (cat && act) cat.hidden = purchasesDef.actions[+act.value]?.value !== 'choose';
     if (bar) bar.hidden = !ui.sel.size;
     const n = bar?.querySelector('b');
     if (n) n.textContent = `${ui.sel.size} selected`;
