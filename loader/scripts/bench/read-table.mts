@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { readTable } from '../../src/engine/parse/register.ts';
+import { readTable } from '../../src/engine/parse/register';
 const f = process.argv[2]; const t0 = Date.now(); let peak = 0;
 const iv = setInterval(()=>{peak=Math.max(peak,process.memoryUsage().rss)},100);
 try {
