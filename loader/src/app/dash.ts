@@ -1,6 +1,6 @@
 // Shared pieces of the dashboards ("At a glance" cards): tiles, a progress meter, stacked monthly bars, a ranked list.
 // Styled with the .kpi / .rvchart rules in index.html plus the .dash-* rules next to them. Plain strings, no state.
-import { esc, inr, r2 } from '../lib/util';
+import { esc, inr, maxOf, r2 } from '../lib/util';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'tot' | '';
 
@@ -82,7 +82,10 @@ export interface RankRow {
 export function ranked(title: string, rows: RankRow[], empty: string, fmtVal: (v: number) => string = inr) {
   if (!rows.length)
     return `<div class="dash-rank"><h4>${esc(title)}</h4><p class="muted" style="margin:0">${esc(empty)}</p></div>`;
-  const max = Math.max(...rows.map(r => Math.abs(r.val)), 1);
+  const max = maxOf(
+    rows.map(r => Math.abs(r.val)),
+    1,
+  );
   return `<div class="dash-rank"><h4>${esc(title)}</h4>${rows
     .map(
       r => `<div class="dr-row"><div class="dr-l"><b>${esc(r.label || '—')}</b>${r.sub ? `<span class="muted">${esc(r.sub)}</span>` : ''}</div>

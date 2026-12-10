@@ -1,6 +1,6 @@
 import { nameKey } from './suppliers';
 // Invoice-level reconciliation: purchase register vs GSTR-2B, sales register vs GSTR-1
-import { dayNo, fyOfDate, normNo, nz, r2 } from '../../lib/util';
+import { dayNo, fyOfDate, normNo, nz, pushAll, r2 } from '../../lib/util';
 import { Category, CatChoices, CatFacts, DEFAULT_KW, Keywords, categoryOf, treatByLabel } from './gstr9cat';
 import { isSuperseded } from '../parse/gstr2b';
 
@@ -596,7 +596,8 @@ export function reconPurchases(
     if (gone.size) {
       const keep = pairs.filter(p => !gone.has(p));
       pairs.length = 0;
-      pairs.push(...keep, ...totals);
+      pushAll(pairs, keep);
+      pushAll(pairs, totals);
     }
   }
   // hints for what is still unmatched: same supplier, invoice no. ends the same (amounts differ)

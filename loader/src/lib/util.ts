@@ -6,6 +6,18 @@ export const n = (v: unknown): number => {
   const x = typeof v === 'number' ? v : parseFloat(String(v).replace(/,/g, ''));
   return isFinite(x) ? x : 0;
 };
+/** push many items without spreading (a spread of 100k+ items overflows the call stack) */
+export function pushAll<T>(to: T[], from: readonly T[]) {
+  for (const x of from) to.push(x);
+  return to.length;
+}
+
+export function maxOf(a: readonly number[], floor = -Infinity) {
+  let m = floor;
+  for (const x of a) if (x > m) m = x;
+  return m;
+}
+
 export const r2 = (x: number) => Math.round(x * 100) / 100;
 export const zero = (): Amt => [0, 0, 0, 0, 0];
 export const add = (a: Amt, b: Amt, sign = 1): Amt => a.map((v, i) => r2(v + sign * b[i])) as Amt;

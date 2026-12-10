@@ -2,7 +2,7 @@
 // (Moved out of build.ts, which re-exports everything here.)
 import { step } from '../../../ui/progress';
 import { process2b } from '../../parse/gstr2b';
-import { Warn, fyOfPeriod, fyShift, r2 } from '../../../lib/util';
+import { Warn, fyOfPeriod, fyShift, pushAll, r2 } from '../../../lib/util';
 import { Reader, V, Workbook } from '../../../io/xlsx';
 import { readRows } from '../../../io/integrity';
 import {
@@ -84,7 +84,7 @@ export async function buildItc(
       for (const p of t.problems) warns.push({ level: 'warn', file: f.name, msg: p });
       if (fyOfPeriod(t.period) !== fy || seen.has(t.period)) continue;
       seen.add(t.period);
-      rows3b.push(...t.rows.map(row));
+      pushAll(rows3b, t.rows.map(row));
     }
     await wb.writeRows('RAW_3B', 6, rows3b, true);
     const miss = bridgeMonths(fy).filter(m => !seen.has(m.slice(0, 2) + m.slice(3)));
