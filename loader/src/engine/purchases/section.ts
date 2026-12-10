@@ -3,7 +3,8 @@
 import { r2 } from '../../lib/util';
 import type { Decisions } from '../../types/build';
 import type { Exception, Figure, Table } from '../../types/section';
-import { DEFAULT_KW, type Keywords } from './gstr9cat';
+import { DEFAULT_KW, type Category, type Keywords } from './gstr9cat';
+import { supplierSuggestions, suppliersFromRows, type Suggestion } from './suppliers';
 import { DEFAULT_MATCH, reconPurchases, type MatchOptions, type ReconRow } from './recon';
 
 export interface PurchasesInputs {
@@ -17,6 +18,12 @@ export interface PurchasesInputs {
   decisions: Decisions;
   /** remarks typed on rows, by key (as today) */
   remarks: Map<string, string>;
+  /** supplier names are suggested for GSTIN-less books rows from this similarity (0..1); default 0.55 */
+  nameMin?: number;
+  /** names the person confirmed or rejected, by name key (GSTIN, or '' for "not in 2B"): confirmed ones are applied before matching */
+  aliases?: Map<string, string>;
+  /** the books rows before aliases were applied (derive suggests from these); defaults to bookRows */
+  rawBookRows?: ReconRow[];
 }
 export interface PurchaseItem {
   /** the books document id `B|GSTIN|no` or, for a 2B-only item, the 2B id `R|GSTIN|no`: decisions are recorded under it */
@@ -34,6 +41,8 @@ export interface PurchaseItem {
   /** 2B period YYYY-MM, or '' */
   month: string;
   itcAvailable: string;
+  /** the GSTR-9 category the engine gave the item (nature, treatment, correct position, and where each came from) */
+  category?: Category;
   row: ReconRow;
 }
 export interface PurchasesResult {
@@ -41,6 +50,10 @@ export interface PurchasesResult {
   stats: { matched: number; booksOnly: number; twoBOnly: number; valueDiff: number };
   suppliers: ReconRow[];
   notes: string[];
+  /** books suppliers without a GSTIN, with the 2B suppliers they may be (names already confirmed are marked by the alias) */
+  names: Suggestion[];
+  /** every supplier in 2B, for picking one by hand */
+  suppliers2b: { gstin: string; name: string }[];
 }
 const num = (v: unknown) => (typeof v === 'number' ? v : 0);
 const tax = (a: number[]) => r2(a.reduce((x, y) => x + y, 0));
@@ -85,10 +98,17 @@ export function derivePurchases(inp: PurchasesInputs): PurchasesResult {
       twoB: [14, 15, 16, 17].map(i => num(r[i])),
       month: monthOf2b(period) || monthOfDate(String(r[6] ?? '')),
       itcAvailable: String(r[22] ?? ''),
+      category: (r as { cat?: Category }).cat,
       row: r,
     };
   });
-  return { items, stats: out.stats, suppliers: out.supRows, notes };
+  const sup2b = suppliersFromRows(inp.rows2b);
+  // suggestions are made from the rows as loaded: a confirmed alias already filled its GSTIN in, so it would no longer show
+  const names = supplierSuggestions(inp.rawBookRows ?? inp.bookRows, sup2b, inp.nameMin ?? 0.55);
+  const suppliers2b = [...sup2b.values()]
+    .map(s => ({ gstin: s.gstin, name: s.name }))
+    .sort((a, b) => (a.name || a.gstin).localeCompare(b.name || b.gstin));
+  return { items, stats: out.stats, suppliers: out.supRows, notes, names, suppliers2b };
 }
 const nextFy = (fy: string) => {
   const a = +fy.slice(0, 4) + 1;

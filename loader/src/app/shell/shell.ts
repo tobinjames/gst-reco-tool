@@ -5,19 +5,22 @@ import {
   addNote,
   decide,
   markReviewed,
+  matchByHand,
+  nextReversalKey,
   isReviewed,
   undo,
   newCase,
   setFileSource,
+  setDecision,
   setFileStatus,
   setSetup,
 } from '../../case/commands';
 import { NewerCaseError } from '../../case/format';
 import { fromLegacyState } from '../../case/legacy';
 import { readSavedFiles, readState } from '../../case/state';
-import type { Case, SectionId } from '../../case/types';
+import type { Case, DecisionKind, SectionId } from '../../case/types';
 import { classify } from '../../engine/annual/build/classify';
-import { GSTIN_RE, esc } from '../../lib/util';
+import { GSTIN_RE, esc, nowTxt } from '../../lib/util';
 import { LOADER_VERSION } from '../../lib/version';
 import { createAsyncCache, createCache } from '../../case/section';
 import templateUrl from '../../../template/GST_Annual_Return_Workbook.xlsx?inline';
@@ -27,7 +30,10 @@ import { jsonPanel } from '../annual/json';
 import { gather, loadAnnual } from '../annual/load';
 import { annualDef } from '../annual/def';
 import { annualSection, type AnnualParsed } from '../annual/section';
+import { lineOk, type RevLine } from '../purchases/reversals';
 import { buildItcFromCase, itcFileName } from '../review/itc';
+import { flowWorkbookFromCase } from '../review/flow';
+import { revenueWorkbookFromCase } from '../review/revenue';
 import { reviewHtml } from './review';
 import itcTemplateUrl from '../../../template/ITC_Recon_Template.xlsx?inline';
 import { derivePurchases } from '../../engine/purchases/section';
@@ -473,6 +479,85 @@ function wireSection(el: HTMLElement, id: SectionKey) {
   el.querySelectorAll<HTMLElement>('[data-undo]').forEach(
     b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),
   );
+  wireDecisions(el);
+  el.querySelectorAll<HTMLElement>('tr[data-line]').forEach(tr => {
+    const meta = JSON.parse(tr.dataset.line!) as { key: string; sig: string };
+    const field = <T extends HTMLElement>(cls: string) => tr.querySelector<T>(`.${cls}`)!;
+    const save = () => {
+      const bucket = field<HTMLSelectElement>('lnBucket').value;
+      const period = field<HTMLSelectElement>('lnMonth').value;
+      const remark = field<HTMLInputElement>('lnRemark').value.trim();
+      const value =
+        bucket || period
+          ? { ...(bucket ? { bucket } : {}), ...(period ? { period } : {}), ...(remark ? { remark } : {}), sig: meta.sig }
+          : null;
+      change(x => setDecision(x, { section: 'ledgers', kind: 'line-change', key: meta.key }, value, BY, now()));
+    };
+    for (const cls of ['lnBucket', 'lnMonth', 'lnRemark']) field(cls).onchange = save;
+  });
+  const addRev = document.getElementById('rvAddLine');
+  if (addRev)
+    addRev.onclick = () => {
+      const val = (i: string) => (document.getElementById(i) as HTMLInputElement | HTMLSelectElement).value;
+      const line: RevLine = {
+        period: val('rvMonth'),
+        rule: val('rvRule'),
+        narration: val('rvNarr').trim(),
+        amt: [0, 1, 2, 3].map(k => Math.round((parseFloat(val(`rvAmt${k}`).replace(/,/g, '')) || 0) * 100) / 100),
+      };
+      if (!lineOk(line)) {
+        document.getElementById('rvLineErr')!.textContent = 'A reversal needs a month, a rule and an amount.';
+        return;
+      }
+      change(x => decide(x, { section: 'purchases', kind: 'reversal', key: nextReversalKey(x), value: line }, BY, now()));
+    };
+  const catSet = document.getElementById('catSet');
+  if (catSet) {
+    const val = (i: string) => (document.getElementById(i) as HTMLSelectElement).value;
+    catSet.onclick = () => {
+      const key = val('catItem');
+      const v = { nature: val('catNature'), treatment: val('catTreat'), position: val('catPos') };
+      const choice = Object.fromEntries(Object.entries(v).filter(([, x]) => x));
+      if (key && Object.keys(choice).length)
+        change(x => setDecision(x, { section: 'purchases', kind: 'category', key }, choice, BY, now()));
+    };
+    document.getElementById('catClear')!.onclick = () => {
+      const key = val('catItem');
+      if (key) change(x => setDecision(x, { section: 'purchases', kind: 'category', key }, null, BY, now()));
+    };
+  }
+  const pairBtn = document.getElementById('pcPair') as HTMLButtonElement | null;
+  if (pairBtn) {
+    const boxes = [...el.querySelectorAll<HTMLInputElement>('input[data-pair]')];
+    const chosen = (side: string) => boxes.filter(b => b.checked && b.dataset.side === side).map(b => b.dataset.pair!);
+    const sync = () => (pairBtn.disabled = !chosen('books').length || !chosen('other').length);
+    boxes.forEach(b => (b.onchange = sync));
+    pairBtn.onclick = () => change(x => matchByHand(x, id, chosen('books'), chosen('other'), BY, now()));
+  }
+}
+type DecAttr = { section: SectionId; kind: DecisionKind; key: string; value?: unknown; wrap?: string };
+/** controls that record a decision: a select (an empty choice takes the decision back) or a button (its own value; null takes it back) */
+function wireDecisions(el: HTMLElement) {
+  el.querySelectorAll<HTMLElement>('[data-dec]').forEach(node => {
+    const d = JSON.parse(node.dataset.dec!) as DecAttr;
+    const record = (value: unknown) =>
+      change(x => setDecision(x, { section: d.section, kind: d.kind, key: d.key }, value, BY, now()));
+    // a select: '' takes the decision back, '-' is a real "nothing" ('' for the engine), `wrap` makes the value an object
+    if (node instanceof HTMLSelectElement)
+      node.onchange = () => {
+        if (node.value === '') return record(null);
+        const v = node.value === '-' ? '' : node.value;
+        record(d.wrap ? { [d.wrap]: v } : v);
+      };
+    else node.onclick = () => record(d.value === undefined ? null : d.value);
+  });
+  el.querySelectorAll<HTMLElement>('[data-alias-ok]').forEach(b => {
+    b.onclick = () => {
+      const key = b.dataset.aliasOk!;
+      const pick = [...el.querySelectorAll<HTMLSelectElement>('[data-alias-pick]')].find(s => s.dataset.aliasPick === key);
+      if (pick?.value) change(x => setDecision(x, { section: 'purchases', kind: 'supplier-alias', key }, pick.value, BY, now()));
+    };
+  });
 }
 
 function wireReview(el: HTMLElement) {
@@ -494,6 +579,70 @@ function wireReview(el: HTMLElement) {
     add.onclick = () => {
       const t = text.value.trim();
       if (t) change(x => addNote(x, scope.value, t, BY, now()));
+    };
+  const rev = document.getElementById('rvRev');
+  if (rev)
+    rev.onclick = async () => {
+      const c = S.c;
+      const out = document.getElementById('rvOut');
+      if (!c || !out) return;
+      out.innerHTML = '<span class="muted">Building the workbook…</span>';
+      try {
+        const sl = await S.runs.sales.load(c);
+        const parsed = sl.parsed as SalesParsed | null;
+        const msgs = sl.problems.map(p => `<div class="cs-msg">${esc(p)}</div>`).join('');
+        if (!parsed?.g1) {
+          out.innerHTML = `${msgs}<div class="cs-msg">The revenue workbook needs the sales register and the GSTR-1 files. Add them on the Files screen.</div>`;
+          return;
+        }
+        const inp = salesSection.inputs(c, parsed);
+        const used = c.files
+          .filter(f => f.status === 'confirmed' && ['Register', 'GSTR-1', 'GSTR-3B', 'Customer list'].includes(f.kind))
+          .map(f => ({ name: f.name, kind: f.kind, note: S.parsed.get(f.hash)?.note ?? '' }));
+        const r = await revenueWorkbookFromCase(c, inp, deriveSales(inp), { files: used, builtAt: nowTxt() });
+        out.innerHTML = msgs;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([r.bytes as BufferSource], { type: 'application/octet-stream' }));
+        a.download = r.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (e) {
+        out.innerHTML = `<div class="cs-msg">${esc((e as Error).message)}</div>`;
+      }
+    };
+  const flow = document.getElementById('rvFlow');
+  if (flow)
+    flow.onclick = async () => {
+      const c = S.c;
+      const out = document.getElementById('rvOut');
+      if (!c || !out) return;
+      out.innerHTML = '<span class="muted">Building the workbook…</span>';
+      try {
+        const lg = await S.runs.ledgers.load(c);
+        const parsed = lg.parsed as LedgersParsed | null;
+        const msgs = lg.problems.map(p => `<div class="cs-msg">${esc(p)}</div>`).join('');
+        if (!parsed) {
+          out.innerHTML = `${msgs}<div class="cs-msg">The flow workbook needs the portal ledgers and the books ledgers. Add them on the Files screen.</div>`;
+          return;
+        }
+        const pu = (await S.runs.purchases.load(c)).parsed as PurchasesParsed | null;
+        const used = c.files
+          .filter(f => f.status === 'confirmed' && ['Portal ledger', 'Books ledger', 'GSTR-3B'].includes(f.kind))
+          .map(f => ({ name: f.name, kind: f.kind, note: S.parsed.get(f.hash)?.note ?? '' }));
+        const r = await flowWorkbookFromCase(c, ledgersSection.inputs(c, parsed), {
+          raw2b: pu?.rows2b,
+          files: used,
+          builtAt: nowTxt(),
+        });
+        out.innerHTML = msgs;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([r.bytes as BufferSource], { type: 'application/octet-stream' }));
+        a.download = r.name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (e) {
+        out.innerHTML = `<div class="cs-msg">${esc((e as Error).message)}</div>`;
+      }
     };
   const itc = document.getElementById('rvItc');
   if (itc)
