@@ -108,6 +108,9 @@ export interface Ctx {
   settings?: () => Settings;
 }
 
+/** one row of a table file as the mapper shows it */
+type CellRow = (string | number | boolean | Date | null | undefined)[];
+
 export class FlowTab {
   private acc: Record<string, AccState> = {};
   private st: State = { ov: {}, bal: { books: {}, portal: {} }, audit: [], jed: { edits: {}, manual: [] } };
@@ -118,7 +121,7 @@ export class FlowTab {
   private editing = '';
   private confirmAll = false;
   private mapOpen = '';
-  private mapRows: any[][] = [];
+  private mapRows: CellRow[] = [];
   private mapHead = 0;
   private mapCol: Partial<Record<ManualField, number>> = {};
   private mapErr = '';
@@ -488,8 +491,8 @@ export class FlowTab {
 
   // ---------- 2. books accounts
   /** the mapper's starting point: the person's own mapping, else the automatic reading of the same headers, else nothing */
-  private seedMap(f: InFile, rows: any[][]) {
-    this.mapRows = rows;
+  private seedMap(f: InFile, rows: unknown[][]) {
+    this.mapRows = rows as CellRow[];
     this.mapErr = '';
     const lay =
       f.bookLayout ??
@@ -506,7 +509,7 @@ export class FlowTab {
   }
 
   /** the column mapper for one books file: heading row, then the column of each field, from the file's own header row */
-  private mapperHtml(books: BookFile[]): string {
+  private mapperHtml(): string {
     if (!this.mapOpen) return '';
     const f = this.ctx().files.find(x => x.name === this.mapOpen);
     if (!f || !this.mapRows.length) return '';
@@ -554,8 +557,8 @@ export class FlowTab {
   }
 
   private bindMapper(box: HTMLElement) {
-    box.querySelectorAll('button[data-mapnew]').forEach(
-      (el: any) =>
+    box.querySelectorAll<HTMLElement>('button[data-mapnew]').forEach(
+      (el: HTMLElement) =>
         (el.onclick = async () => {
           const f = this.ctx().files.find(x => x.name === el.dataset.mapnew);
           if (!f?.bytes) return;
@@ -563,8 +566,8 @@ export class FlowTab {
           this.refresh();
         }),
     );
-    box.querySelectorAll('button[data-map]').forEach(
-      (el: any) =>
+    box.querySelectorAll<HTMLElement>('button[data-map]').forEach(
+      (el: HTMLElement) =>
         (el.onclick = async () => {
           const f = this.ctx().files.find(x => x.name === el.dataset.map);
           if (!f?.bytes) return;
@@ -575,13 +578,13 @@ export class FlowTab {
     );
     const mapEl = box.querySelector('#flMap');
     if (!mapEl) return;
-    (mapEl.querySelector('select[data-maphead]') as any).onchange = (e: any) => {
-      this.mapHead = Number(e.target.value);
+    (mapEl.querySelector('select[data-maphead]') as HTMLSelectElement).onchange = e => {
+      this.mapHead = Number((e.target as HTMLSelectElement).value);
       this.mapCol = {};
       this.refresh();
     };
-    mapEl.querySelectorAll('select[data-mapcol]').forEach(
-      (el: any) =>
+    mapEl.querySelectorAll<HTMLSelectElement>('select[data-mapcol]').forEach(
+      (el: HTMLSelectElement) =>
         (el.onchange = () => {
           const v = el.value;
           if (v === '') delete this.mapCol[el.dataset.mapcol as ManualField];
@@ -589,24 +592,24 @@ export class FlowTab {
           this.refresh();
         }),
     );
-    (mapEl.querySelector('button[data-mapcancel]') as any).onclick = () => {
+    (mapEl.querySelector('button[data-mapcancel]') as HTMLButtonElement).onclick = () => {
       this.mapOpen = '';
       this.refresh();
     };
-    (mapEl.querySelector('button[data-mapreset]') as any).onclick = () => {
+    (mapEl.querySelector('button[data-mapreset]') as HTMLButtonElement).onclick = () => {
       const f = this.ctx().files.find(x => x.name === this.mapOpen);
       if (f) {
         delete f.bookLayout;
         try {
           f.books = parseBooks(f.name, this.mapRows);
-        } catch (e: any) {
-          this.mapErr = e.message;
+        } catch (e) {
+          this.mapErr = e instanceof Error ? e.message : String(e);
         }
       }
       if (!this.mapErr) this.mapOpen = '';
       this.onFilesChanged();
     };
-    (mapEl.querySelector('button[data-mapapply]') as any).onclick = () => {
+    (mapEl.querySelector('button[data-mapapply]') as HTMLButtonElement).onclick = () => {
       const f = this.ctx().files.find(x => x.name === this.mapOpen);
       const layout: ManualLayout = { header: this.mapHead, col: { ...this.mapCol } };
       if (!f || !manualLayoutOf(layout)) return;
@@ -617,8 +620,8 @@ export class FlowTab {
         this.mapOpen = '';
         this.mapErr = '';
         this.onFilesChanged();
-      } catch (e: any) {
-        this.mapErr = e.message;
+      } catch (e) {
+        this.mapErr = e instanceof Error ? e.message : String(e);
         this.refresh();
       }
     };
@@ -653,7 +656,7 @@ export class FlowTab {
       (books.length
         ? `<ul class="warns" style="margin:0 0 12px">${files}</ul>`
         : '<p class="muted">No books ledgers yet. Add GST ledgers or a GL dump under Add files.</p>') +
-      this.mapperHtml(books) +
+      this.mapperHtml() +
       (regs.length
         ? `<p class="muted">Read as registers (column mapping in the other tabs): ${regs.map(f => `${esc(f.name)} <button class="link" data-asbooks="${esc(f.name)}">read as a books ledger</button> <button class="link" data-mapnew="${esc(f.name)}">map its columns</button>`).join(' · ')}</p>`
         : '') +
@@ -663,7 +666,7 @@ export class FlowTab {
         <div class="tablewrap"><table class="fl sup"><tr><th>Account</th><th class="r">Lines</th><th class="r">Debit</th><th class="r">Credit</th><th>What it is</th><th>Tax head</th><th></th></tr>${rows}</table></div>`
         : '') +
       this.guide(['tally', 'zoho', 'other'], 'How to export the GST ledgers from Tally, Zoho and others');
-    const box = $('flBooks');
+    const box = $('flBooks') as HTMLElement;
     this.bindMapper(box);
     const setAcc = (name: string, patch: Partial<AccState>) => {
       this.confirmAll = false;
