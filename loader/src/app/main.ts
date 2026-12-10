@@ -40,8 +40,7 @@ import { attachFullscreen } from '../ui/fullscreen';
 import { attachColResize } from '../ui/colresize';
 import { isAutoHeader, zohoPrepare, ZohoKind } from '../engine/parse/zoho';
 import { AccMap, GlPurchases, effectiveAccMap, purchasesFromGl } from '../engine/books/glpurchases';
-import { mountGlControl } from './glctl-ui';
-import { glApi, glVm, readCtl } from '../engine/books/glshared';
+import { readCtl } from '../engine/books/glshared';
 import { accountsOf, guessAccount } from '../engine/parse/flowbooks';
 import { ACC_TYPE_LABEL, AccType, BookFile } from '../engine/ledgers/types';
 import { applyAliases, nameKey, supplierSuggestions, suppliersFrom2B } from '../engine/purchases/suppliers';
@@ -547,28 +546,15 @@ function renderCoverage() {
         glNote = `<div class="gaps"><span class="ok-text">No purchase register: ${g.rows.length} purchase invoices built from the GL dump (${g.vouchers} vouchers with input GST).</span>
           ${g.rows.length && g.noGstin ? `<br><span class="warn-warn">${g.noGstin} of them have no supplier GSTIN: add the Tally ledger master (ledger, group, GSTIN) to match by GSTIN. Until then they are matched to 2B by supplier name.</span>` : ''}
           ${g.nonInvoice.length ? `<br><span class="warn-warn">${g.nonInvoice.length} voucher(s) with input GST have no supplier (tax set-off, refunds, adjustments between GST ledgers) and are left out (net ${inr(Math.abs(g.nonInvoice.reduce((a, x) => a + x.tax, 0)))} tax).</span>` : ''}
-          <br><span class="muted">The GL has no supplier invoice number, so the voucher number is used: matching goes by supplier, amount and date.</span></div><details class="gaps" open style="margin-top:8px"><summary><b>Check the GL dump</b> <span class="muted">(which ledgers and vouchers become purchase invoices: change any of it, it is saved for this client)</span></summary><div id="glctl"></div></details>`;
+          <br><span class="muted">The GL has no supplier invoice number, so the voucher number is used: matching goes by supplier, amount and date.</span><br><button type="button" class="small" data-godump>Check how the dump is read: open the Ledger dump step</button></div>`;
     }
     el.innerHTML = `<table class="cov"><tr><th class="cvl">Return</th>${MONTHS.map(m => `<th class="cvh">${m}</th>`).join('')}</tr>
       <tr><th class="cvl">GSTR-2B<span>${fy}</span></th>${ps.map((p, i) => (g2.has(p) ? `<td class="cv ok">✓</td>` : i > first && i < last ? `<td class="cv miss">✕</td>` : `<td class="cv na">·</td>`)).join('')}</tr></table>
       <div class="gaps">${!loaded.length ? '<span class="warn-error">Add the GSTR-2B JSON for the month(s) you are reconciling.</span>' : gaps.length ? `<span class="warn-error">Gap in 2B months:</span> ${gaps.map(p => MONTHS[ps.indexOf(p)]).join(', ')}` : `<span class="ok-text">2B loaded for ${loaded.map(p => MONTHS[ps.indexOf(p)]).join(', ')}.</span>`}
       ${regs || glNote ? '' : ' · <span class="warn-error">Add the purchase register, or the GL dump.</span>'}</div>${glNote}${othHtml}`;
-    const glHost = el.querySelector('#glctl') as HTMLElement | null;
-    if (glHost && glPurch) {
-      const bks = files.filter(f => f.kind === 'Books ledger' && f.books).map(f => f.books!);
-      const src = { gstin: clientGstin(), fy, books: bks, master: files.flatMap(f => f.master ?? []) };
-      mountGlControl(
-        glHost,
-        'gl',
-        glVm(src, 'purchase'),
-        glApi(src, () => {
-          flow.reload();
-          revenue.reload();
-          render();
-          review.refresh();
-        }),
-      );
-    }
+    el
+      .querySelector('button[data-godump]')
+      ?.addEventListener('click', () => document.dispatchEvent(new CustomEvent('wiz-show', { detail: 'c-dump' })));
     el.querySelectorAll('select[data-glacc]').forEach(sel =>
       sel.addEventListener('change', () => {
         const name = (sel as HTMLSelectElement).dataset.glacc!;
