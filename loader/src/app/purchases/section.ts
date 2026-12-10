@@ -1,12 +1,11 @@
 // Purchases bound to the section contract: what it needs from the case, its inputs, and its status line.
 // The calculation, summary, exceptions and items are the pure functions in engine/purchases/section.ts.
+import { matchSettings } from '../matching';
 import { isReviewed } from '../../case/commands';
 import { decisionsOf, toEngineDecisions } from '../../case/decisions';
 import { applyAliases } from '../../engine/purchases/suppliers';
-import { defaults } from '../settings';
 import type { Section } from '../../case/section';
-import { DEFAULT_KW } from '../../engine/purchases/gstr9cat';
-import { DEFAULT_MATCH, type MatchOptions, type ReconRow } from '../../engine/purchases/recon';
+import type { ReconRow } from '../../engine/purchases/recon';
 import {
   derivePurchases,
   purchasesExceptions,
@@ -54,10 +53,10 @@ export const purchasesSection: Section<PurchasesInputs, PurchasesResult> = {
       bookRows,
       rawBookRows: confirmed.size ? p.bookRows : undefined,
       aliases,
-      nameMin: defaults('itc').supNameMin / 100,
+      nameMin: matchSettings(c, 'itc').supNameMin / 100,
       rows2b: p.rows2b,
-      match: (c.setup.matching.itc as MatchOptions | undefined) ?? DEFAULT_MATCH,
-      keywords: DEFAULT_KW,
+      match: matchSettings(c, 'itc').match,
+      keywords: matchSettings(c, 'itc').kw,
       decisions: toEngineDecisions(c, 'purchases'),
       remarks: new Map(),
     };

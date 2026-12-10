@@ -1,10 +1,10 @@
 // The screens of the new shell as pure functions: case in, HTML out (every value escaped). No DOM access, so they run in Node tests.
 import { isReviewed } from '../../case/commands';
 import { monthsOf } from '../../engine/ledgers/types';
-import { MATCH_PRESETS } from '../../engine/purchases/recon';
 import { esc, MON3 } from '../../lib/util';
 import { LOADER_VERSION } from '../../lib/version';
 import type { Case, SectionId } from '../../case/types';
+import { matchCardHtml } from '../purchases/matchui';
 import { prefsHtml } from './prefs';
 import { purchasesSection } from '../purchases/section';
 import { annualSection } from '../annual/section';
@@ -95,15 +95,11 @@ export function filesHtml(c: Case, messages: string[] = []): string {
   <table class="cs-list"><tr><th>File</th><th>Read as</th><th>Months</th><th>Belongs to</th><th>Status</th><th></th></tr>${rows.join('') || '<tr><td colspan="6" class="muted">No files yet.</td></tr>'}</table>`;
 }
 export function setupHtml(c: Case): string {
-  const cur = (c.setup.matching.itc as { preset?: string } | undefined)?.preset ?? '';
   return `<h2>Set-up</h2>
   <label>Client name <input id="suName" value="${esc(c.client.name)}"></label>
   <label>Returns filed <select id="suFreq"><option value="monthly" ${c.client.frequency === 'monthly' ? 'selected' : ''}>Monthly</option><option value="quarterly" ${c.client.frequency === 'quarterly' ? 'selected' : ''}>Quarterly (QRMP)</option></select></label>
   <label>GSTIN <input value="${esc(c.client.gstin)}" disabled></label> <label>Financial year <input value="${esc(c.client.fy)}" disabled></label>
-  <h3>Matching rules for purchases</h3>
-  <label>Preset <select id="suPreset"><option value="">Standard</option>${Object.keys(MATCH_PRESETS)
-    .map(k => `<option value="${esc(k)}" ${k === cur ? 'selected' : ''}>${esc(k)}</option>`)
-    .join('')}</select></label>
+  ${matchCardHtml(c)}
   ${prefsHtml()}`;
 }
 export function startHtml(drafts: { id: string; label: string; at: string }[], thisYear: string): string {

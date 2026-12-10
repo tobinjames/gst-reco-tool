@@ -59,6 +59,8 @@ import { createSaver, type Saver } from '../../io/savefile';
 import { Reader } from '../../io/xlsx';
 import type { InFile, Kind } from '../../types/files';
 import { applyPrefs, setPref } from './prefs';
+import { storeSettings } from '../matching';
+import { readMatchForm } from '../purchases/matchui';
 import { CSS, filesHtml, menuHtml, overviewHtml, setupHtml, startHtml, topBarHtml, type SaveState, type Screen } from './views';
 
 const PORTAL_KINDS: Kind[] = ['GSTR-1', 'GSTR-2B', 'GSTR-3B', 'GSTR-9 (portal)', 'GSTR-9 8A (portal)', 'Portal ledger'];
@@ -380,10 +382,15 @@ function render() {
       render();
     };
   });
-  const preset = document.getElementById('suPreset') as HTMLSelectElement | null;
-  if (preset)
-    preset.onchange = () =>
-      change(x => setSetup(x, { matching: { ...x.setup.matching, itc: { preset: preset.value } } }, BY, now()));
+  const ms = document.getElementById('msCard');
+  if (ms) {
+    const save = (preset?: string) =>
+      change(x =>
+        setSetup(x, { matching: { ...x.setup.matching, itc: storeSettings(x, 'itc', readMatchForm(ms, x, preset)) } }, BY, now()),
+      );
+    ms.querySelectorAll<HTMLButtonElement>('[data-ms-preset]').forEach(b => (b.onclick = () => save(b.dataset.msPreset)));
+    ms.querySelectorAll<HTMLElement>('[data-ms],[data-ms-rule]').forEach(i => (i.onchange = () => save()));
+  }
   if (isSection(S.screen)) wireSection(el, S.screen);
   if (S.screen === 'review') wireReview(el);
 }
