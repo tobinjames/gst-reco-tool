@@ -2,7 +2,7 @@
 import assert from 'assert/strict';
 import { parseBooks } from '../src/engine/parse/flowbooks';
 
-const rows: any[][] = [
+const rows: (string | number)[][] = [
   ['Company name', '', '', '', '', '', ''],
   ['Posting', 'Ledger', 'Kind', 'Dr amt', 'Cr amt', 'Note', 'Supplier'],
   ['01-04-2025', 'Input CGST', 'Journal', 900, '', 'purchase', 'Kerala Supplier'],
@@ -24,7 +24,7 @@ assert.equal(b.lines[1].cr, 1000);
 assert.throws(() => parseBooks('x.xlsx', rows, undefined, { header: 1, col: { date: 0 } }), /does not look like a ledger/);
 
 // one Amount column (negative = debit, as in a Tally dump)
-const amt: any[][] = [
+const amt: (string | number)[][] = [
   ['Posting', 'Ledger', 'Kind', 'Amount', 'Note', 'Supplier'],
   ['01-04-2025', 'Input CGST', 'Journal', -900, 'purchase', 'Kerala Supplier'],
   ['01-04-2025', 'Kerala Supplier', 'Journal', 1000, 'purchase', 'Kerala Supplier'],

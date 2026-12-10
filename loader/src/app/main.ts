@@ -1,4 +1,5 @@
 import { applyBookLayout, bookLayoutKey } from './books-layout';
+import type { ManualLayout } from '../engine/parse/flowbooks';
 import { assess, Assessment, CONFIDENCE_LABEL } from '../engine/parse/detect';
 import { parsePdf } from '../io/pdf';
 import templateUrl from '../../template/GST_Annual_Return_Workbook.xlsx?inline';
@@ -846,7 +847,7 @@ async function restoreWorkpaper(wp: InFile) {
     for (const sf of saved)
       for (const y of await classify(sf.name, sf.bytes, parsePdf)) {
         // a books file the person mapped by hand: read it again with those columns
-        const bl = st.keys[bookLayoutKey(sf.name)];
+        const bl = st.keys[bookLayoutKey(sf.name)] as ManualLayout | undefined;
         if (bl && y.kind === 'Books ledger') await applyBookLayout(y, bl, sf.bytes);
         y.fromWp = wp.name;
         y.note = `${y.note ? y.note + ' · ' : ''}from the workpaper`;
