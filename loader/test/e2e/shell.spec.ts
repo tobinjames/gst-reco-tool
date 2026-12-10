@@ -616,3 +616,36 @@ test('purchases: invoice filters, then the GSTR-9 category set for all selected 
   await page.click('#bulkGo');
   await expect(page.locator('.cs-list [data-undo]')).toHaveCount(0);
 });
+
+test('purchases: the Suppliers tab lists every supplier, opens its invoices, and marks the selected ones unregistered', async ({
+  page,
+}) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.click('[data-tab=suppliers]');
+  const rows = page.locator('#supTable tr');
+  const n = (await rows.count()) - 1;
+  expect(n).toBeGreaterThan(1);
+  // a filter by status leaves fewer, then goes
+  await page.locator('select[data-xf=sup_status]').selectOption('Agrees');
+  expect((await rows.count()) - 1).toBeLessThan(n);
+  await page.click('#supClear');
+  await expect(rows).toHaveCount(n + 1);
+  // open the invoices of the first supplier: the Invoices tab is filtered to it
+  await page.locator('[data-opensup]').first().click();
+  await expect(page.locator('#xfBar')).toContainText('Supplier:');
+  const total = await page.locator('#csItems tr').count();
+  expect(total - 1).toBeLessThan(25);
+  await page.click('#xfClear');
+  // select all suppliers and mark them unregistered: one decision for each supplier
+  await page.click('[data-tab=suppliers]');
+  await page.locator('#supAll').check();
+  await page.selectOption('#supAct', 'URDN');
+  await page.click('#supGo');
+  await expect(page.locator('.cs-list [data-undo]')).toHaveCount(n);
+});

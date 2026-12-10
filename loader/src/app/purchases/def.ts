@@ -3,6 +3,7 @@ import type { PurchasesInputs, PurchasesResult } from '../../engine/purchases/se
 import { suppliersPanel } from './panels';
 import { ledgerPanel } from './ledger';
 import { summaryPanel } from './summary';
+import { suppliersTabHtml } from './suppliers-tab';
 import { bulkCategoryHtml, invoiceFiltersHtml, invoiceKeep } from './filters';
 import { purchasesSection } from './section';
 
@@ -32,7 +33,7 @@ export const purchasesDef: SectionDef<PurchasesInputs, PurchasesResult> = {
     tab === 'summary'
       ? summaryPanel(r, ui.month)
       : tab === 'suppliers'
-        ? suppliersPanel(c, r)
+        ? suppliersTabHtml(c, r, ui) + suppliersPanel(c, r)
         : tab === 'data'
           ? ledgerPanel(c, r)
           : '',
