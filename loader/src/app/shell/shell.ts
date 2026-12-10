@@ -3,6 +3,7 @@
 import {
   addFiles,
   addNote,
+  bulkDecide,
   decide,
   markReviewed,
   matchByHand,
@@ -42,6 +43,7 @@ import { deriveLedgers } from '../../engine/ledgers/section';
 import { hashOf } from '../../lib/hash';
 import { loadPurchases } from '../purchases/load';
 import { sourceHtml } from '../purchases/ledger';
+import { matchCardHtml } from '../purchases/matchui';
 import { applyMapChange, mappingHtml, type MapChange, type TwoBInfo } from '../purchases/mapping';
 import type { RegPreview } from '../../engine/parse/regrows';
 import { purchasesDef } from '../purchases/def';
@@ -80,7 +82,7 @@ interface Run {
   downloads(c: Case, r: Items | null): { label: string; name: string; bytes: Uint8Array }[];
   /** a dropped file turned into something to show (and maybe a text file to download) */
   tool?(id: string, bytes: Uint8Array): Promise<{ html: string; text?: { name: string; text: string }; needsAck?: boolean }>;
-  html(c: Case, r: Items | null, ui: SectionUi, problems: string[], warnings: string[]): string;
+  html(c: Case, r: Items | null, ui: SectionUi, problems: string[], warnings: string[], extra?: string): string;
 }
 interface SecState {
   ui: SectionUi;
@@ -105,7 +107,7 @@ function makeRuns(): Record<SectionKey, Run> {
     purchases: {
       load: c => loadPurchases(c, S.bytes, S.parsed, parsePdf),
       derive: (c, p) => pc.get(purchasesSection.inputs(c, p as PurchasesParsed)).r,
-      html: (c, r, ui, pr, w) => sectionHtml(purchasesDef, c, r as ReturnType<typeof derivePurchases> | null, ui, pr, w),
+      html: (c, r, ui, pr, w, x) => sectionHtml(purchasesDef, c, r as ReturnType<typeof derivePurchases> | null, ui, pr, w, x),
       downloads: () => [],
     },
     sales: {
@@ -387,17 +389,21 @@ function render() {
       render();
     };
   });
-  const ms = document.getElementById('msCard');
-  if (ms) {
-    const save = (preset?: string) =>
-      change(x =>
-        setSetup(x, { matching: { ...x.setup.matching, itc: storeSettings(x, 'itc', readMatchForm(ms, x, preset)) } }, BY, now()),
-      );
-    ms.querySelectorAll<HTMLButtonElement>('[data-ms-preset]').forEach(b => (b.onclick = () => save(b.dataset.msPreset)));
-    ms.querySelectorAll<HTMLElement>('[data-ms],[data-ms-rule]').forEach(i => (i.onchange = () => save()));
-  }
+  wireMatchCard();
   if (isSection(S.screen)) wireSection(el, S.screen);
   if (S.screen === 'review') wireReview(el);
+}
+
+/** the matching-rules card (Set-up and the Purchases "Match settings" tab) */
+function wireMatchCard() {
+  const ms = document.getElementById('msCard');
+  if (!ms) return;
+  const save = (preset?: string) =>
+    change(x =>
+      setSetup(x, { matching: { ...x.setup.matching, itc: storeSettings(x, 'itc', readMatchForm(ms, x, preset)) } }, BY, now()),
+    );
+  ms.querySelectorAll<HTMLButtonElement>('[data-ms-preset]').forEach(b => (b.onclick = () => save(b.dataset.msPreset)));
+  ms.querySelectorAll<HTMLElement>('[data-ms],[data-ms-rule]').forEach(i => (i.onchange = () => save()));
 }
 
 /** read the files and derive a section when its screen opens or the files change; decisions only re-derive */
@@ -429,10 +435,16 @@ function renderBody(id: SectionKey) {
   const main = root().querySelector('.cs-main');
   if (!c || !main) return;
   const st = S.sec[id];
-  main.innerHTML =
-    S.runs[id].html(c, st.result, st.ui, st.loaded?.problems ?? [], st.loaded?.warnings ?? []) +
-    (id === 'purchases' ? sourceHtml(c) : '') +
-    (id === 'purchases' ? mappingHtml(st.loaded?.registers ?? [], st.loaded?.twoB ?? null, st.loaded?.warnings ?? []) : '');
+  // the parts of the Purchases screen that need more than the results: the file mapping and the matching rules
+  const extra =
+    id !== 'purchases'
+      ? ''
+      : st.ui.tab === 'data'
+        ? sourceHtml(c) + mappingHtml(st.loaded?.registers ?? [], st.loaded?.twoB ?? null, st.loaded?.warnings ?? [])
+        : st.ui.tab === 'rules'
+          ? matchCardHtml(c)
+          : '';
+  main.innerHTML = S.runs[id].html(c, st.result, st.ui, st.loaded?.problems ?? [], st.loaded?.warnings ?? [], extra);
   wireSection(root(), id);
 }
 function wireSection(el: HTMLElement, id: SectionKey) {
@@ -451,19 +463,47 @@ function wireSection(el: HTMLElement, id: SectionKey) {
         ui.status = f.status ?? null;
         ui.gstin = f.gstin ?? null;
         ui.limit = 200;
+        if (id === 'purchases') ui.tab = 'invoices'; // the items it points to
         again();
       }),
   );
   const clear = document.getElementById('pcClear');
   if (clear) clear.onclick = () => ((ui.status = null), (ui.gstin = null), again());
   const search = document.getElementById('pcSearch') as HTMLInputElement | null;
-  if (search) search.onchange = () => ((ui.search = search.value), again());
+  if (search) {
+    // filter as the person types; the screen is drawn again, so the cursor is put back
+    let t: ReturnType<typeof setTimeout> | undefined;
+    search.oninput = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        ui.search = search.value;
+        ui.limit = 200;
+        again();
+        const s2 = document.getElementById('pcSearch') as HTMLInputElement | null;
+        s2?.focus();
+        s2?.setSelectionRange(s2.value.length, s2.value.length);
+      }, 250);
+    };
+  }
+  el.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => (b.onclick = () => ((ui.tab = b.dataset.tab ?? ''), again())));
+  const status = document.getElementById('pcStatus') as HTMLSelectElement | null;
+  if (status) status.onchange = () => ((ui.status = status.value ? [status.value] : null), (ui.limit = 200), again());
+  el.querySelectorAll<HTMLElement>('[data-sort]').forEach(b => {
+    b.onclick = () => {
+      const col = +(b.dataset.sort ?? 0);
+      ui.sort = ui.sort?.col === col ? (ui.sort.dir === 1 ? { col, dir: -1 } : null) : { col, dir: 1 };
+      again();
+    };
+  });
+  wireBulk(el, id, ui, again);
+  wireMatchCard();
   const more = document.getElementById('pcMore');
   if (more) more.onclick = () => ((ui.limit += 400), again());
   el.querySelectorAll<HTMLSelectElement>('[data-act]').forEach(
     sel =>
       (sel.onchange = () =>
-        sel.value && change(x => decide(x, { section: id, kind: sel.value as 'keep-apart', key: sel.dataset.act! }, BY, now()))),
+        sel.value &&
+        change(x => setDecision(x, { section: id, kind: sel.value as DecisionKind, key: sel.dataset.act! }, true, BY, now()))),
   );
   el.querySelectorAll<HTMLElement>('[data-dl]').forEach(
     b =>
@@ -621,6 +661,76 @@ function wireMapping(el: HTMLElement) {
       };
     });
   });
+}
+/** ticking rows and doing one thing to all of them: select all shown, select all that match the filters, apply, clear */
+function wireBulk(el: HTMLElement, id: SectionKey, ui: SectionUi, again: () => void) {
+  const boxes = [...el.querySelectorAll<HTMLInputElement>('#csItems input[data-sel]')];
+  const bar = document.getElementById('bulkBar');
+  const go = document.getElementById('bulkGo') as HTMLButtonElement | null;
+  const act = document.getElementById('bulkAct') as HTMLSelectElement | null;
+  const sync = () => {
+    if (go && act) go.disabled = !act.value || !ui.sel.size;
+    if (bar) bar.hidden = !ui.sel.size;
+    const n = bar?.querySelector('b');
+    if (n) n.textContent = `${ui.sel.size} selected`;
+    const all = document.getElementById('selAll') as HTMLInputElement | null;
+    if (all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
+  };
+  boxes.forEach(b => {
+    b.addEventListener('change', () => {
+      if (b.checked) ui.sel.add(b.dataset.sel!);
+      else ui.sel.delete(b.dataset.sel!);
+      sync();
+    });
+  });
+  const all = document.getElementById('selAll') as HTMLInputElement | null;
+  if (all)
+    all.onchange = () => {
+      boxes.forEach(b => {
+        b.checked = all.checked;
+        if (all.checked) ui.sel.add(b.dataset.sel!);
+        else ui.sel.delete(b.dataset.sel!);
+      });
+      sync();
+      boxes.forEach(b => b.dispatchEvent(new Event('input')));
+    };
+  const keysAll = (): string[] => JSON.parse(bar?.dataset.all ?? '[]') as string[];
+  const allF = document.getElementById('selAllFiltered');
+  if (allF)
+    allF.onclick = () => {
+      for (const k of keysAll()) ui.sel.add(k);
+      again();
+    };
+  const none = document.getElementById('selNone');
+  if (none) none.onclick = () => (ui.sel.clear(), again());
+  if (act) act.onchange = sync;
+  if (go && act)
+    go.onclick = () => {
+      const kind = act.value;
+      const keys = [...ui.sel];
+      if (!kind || !keys.length) return;
+      const takeBack = kind === '__take-back';
+      ui.sel.clear(); // before the screen is drawn again
+      change(x => {
+        if (takeBack) {
+          // undo every decision the action list can make on these rows
+          const kinds = purchasesDef.actions.map(a => a.kind);
+          return keys.reduce(
+            (cur, key) =>
+              kinds.reduce((c2, k) => bulkDecide(c2, [{ section: id, kind: k as DecisionKind, key }], null, BY, now()), cur),
+            x,
+          );
+        }
+        return bulkDecide(
+          x,
+          keys.map(key => ({ section: id, kind: kind as DecisionKind, key })),
+          true,
+          BY,
+          now(),
+        );
+      });
+    };
+  sync();
 }
 function wireDecisions(el: HTMLElement) {
   el.querySelectorAll<HTMLElement>('[data-dec]').forEach(node => {

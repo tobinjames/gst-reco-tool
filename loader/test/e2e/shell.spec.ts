@@ -260,6 +260,7 @@ test('review & export: notes, review, decision log with undo, the ITC workbook f
   await page.locator('select[data-slot]').first().selectOption('purchase-register');
   await page.click('[data-go=purchases]');
   await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.click('[data-tab=invoices]');
   await page.locator('select[data-act]').first().selectOption('ineligible');
   await page.click('[data-go=review]');
   // the decision is in the log, in force, and can be undone from here
@@ -293,6 +294,7 @@ test('purchases: two documents matched by hand, then separated', async ({ page }
   await page.click('[data-go=purchases]');
   const tile = (label: string) => page.locator('.cs-tile', { hasText: label });
   await expect(tile('Documents').locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.click('[data-tab=invoices]');
   const boxes = page.locator('input[data-pair]');
   await expect(boxes).toHaveCount(2); // the one document only in the books and the one only in 2B
   await expect(page.locator('#pcPair')).toBeDisabled();
@@ -314,6 +316,7 @@ test('purchases: GSTR-9 category set for an item and taken back; an unregistered
   await page.locator('select[data-slot]').first().selectOption('purchase-register');
   await page.click('[data-go=purchases]');
   await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.click('[data-tab=suppliers]');
   await page.locator('#catItem').selectOption({ index: 1 });
   await page.locator('#catTreat').selectOption({ label: 'Not taken: No ITC taken (unregistered, no RCM)' });
   await page.click('#catSet');
@@ -410,6 +413,7 @@ test('purchases: an ITC reversal typed in, listed, and removed', async ({ page }
   await page.locator('select[data-slot]').first().selectOption('purchase-register');
   await page.click('[data-go=purchases]');
   await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.click('[data-tab=suppliers]');
   await page.click('#rvAddLine');
   await expect(page.locator('#rvLineErr')).toContainText('needs a month');
   await page.locator('#rvMonth').selectOption({ index: 4 });
@@ -470,6 +474,7 @@ test('purchases: the register columns are shown, one is remapped and the choice 
   await expect(page.locator('.cs-list tr').nth(1)).toBeVisible({ timeout: 30_000 });
   await page.locator('select[data-slot]').first().selectOption('purchase-register');
   await page.click('[data-go=purchases]');
+  await page.click('[data-tab=data]');
   const card = page.locator('#rmapCard');
   await expect(card).toContainText('Data & mapping', { timeout: 30_000 });
   await expect(card).toContainText('Read automatically');
@@ -481,7 +486,9 @@ test('purchases: the register columns are shown, one is remapped and the choice 
   // back to automatic
   await card.locator('button[data-rmap=reset]').click();
   await expect(card).toContainText('Read automatically');
+  await page.click('[data-tab=invoices]');
   await expect(page.locator('#csItems')).toBeVisible({ timeout: 30_000 });
+  await page.click('[data-tab=data]');
   // a changed ITC type default is kept in the saved case
   await card.locator('select[data-k=itcType]').selectOption('Capital Goods');
   await expect(card).toContainText('Changed by you');
@@ -505,10 +512,13 @@ test('purchases: no register, the books are built from a ledger dump and an acco
   await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
   await page.locator('select[data-slot]').first().selectOption('gl-dump');
   await page.click('[data-go=purchases]');
+  await page.click('[data-tab=data]');
   await expect(page.locator('#srcCard [data-source=ledger].is-selected')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('#glCard')).toContainText('Purchases built from the ledger dump', { timeout: 30_000 });
   await expect(page.locator('#glCard')).toContainText('limits');
+  await page.click('[data-tab=invoices]');
   await expect(page.locator('#csItems')).toBeVisible();
+  await page.click('[data-tab=data]');
   const sel = page.locator('#glLedgers select[data-dec*="ledger-role"]').first();
   await sel.selectOption('ignore');
   await expect(page.locator('.cs-list tr', { hasText: 'ledger-role' }).first()).toBeVisible();
@@ -521,6 +531,7 @@ test('purchases: books and 2B at a glance, with totals, a supplier breakup and a
   await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
   await page.locator('select[data-slot]').first().selectOption('purchase-register');
   await page.click('[data-go=purchases]');
+  await page.click('[data-tab=summary]');
   const card = page.locator('#sumCard');
   await expect(card).toContainText('Books and GSTR-2B at a glance', { timeout: 30_000 });
   await expect(card.locator('#sumTotals')).toContainText('Total tax');
@@ -529,4 +540,45 @@ test('purchases: books and 2B at a glance, with totals, a supplier breakup and a
   await page.locator('#pcMonth').selectOption({ index: 1 });
   await expect(page.locator('#sumCard h3')).toContainText('·');
   expect(await page.locator('#sumTotals tr').nth(1).innerText()).not.toBe(whole);
+});
+
+test('purchases: filter as you type, sort, select all and one action for the selected rows, then take it back', async ({
+  page,
+}) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.click('[data-tab=invoices]');
+  const rows = page.locator('#csItems tr');
+  const all = (await rows.count()) - 1;
+  expect(all).toBeGreaterThan(10);
+  // the filter works while typing, with no Enter and no click away
+  await page.locator('#pcSearch').click();
+  await page.keyboard.type('zzzznothing');
+  await expect(rows).toHaveCount(2); // header + "No items."
+  await page.locator('#pcSearch').fill('');
+  await expect(rows).toHaveCount(all + 1);
+  // a status filter and a sort
+  const statusSel = page.locator('#pcStatus');
+  await statusSel.selectOption({ index: 1 });
+  expect((await rows.count()) - 1).toBeLessThan(all);
+  await statusSel.selectOption('');
+  await page.locator('[data-sort="0"]').click();
+  await expect(page.locator('[data-sort="0"]')).toContainText('▲');
+  // select all, then one action for all of them
+  await page.locator('#selAll').check();
+  await expect(page.locator('#bulkBar')).toContainText(`${all} selected`);
+  await page.selectOption('#bulkAct', 'keep-apart');
+  await page.click('#bulkGo');
+  await expect(page.locator('.cs-list [data-undo]')).toHaveCount(all);
+  await expect(page.locator('#bulkBar')).toBeHidden();
+  // take them all back in one go
+  await page.locator('#selAll').check();
+  await page.selectOption('#bulkAct', '__take-back');
+  await page.click('#bulkGo');
+  await expect(page.locator('.cs-list [data-undo]')).toHaveCount(0);
 });
