@@ -3,6 +3,7 @@ import { isReviewed } from '../../case/commands';
 import { monthsOf } from '../../engine/ledgers/types';
 import { MATCH_PRESETS } from '../../engine/purchases/recon';
 import { esc, MON3 } from '../../lib/util';
+import { LOADER_VERSION } from '../../lib/version';
 import type { Case, SectionId } from '../../case/types';
 import { purchasesSection } from '../purchases/section';
 import { annualSection } from '../annual/section';
@@ -40,7 +41,7 @@ export function topBarHtml(c: Case, save: SaveState, readOnly: boolean): string 
       : save.kind === 'unsaved'
         ? 'Unsaved changes'
         : 'Not saved yet';
-  return `<div class="cs-top"><div><b>${esc(c.client.name || 'New client')}</b> <span class="muted">${esc(c.client.gstin)} · FY ${esc(c.client.fy)}</span></div>
+  return `<div class="cs-top"><div><b>${esc(c.client.name || 'New client')}</b> <span class="muted">${esc(c.client.gstin)} · FY ${esc(c.client.fy)}</span> <span class="muted" title="The version of the tool you are running">v${esc(LOADER_VERSION)}</span></div>
   <div class="cs-save ${save.kind}"><span id="csSaveState">${readOnly ? 'Read-only: this case is open in another tab' : s}</span>
   <button id="csSave" ${readOnly ? 'disabled' : ''}>Save</button> <button id="csExport" class="ghost" ${readOnly ? 'disabled' : ''}>Export with files</button> <button id="csClose" class="ghost">Close case</button></div></div>`;
 }
