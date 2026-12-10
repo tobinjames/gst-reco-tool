@@ -845,6 +845,7 @@ ws.conditional_formatting.add(f'D6:D{nchk}', FormulaRule(formula=['D6="Check"'],
 ws.conditional_formatting.add(f'D6:D{nchk}', FormulaRule(formula=['D6="Review"'], fill=PatternFill('solid', fgColor='FFE699')))
 ws.conditional_formatting.add(f'D6:D{nchk}', FormulaRule(formula=['D6="OK"'], fill=PatternFill('solid', fgColor='C6EFCE')))
 
+
 # ================================================================= RAW & BOOKS sheets
 def data_sheet(name, sub, headers, widths, example=None, input_cols='', formulas=None, nform=0):
     ws = wb.create_sheet(name)
@@ -885,6 +886,8 @@ data_sheet('RAW_2B', 'Filled by the loader from GSTR-2B JSONs (this FY + next FY
            ['Key'] + AH + ['Source (2B/2A)', '2B FY', '2B period', 'Section', 'Supplier GSTIN', 'Supplier name', 'Doc type', 'Doc number', 'Doc date', 'Doc FY', 'ITC available', 'RCM', 'Match with books'],
            [8, 14, 13, 13, 13, 11, 9, 9, 10, 9, 17, 28, 8, 16, 11, 9, 9, 6, 16])
 
+data_sheet('PY_GSTR9', 'Filled by the loader from last year\'s filed GSTR-9 JSON (dropped in the Annual return tab together with this year\'s files). Key = the same GSTR-9 row keys as RAW_Portal9, for the previous financial year. Used by the Reviewer checks: this year\'s 6A1 and 9C 12B against last year\'s Table 13.',
+           ['Key'] + AH + ['JSON path', 'Note'], [8, 14, 13, 13, 13, 11, 28, 30])
 data_sheet('Check_8A', 'Filled by the loader when the portal GSTR-9 Table 8A download (Get 8A Details JSON) is dropped: the ITC the portal counts per document against what this tool counts in 8A (RAW_2B keys 8A / 8A+8C). Credit notes are compared by absolute value.',
            ['Section', 'Supplier GSTIN', 'Supplier name', 'Doc type', 'Doc number', 'Doc date', 'Portal IGST', 'Portal CGST', 'Portal SGST', 'Portal Cess', 'Tool IGST', 'Tool CGST', 'Tool SGST', 'Tool Cess', 'Tool - Portal', 'Status', 'Note'],
            [9, 18, 28, 8, 16, 11, 12, 12, 12, 10, 12, 12, 12, 10, 12, 18, 40])
@@ -1229,10 +1232,179 @@ wrow('flow_cash_unx', 'Electronic cash ledger: not explained', None, '', 'Should
 wrow('flow_fix', 'Set-up issues to fix first', None, '', 'Fix them in the GST ledger flow workpaper.')
 wrow('flow_checks', 'Cross-checks that do not agree', None, '', '')
 wrow('flow_journals', 'Suggested journals', None, '', 'Post them in the books before finalising the accounts used for GSTR-9C.')
+r += 1
+wsec('liab', 'Output tax: books and portal vs GSTR-3B (Revenue reco and GST ledger flow workpapers)')
+wrow('liab_3b', 'Tax as per GSTR-3B (Table 3.1 and 3.1.1(ii))', None, '', 'From the Revenue reco workpaper. Table 3.1(d), reverse charge, is not in this figure.')
+wrow('liab_books', 'Output tax as per books GST ledgers, net of credit notes', f'=B{WP["liab_3b"]}', 'Compared with the row above (GSTR-3B)', 'Should agree with GSTR-3B for the year. A difference is output tax booked but not paid in 3B (or the reverse): see Year_Compare in the GST ledger flow workpaper and the month-wise 3B in the Revenue reco workpaper.')
+wrow('liab_portal', 'Output tax as per portal liability register, net of credit notes', f'=B{WP["liab_3b"]}', 'Compared with the row above (GSTR-3B)', 'Should agree with GSTR-3B: the register is built from the returns filed.')
 ws.conditional_formatting.add(f'H6:H{r}', FormulaRule(formula=['H6="Look at"'], fill=PatternFill('solid', fgColor='FFE699')))
 ws.conditional_formatting.add(f'H6:H{r}', FormulaRule(formula=['H6="OK"'], fill=PatternFill('solid', fgColor='C6EFCE')))
 ws.freeze_panes = 'B6'
 json.dump(WP, open(os.path.join(LOADER, 'src', 'wprows.json'), 'w'), indent=0)
+
+WPRULES = [  # (code, key, kind, severity, source, title, what to do); kind diff = Workpapers status "Look at", nil = figure is not nil
+    ('W-itc_avail', 'itc_avail', 'diff', 'explain', 'ITC', 'Input Reco workpaper: ITC available per 2B differs from 8A in this workbook', 'Missing 2B months in one of the two, or 8A not yet loaded from the portal'),
+    ('W-itc_books', 'itc_books', 'diff', 'explain', 'ITC', 'Input Reco workpaper: ITC as per books differs from this workbook', 'Same register and 2B matched again here: find which invoices differ'),
+    ('W-itc_claim', 'itc_claim', 'diff', 'explain', 'ITC', 'Input Reco workpaper: claimable ITC (matched invoices) differs from this workbook', 'Compare with 6B; availed above this needs reversal or an explanation'),
+    ('W-rev_g1', 'rev_g1', 'diff', 'explain', 'Revenue', 'Revenue reco workpaper: GSTR-1 turnover differs from 5N in this workbook', 'Usually a basis set to Books in Tables 4-5, or GSTR-1 amendments read differently'),
+    ('W-rev_g1tax', 'rev_g1tax', 'diff', 'explain', 'Revenue', 'Revenue reco workpaper: GSTR-1 tax differs from 4N in this workbook', 'Same as above, for tax'),
+    ('W-rev_unx1', 'rev_unx1', 'nil', 'explain', 'Revenue', 'Revenue reco workpaper: books to GSTR-1 difference not explained', 'Explain it in the Revenue reco workpaper first'),
+    ('W-rev_unx2', 'rev_unx2', 'nil', 'explain', 'Revenue', 'Revenue reco workpaper: GSTR-1 to GSTR-3B difference not explained', 'Explain it in the Revenue reco workpaper first'),
+    ('F-LIAB', 'liab_books', 'diff', 'explain', 'Flow', 'Output tax as per books differs from GSTR-3B', 'Output tax booked but not paid in 3B (or the reverse): check Year_Compare in the flow workpaper and the 3B months in the Revenue reco workpaper'),
+    ('F-LIAB-PORTAL', 'liab_portal', 'diff', 'explain', 'Flow', 'Output tax per portal liability register differs from GSTR-3B', 'The register is built from the returns filed: check the months in the flow workpaper'),
+    ('W-flow_itc_unx', 'flow_itc_unx', 'nil', 'explain', 'Flow', 'GST ledger flow: credit ledger difference not explained', 'Explain it in the GST ledger flow workpaper'),
+    ('W-flow_liab_unx', 'flow_liab_unx', 'nil', 'explain', 'Flow', 'GST ledger flow: tax liability difference not explained', 'Explain it in the GST ledger flow workpaper'),
+    ('W-flow_cash_unx', 'flow_cash_unx', 'nil', 'explain', 'Flow', 'GST ledger flow: cash ledger difference not explained', 'Explain it in the GST ledger flow workpaper'),
+    ('W-flow_fix', 'flow_fix', 'nil', 'must', 'Flow', 'GST ledger flow: set-up issues still to fix', 'A missing ledger, opening balance or flow row shows up as a difference everywhere else'),
+    ('W-flow_checks', 'flow_checks', 'nil', 'explain', 'Flow', 'GST ledger flow: cross-checks that do not agree', 'See Cross_Checks in the flow workpaper (credit ledger vs 3B 4C, liability register vs 3B 6.1)'),
+    ('W-flow_journals', 'flow_journals', 'nil', 'info', 'Flow', 'GST ledger flow: suggested journals not yet posted', 'Post them in the books before finalising the accounts used for GSTR-9C'),
+]
+WPCOV = [('X-COV-itc', 'itc', 'Input Reco workpaper is not loaded: ITC findings from it are not included'),
+         ('X-COV-rev', 'rev', 'Revenue reco workpaper is not loaded: revenue findings from it are not included'),
+         ('X-COV-flow', 'flow', 'GST ledger flow workpaper is not loaded: ledger findings from it are not included')]
+
+# New checks that live only on the Reviewer sheet (not on Checks: the Checks sheet is compared with the template when the JSON is
+# made, so a new line there would flag every older workbook). kind: formula = worked out here; loader = the Loader writes the figure
+# in column E and a detail text in column K when it builds the workbook. unit: rupees or count.
+sum4 = lambda key: '+'.join(g9(key, i) for i in range(1, 5))
+R5R, R6 = R9C['5R'], [R9C[f'6R{i}'] for i in (1, 2, 3)]
+XRULES = [  # (code, form, severity, source, unit, kind, amount formula, title, what to do, where)
+    ('N-NEXTFY', '9', 'explain', 'Revenue', 'rupees', 'formula', f'={sum4("10")}+{sum4("11")}', 'Supplies and credit notes of this year reported in next year\'s GSTR-1 (Tables 10 and 11), tax',
+     'Check that the tax was paid with interest and that the books carry the same documents; they are next-year items in the Revenue reco workpaper', "'10-13 Next FY'!A1"),
+    ('N-RATE', '9', 'explain', 'Revenue', 'count', 'loader', None, 'GSTR-1 lines where tax is not taxable value x a valid rate (count of lines)',
+     'Open the lines in RAW_GSTR1 and correct the rate or amend the return; rates seen in the detail column', "RAW_GSTR1!A5"),
+    ('N-LATE3B', '9', 'explain', 'Annual', 'count', 'loader', None, 'GSTR-3B filed after the usual due date (count of returns)',
+     'Late fee and interest may be payable and belong in Table 9; confirm against due-date extensions notified for the period', "RAW_3B!A5"),
+    ('N-IMPORT', '9', 'explain', 'ITC', 'rupees', 'formula', f'={sum4("8I")}', 'Imports of goods: IGST per GSTR-2B (8G) differs from credit availed (8H + 8H1)',
+     'Compare the bills of entry in 2B with the import entries in the books (Table 8I)', "'6-8 ITC'!A1"),
+    ('N-9C-5A', '9C', 'explain', '9C', 'count', 'formula', f"=IF('GSTR-9C'!C{R9C['5A']}=\"\",1,0)", 'GSTR-9C: turnover as per the audited accounts (5A) is not entered',
+     'Enter the books figures in Table 5 so that Tables 5 and 7 can be reconciled', f"'GSTR-9C'!A{R9C['5A']}"),
+    ('N-9C-REASON', '9C', 'explain', '9C', 'rupees', 'formula', f"=IF(AND(ABS('GSTR-9C'!C{R5R})>=1,SUM('GSTR-9C'!C{R6[0]},'GSTR-9C'!C{R6[1]},'GSTR-9C'!C{R6[2]})=0),'GSTR-9C'!C{R5R},0)",
+     'GSTR-9C: the un-reconciled turnover (5R) has no reason in Table 6', 'Enter each reason with its amount in Table 6', f"'GSTR-9C'!A{R5R}"),
+    ('N-9C-LATEFEE', '9C', 'explain', '9C', 'rupees', 'formula', f"='GSTR-9C'!C{R9C['17F9']}+'GSTR-9C'!C{R9C['17F9C']}", 'GSTR-9C Table 17: late fee estimate for GSTR-9 and 9C (CGST; the same again for SGST)',
+     'Check the filing dates entered in Table 17 and pay the fee through the portal', f"'GSTR-9C'!A{R9C['17DUE']}"),
+]
+json.dump({'rules': [dict(zip(('code', 'key', 'kind', 'severity', 'source', 'title', 'todo'), x)) for x in WPRULES],
+           'coverage': [dict(zip(('code', 'key', 'title'), x)) for x in WPCOV]},
+          open(os.path.join(LOADER, 'src', 'engine', 'review', 'wprules.json'), 'w'), indent=1)
+
+# ================================================================= REVIEWER (Dec 2026): every Checks line for the reviewer to answer
+def finding_id(label):
+    """same hash as loader/src/engine/review/findings.ts hashOf, so the loader reads the answers back by id"""
+    import re
+    h = 5381
+    for ch in re.sub(r'[^a-z0-9]+', ' ', label.lower()).strip():
+        h = (h * 33 + ord(ch)) & 0xFFFFFFFF
+    out = ''
+    while h:
+        out = '0123456789abcdefghijklmnopqrstuvwxyz'[h % 36] + out; h //= 36
+    return out or '0'
+ws = wb.create_sheet('Reviewer')
+title(ws, 'Reviewer summary', 'One line for every check on the Checks sheet and for what the three prior workpapers raise. Severity, amount and what to do are read from Checks (nothing to type there); the reviewer answers in the yellow cells. Filter Severity to see only what is open.')
+for j, h in enumerate(['#', 'Severity', 'Form', 'Finding', 'Amount', 'What to do', 'Where', 'Answer', 'Reviewer remark', 'Id', 'Detail (from the Loader)', 'Unit', 'Source']):
+    cell(ws, f'{CL(j + 1)}5', h, f_hdr, fill_hdr, align=center)
+for col, w in zip('ABCDEFGHIJKLM', [5, 12, 10, 58, 16, 52, 14, 12, 40, 10, 50, 8, 10]):
+    ws.column_dimensions[col].width = w
+dvr_ = DataValidation(type='list', formula1='"Open,Explained,Accepted"', allow_blank=True); ws.add_data_validation(dvr_)
+for i, (t, f, kind, todo) in enumerate(checks):
+    r = 6 + i
+    cell(ws, f'A{r}', f'=Checks!A{r}', align=center)
+    cell(ws, f'B{r}', f'=IF(Checks!D{r}="Check","Must fix",IF(Checks!D{r}="Review","To explain","OK"))', f_bold, align=center)
+    cell(ws, f'C{r}', f'=IF(LEFT(Checks!B{r},2)="9C","GSTR-9C","GSTR-9")', align=center)
+    cell(ws, f'D{r}', f'=Checks!B{r}', align=wrap)
+    cell(ws, f'E{r}', f'=Checks!C{r}', fmt=NUM)
+    cell(ws, f'F{r}', f'=Checks!E{r}', f_sub, align=wrap)
+    cell(ws, f'G{r}', f'=HYPERLINK("#\'Checks\'!B{r}","Checks row {r}")', Font(name=F, size=9, color='0563C1', underline='single'), align=center)
+    cell(ws, f'H{r}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{r}')
+    cell(ws, f'I{r}', None, f_input, fill_input, align=wrap)
+    cell(ws, f'J{r}', ('C9-' if t.startswith('9C') else 'A-') + finding_id(t), f_sub)
+SEV = {'must': 'Must fix', 'explain': 'To explain', 'info': 'For information'}
+rr = nchk
+for code, key, kind, sev, src_, ttl, todo in WPRULES:
+    rr += 1
+    wr = WP[key]
+    cell(ws, f'A{rr}', None, align=center)
+    if kind == 'diff':
+        sevf = f'=IF(Workpapers!H{wr}="Look at","{SEV[sev]}",IF(Workpapers!H{wr}="","Not loaded","OK"))'
+        amt = f'=IF(Workpapers!H{wr}="Look at",Workpapers!D{wr},"")'
+    else:
+        sevf = f'=IF(Workpapers!B{wr}="","Not loaded",IF(ABS(Workpapers!B{wr})>=1,"{SEV[sev]}","OK"))'
+        amt = f'=IF(Workpapers!B{wr}="","",Workpapers!B{wr})'
+    cell(ws, f'B{rr}', sevf, f_bold, align=center)
+    cell(ws, f'C{rr}', 'GSTR-9', align=center)
+    cell(ws, f'D{rr}', ttl, align=wrap)
+    cell(ws, f'E{rr}', amt, fmt=NUM)
+    cell(ws, f'F{rr}', todo, f_sub, align=wrap)
+    cell(ws, f'G{rr}', f'=HYPERLINK("#\'Workpapers\'!A{wr}","Workpapers row {wr}")', Font(name=F, size=9, color='0563C1', underline='single'), align=center)
+    cell(ws, f'H{rr}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{rr}')
+    cell(ws, f'I{rr}', None, f_input, fill_input, align=wrap)
+    cell(ws, f'J{rr}', code, f_sub)
+for code, key, ttl in WPCOV:
+    rr += 1
+    wr = WP[key]
+    cell(ws, f'A{rr}', None, align=center)
+    cell(ws, f'B{rr}', f'=IF(Workpapers!F{wr}="Not loaded","For information","OK")', f_bold, align=center)
+    cell(ws, f'C{rr}', 'GSTR-9', align=center)
+    cell(ws, f'D{rr}', ttl, align=wrap)
+    cell(ws, f'E{rr}', None, fmt=NUM)
+    cell(ws, f'F{rr}', 'Drop the saved workpaper into the Annual return tab and build again, so its findings are included', f_sub, align=wrap)
+    cell(ws, f'G{rr}', f'=HYPERLINK("#\'Workpapers\'!A{wr}","Workpapers row {wr}")', Font(name=F, size=9, color='0563C1', underline='single'), align=center)
+    cell(ws, f'H{rr}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{rr}')
+    cell(ws, f'I{rr}', None, f_input, fill_input, align=wrap)
+    cell(ws, f'J{rr}', code, f_sub)
+PY13 = '+'.join(f"SUMIFS('PY_GSTR9'!${c}:${c},'PY_GSTR9'!$A:$A,\"13\")" for c in 'CDEF')
+PY12C = "SUMIFS('PY_GSTR9'!$B:$B,'PY_GSTR9'!$A:$A,\"9C-12C\")"
+HAS_PY9C = "COUNTIF('PY_GSTR9'!$A$6:$A$300,\"9C-12C\")>0"
+HAS_PY13 = "COUNTIF('PY_GSTR9'!$A$6:$A$300,\"13\")>0"
+NEEDS_PY = f"NOT({HAS_PY13})"
+XRULES += [
+    ('N-PY-6A1', '9', 'explain', 'ITC', 'rupees', 'formula', f'=({sum4("6A1")})-({PY13})', 'ITC of earlier years claimed this year (6A1) differs from Table 13 of last year\'s GSTR-9',
+     'Last year\'s Table 13 declared the credit of last year claimed this year (April to October). The two should agree; explain a difference (late claims, time-barred credit, a different basis)', "'6-8 ITC'!A1"),
+    ('N-PY-12B', '9C', 'explain', '9C', 'rupees', 'formula', f"='GSTR-9C'!C{R9C['12B']}-IF({HAS_PY9C},{PY12C},{PY13})",
+     'GSTR-9C 12B (ITC booked in earlier years, claimed this year) differs from last year\'s 12C',
+     'Compared with last year\'s 9C 12C when its JSON is loaded, otherwise with last year\'s GSTR-9 Table 13 (the ICAI guide says they are equal)', f"'GSTR-9C'!A{R9C['12B']}"),
+    ('N-PY-12C-13', '9C', 'explain', '9C', 'rupees', 'formula', f'={PY12C}-({PY13})',
+     'Last year\'s 9C 12C differs from last year\'s GSTR-9 Table 13',
+     'The two filed returns of last year should agree on ITC booked last year and claimed this year; a difference carries into this year\'s 12B', "'PY_GSTR9'!A5"),
+]
+NEEDS = {'N-PY-6A1': NEEDS_PY, 'N-PY-12B': f"AND(NOT({HAS_PY13}),NOT({HAS_PY9C}))", 'N-PY-12C-13': f"NOT(AND({HAS_PY13},{HAS_PY9C}))"}
+XROW = {}
+for code, form, sev, src_, unit, kind, fml, ttl, todo, link in XRULES:
+    rr += 1
+    XROW[code] = rr
+    cell(ws, f'A{rr}', None, align=center)
+    if kind == 'formula':
+        cell(ws, f'B{rr}', (f'=IF({NEEDS[code]},"Not computed",' if code in NEEDS else '=(') + f'IF(ABS(E{rr})>=1,"{SEV[sev]}","OK"))', f_bold, align=center)
+        cell(ws, f'E{rr}', fml, fmt=NUM)
+    else:
+        cell(ws, f'B{rr}', f'=IF(E{rr}="","Not computed",IF(ABS(E{rr})>=1,"{SEV[sev]}","OK"))', f_bold, align=center)
+        cell(ws, f'E{rr}', None, fmt=NUM)
+    cell(ws, f'C{rr}', 'GSTR-9C' if form == '9C' else 'GSTR-9', align=center)
+    cell(ws, f'D{rr}', ttl, align=wrap)
+    cell(ws, f'F{rr}', todo, f_sub, align=wrap)
+    cell(ws, f'G{rr}', f'=HYPERLINK("#{link}","Go to")', Font(name=F, size=9, color='0563C1', underline='single'), align=center)
+    cell(ws, f'H{rr}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{rr}')
+    cell(ws, f'I{rr}', None, f_input, fill_input, align=wrap)
+    cell(ws, f'J{rr}', code, f_sub)
+    cell(ws, f'K{rr}', None, f_sub, align=wrap)
+    cell(ws, f'L{rr}', unit, f_sub)
+    cell(ws, f'M{rr}', src_, f_sub)
+json.dump(XROW, open(os.path.join(LOADER, 'src', 'engine', 'review', 'reviewrows.json'), 'w'), indent=1)
+nrev = rr
+ws.column_dimensions['J'].hidden = True
+ws.column_dimensions['L'].hidden = True
+ws.column_dimensions['M'].hidden = True
+ws.auto_filter.ref = f'A5:M{nrev}'
+ws.freeze_panes = 'E6'
+ws.conditional_formatting.add(f'B6:B{nrev}', FormulaRule(formula=['B6="Must fix"'], fill=PatternFill('solid', fgColor='F8CBAD'), font=Font(name=F, size=9, bold=True, color='C00000')))
+ws.conditional_formatting.add(f'B6:B{nrev}', FormulaRule(formula=['B6="To explain"'], fill=PatternFill('solid', fgColor='FFE699')))
+ws.conditional_formatting.add(f'B6:B{nrev}', FormulaRule(formula=['B6="OK"'], fill=PatternFill('solid', fgColor='C6EFCE')))
+ws.conditional_formatting.add(f'A6:G{nrev}', FormulaRule(formula=['OR($H6="Explained",$H6="Accepted")'], font=Font(name=F, size=9, color='808080')))
+cell(ws, f'A{nrev + 2}', 'Open must-fix lines', f_bold, border=False)
+cell(ws, f'E{nrev + 2}', f'=COUNTIFS($B$6:$B${nrev},"Must fix",$H$6:$H${nrev},"Open")', f_bold, fmt='#,##0', border=False)
+cell(ws, f'A{nrev + 3}', 'Open lines to explain', f_bold, border=False)
+cell(ws, f'E{nrev + 3}', f'=COUNTIFS($B$6:$B${nrev},"To explain",$H$6:$H${nrev},"Open")', f_bold, fmt='#,##0', border=False)
+
 
 # ================================================================= INSTRUCTIONS (one sheet; was Read Me)
 ws = wb.create_sheet('Instructions', 0)
@@ -1254,6 +1426,7 @@ rows = [
     ('5. Table 9 / 14 / 15 / 16 / HSN', 'Check tax payable vs paid; fill manual tables; review HSN tables 17/18 (invalid HSN/UQC flagged).'),
     ('6. GSTR-9C', 'Enter audited financial statement figures (yellow). GSTR-9 figures link automatically (green).'),
     ('7. Checks', 'Clear every "Check" and explain every "Review" before generating the JSON.'),
+    ('7b. Reviewer', 'The Reviewer sheet lists every check with a link to its row. The reviewer answers in the yellow cells (Explained / Accepted + remark); the Loader shows the same list in the Annual return tab and reads these answers back.'),
     ('7a. Reconcile', 'After pasting the registers, save the workbook and drop it into the Loader with the returns: Recon_Purchases / Recon_Suppliers (books vs 2B) and Recon_Sales / Recon_Sales_Monthly (books vs GSTR-1) are filled. Your remarks there are kept on refresh. To match invoices manually, type the same code (e.g. M1) in the Match code column of the rows that belong together, save, and drop the workbook into the Loader again.'),
     ('8. Generate JSON', 'Drop the saved workbook into the Loader -> GSTR-9 upload JSON. GSTR-9C: type the GSTR-9C sheet into the GSTN 9C offline tool (no 9C JSON is generated).'),
     ('', ''),
@@ -1300,11 +1473,11 @@ for rr in range(5, 5 + len(rows)):
 
 # sheet order & tab colours
 order = ['Instructions', 'Summary', 'Workpapers', 'Basic', '4-5 Outward', '6-8 ITC', '9 & 14 Tax Paid', '10-13 Next FY', '15-16 Other', '17 HSN Outward', '18 HSN Inward',
-         'GSTR-9C', 'Checks', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Check_8A', 'Revenue_Compare', 'Map', 'Masters']
+         'GSTR-9C', 'Checks', 'Reviewer', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Check_8A', 'PY_GSTR9', 'Revenue_Compare', 'Map', 'Masters']
 wb._sheets = [wb[n] for n in order]
 for n in order:
     wb[n].sheet_properties.tabColor = ('2C388E' if n in ('Instructions', 'Summary', 'Workpapers', 'Basic') else '7030A0' if n[0].isdigit() or n == 'GSTR-9C' else
-                                       'C00000' if n == 'Checks' else 'ED7D31' if n.startswith('Books') else 'FFC000' if n.startswith('Recon') else '70AD47' if n.startswith('RAW') else '808080')
+                                       'C00000' if n in ('Checks', 'Reviewer') else 'ED7D31' if n.startswith('Books') else 'FFC000' if n.startswith('Recon') else '70AD47' if n.startswith('RAW') else '808080')
 for ws in wb.worksheets:
     if ws.title not in ('Instructions', 'Basic', 'Map', 'Masters'):
         ws['A1'] = "='Basic'!$C$4&\"  |  \"&'Basic'!$C$6&\"  |  FY \"&'Basic'!$C$7"
@@ -1380,6 +1553,7 @@ jjfront.add_index(wb, 'GST annual return: GSTR-9 and GSTR-9C',
                    ('18 HSN Inward', 'Working', 'Table 18: HSN summary of inward supplies.'),
                    ('GSTR-9C', 'Working', 'Reconciliation statement: turnover, tax and ITC against the accounts.'),
                    ('Checks', 'Working', 'Checks to clear and items to explain before filing.'),
+                   ('Reviewer', 'Working', 'Reviewer summary: every check with its severity, amount and a link back; the reviewer answers Open / Explained / Accepted with a remark.'),
                    ('Books_Sales', 'Source data', 'Sales register as mapped in the Loader, with the GSTR-9 key of each line.'),
                    ('Books_Purchase', 'Source data', 'Purchase register as mapped in the Loader, with the GSTR-9 key of each line.'),
                    ('Recon_Purchases', 'Working', 'Purchases vs GSTR-2B invoice by invoice (match codes from the Input Reco workpaper).'),
@@ -1393,6 +1567,7 @@ jjfront.add_index(wb, 'GST annual return: GSTR-9 and GSTR-9C',
                    ('RAW_3B_PAY', 'Source data', 'GSTR-3B Table 6.1 payment of tax.'),
                    ('RAW_2B', 'Source data', 'GSTR-2B documents with their GSTR-9 key.'),
                    ('Check_8A', 'Working', 'Portal Table 8A download vs the ITC this tool counts in 8A, document by document.'),
+                   ('PY_GSTR9', 'Source data', 'Last year\'s filed GSTR-9 JSON (Table 13 and the other rows), for the Reviewer checks.'),
                    ('Revenue_Compare', 'Working', 'Sales invoice comparison (books vs GSTR-1) from Compare sales, with the reason for each difference.'),
                    ('Map', 'Reference', 'Supply type / document type → GSTR-9 key.'),
                    ('Masters', 'Reference', 'HSN, UQC and rate masters (GSTN offline tool).')],

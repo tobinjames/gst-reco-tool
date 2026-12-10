@@ -1,0 +1,156 @@
+{
+  "rules": [
+    {
+      "code": "W-itc_avail",
+      "key": "itc_avail",
+      "kind": "diff",
+      "severity": "explain",
+      "source": "ITC",
+      "title": "Input Reco workpaper: ITC available per 2B differs from 8A in this workbook",
+      "todo": "Missing 2B months in one of the two, or 8A not yet loaded from the portal"
+    },
+    {
+      "code": "W-itc_books",
+      "key": "itc_books",
+      "kind": "diff",
+      "severity": "explain",
+      "source": "ITC",
+      "title": "Input Reco workpaper: ITC as per books differs from this workbook",
+      "todo": "Same register and 2B matched again here: find which invoices differ"
+    },
+    {
+      "code": "W-itc_claim",
+      "key": "itc_claim",
+      "kind": "diff",
+      "severity": "explain",
+      "source": "ITC",
+      "title": "Input Reco workpaper: claimable ITC (matched invoices) differs from this workbook",
+      "todo": "Compare with 6B; availed above this needs reversal or an explanation"
+    },
+    {
+      "code": "W-rev_g1",
+      "key": "rev_g1",
+      "kind": "diff",
+      "severity": "explain",
+      "source": "Revenue",
+      "title": "Revenue reco workpaper: GSTR-1 turnover differs from 5N in this workbook",
+      "todo": "Usually a basis set to Books in Tables 4-5, or GSTR-1 amendments read differently"
+    },
+    {
+      "code": "W-rev_g1tax",
+      "key": "rev_g1tax",
+      "kind": "diff",
+      "severity": "explain",
+      "source": "Revenue",
+      "title": "Revenue reco workpaper: GSTR-1 tax differs from 4N in this workbook",
+      "todo": "Same as above, for tax"
+    },
+    {
+      "code": "W-rev_unx1",
+      "key": "rev_unx1",
+      "kind": "nil",
+      "severity": "explain",
+      "source": "Revenue",
+      "title": "Revenue reco workpaper: books to GSTR-1 difference not explained",
+      "todo": "Explain it in the Revenue reco workpaper first"
+    },
+    {
+      "code": "W-rev_unx2",
+      "key": "rev_unx2",
+      "kind": "nil",
+      "severity": "explain",
+      "source": "Revenue",
+      "title": "Revenue reco workpaper: GSTR-1 to GSTR-3B difference not explained",
+      "todo": "Explain it in the Revenue reco workpaper first"
+    },
+    {
+      "code": "F-LIAB",
+      "key": "liab_books",
+      "kind": "diff",
+      "severity": "explain",
+      "source": "Flow",
+      "title": "Output tax as per books differs from GSTR-3B",
+      "todo": "Output tax booked but not paid in 3B (or the reverse): check Year_Compare in the flow workpaper and the 3B months in the Revenue reco workpaper"
+    },
+    {
+      "code": "F-LIAB-PORTAL",
+      "key": "liab_portal",
+      "kind": "diff",
+      "severity": "explain",
+      "source": "Flow",
+      "title": "Output tax per portal liability register differs from GSTR-3B",
+      "todo": "The register is built from the returns filed: check the months in the flow workpaper"
+    },
+    {
+      "code": "W-flow_itc_unx",
+      "key": "flow_itc_unx",
+      "kind": "nil",
+      "severity": "explain",
+      "source": "Flow",
+      "title": "GST ledger flow: credit ledger difference not explained",
+      "todo": "Explain it in the GST ledger flow workpaper"
+    },
+    {
+      "code": "W-flow_liab_unx",
+      "key": "flow_liab_unx",
+      "kind": "nil",
+      "severity": "explain",
+      "source": "Flow",
+      "title": "GST ledger flow: tax liability difference not explained",
+      "todo": "Explain it in the GST ledger flow workpaper"
+    },
+    {
+      "code": "W-flow_cash_unx",
+      "key": "flow_cash_unx",
+      "kind": "nil",
+      "severity": "explain",
+      "source": "Flow",
+      "title": "GST ledger flow: cash ledger difference not explained",
+      "todo": "Explain it in the GST ledger flow workpaper"
+    },
+    {
+      "code": "W-flow_fix",
+      "key": "flow_fix",
+      "kind": "nil",
+      "severity": "must",
+      "source": "Flow",
+      "title": "GST ledger flow: set-up issues still to fix",
+      "todo": "A missing ledger, opening balance or flow row shows up as a difference everywhere else"
+    },
+    {
+      "code": "W-flow_checks",
+      "key": "flow_checks",
+      "kind": "nil",
+      "severity": "explain",
+      "source": "Flow",
+      "title": "GST ledger flow: cross-checks that do not agree",
+      "todo": "See Cross_Checks in the flow workpaper (credit ledger vs 3B 4C, liability register vs 3B 6.1)"
+    },
+    {
+      "code": "W-flow_journals",
+      "key": "flow_journals",
+      "kind": "nil",
+      "severity": "info",
+      "source": "Flow",
+      "title": "GST ledger flow: suggested journals not yet posted",
+      "todo": "Post them in the books before finalising the accounts used for GSTR-9C"
+    }
+  ],
+  "coverage": [
+    {
+      "code": "X-COV-itc",
+      "key": "itc",
+      "title": "Input Reco workpaper is not loaded: ITC findings from it are not included"
+    },
+    {
+      "code": "X-COV-rev",
+      "key": "rev",
+      "title": "Revenue reco workpaper is not loaded: revenue findings from it are not included"
+    },
+    {
+      "code": "X-COV-flow",
+      "key": "flow",
+      "title": "GST ledger flow workpaper is not loaded: ledger findings from it are not included"
+    }
+  ]
+}

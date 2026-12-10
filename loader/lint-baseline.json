@@ -3,7 +3,7 @@
   "totals": {
     "@typescript-eslint/no-explicit-any": 471,
     "@typescript-eslint/no-floating-promises": 8,
-    "@typescript-eslint/no-unsafe-assignment": 323,
+    "@typescript-eslint/no-unsafe-assignment": 322,
     "@typescript-eslint/no-unused-vars": 6
   },
   "counts": {
@@ -81,7 +81,7 @@
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "src/app/ledgers/ui.ts": 35,
-      "src/app/main.ts": 55,
+      "src/app/main.ts": 54,
       "src/app/review.ts": 47,
       "src/app/sales/ui.ts": 31,
       "src/app/settings.ts": 18,

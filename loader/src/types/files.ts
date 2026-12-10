@@ -12,6 +12,7 @@ export type Kind =
   | 'GSTR-3B'
   | 'GSTR-9 (portal)'
   | 'GSTR-9 8A (portal)'
+  | 'GSTR-9C (filed)'
   | 'Workbook'
   | 'Register'
   | 'Portal ledger'

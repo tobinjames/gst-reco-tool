@@ -36,7 +36,7 @@ export interface AnnualParsed {
   threeB?: ThreeB[];
   customerList?: { name: string; gstin: string }[];
 }
-export const ANNUAL_KINDS = ['GSTR-1', 'GSTR-2B', 'GSTR-3B', 'GSTR-9 (portal)', 'GSTR-9 8A (portal)'];
+export const ANNUAL_KINDS = ['GSTR-1', 'GSTR-2B', 'GSTR-3B', 'GSTR-9 (portal)', 'GSTR-9 8A (portal)', 'GSTR-9C (filed)'];
 
 /** a sentence naming the sections the return is worked from that have not been reviewed ('' when all are) */
 export function upstreamNote(c: Case): string {

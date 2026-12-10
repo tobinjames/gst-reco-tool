@@ -3,9 +3,10 @@ import { step } from '../../../ui/progress';
 import { G1File, processGstr1 } from '../../parse/gstr1';
 import { process2b } from '../../parse/gstr2b';
 import { processPortal9 } from '../../parse/portal9';
+import { processGstr9c } from '../../parse/portal9c';
 import { CHECK_8A, compare8A, processPortal8A } from '../../parse/check8a';
 import { Warn, fyOfPeriod, fyShift, r2 } from '../../../lib/util';
-import { Reader, Workbook } from '../../../io/xlsx';
+import { Reader, Workbook, type V } from '../../../io/xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from '../../../io/integrity';
 import {
   LEGACY,
@@ -20,13 +21,15 @@ import { readReversals, reversalBooksRows } from '../../purchases/reversals';
 import { Category, booksColumns } from '../../purchases/gstr9cat';
 import { DEFAULT_MATCH, describeMatch, normNo, reconPurchases, reconSales } from '../../purchases/recon';
 import { WORKPAPERS_SHEET, workpaperCells } from '../annualwp';
+import { lateReturns, rateIssues, type Extra } from '../../review/extras';
+import REVIEW_ROWS from '../../review/reviewrows.json';
 import type { InFile } from '../../../types/files';
 import { row } from './shared';
 import { keepEditedTypes, reconStateFor } from './readstate';
 import type { ReconExtra } from '../../../types/build';
 import { LOADER_VERSION } from '../../../lib/version';
 
-const p9Present = (fs: InFile[]) => fs.some(f => f.kind === 'GSTR-9 (portal)');
+const p9Present = (fs: InFile[], py: string) => fs.some(f => f.kind === 'GSTR-9 (portal)' && f.fy !== py);
 export interface BuildResult {
   bytes: Uint8Array;
   warns: Warn[];
@@ -80,7 +83,7 @@ export async function buildWorkbook(
   // ---- GSTR-1
   const g1 = files.filter(f => f.kind === 'GSTR-1').map(f => ({ name: f.name, json: f.json }) as G1File);
   await step('Reading GSTR-1…', 0.1);
-  const { rows: g1rows, hsn } = processGstr1(g1, fy, ny, warns);
+  const { rows: g1rows, hsn, docs: g1docs } = processGstr1(g1, fy, ny, warns);
   const keep = (n: number) => !!base && n === 0; // refreshing an existing workbook: leave sheets alone when no new files of that type
   if (!keep(g1.length)) await wb.writeRows('RAW_GSTR1', 6, g1rows.map(row));
   // HSN raw + aggregated Table 17
@@ -157,6 +160,7 @@ export async function buildWorkbook(
   const seen3b = new Map<string, string>();
   const rows3b: any[] = [],
     pay: any[] = [];
+  const filings3b: { period: string; arnDate: string }[] = [];
   for (const f of tb) {
     const t = f.threeB!;
     for (const p of t.problems) warns.push({ level: 'warn', file: f.name, msg: p });
@@ -184,6 +188,7 @@ export async function buildWorkbook(
       continue;
     }
     seen3b.set(t.period, f.name);
+    filings3b.push({ period: t.period, arnDate: t.arnDate });
     rows3b.push(...t.rows.map(row));
     pay.push(...t.pay.map(p => [p.key, p.amount, t.period, f.name]));
   }
@@ -241,17 +246,59 @@ export async function buildWorkbook(
   const missing1Ny = nyMonths.filter(m => !g1cov.has(m));
   if (missing1Ny.length)
     warns.push({ level: 'warn', file: '', msg: `GSTR-1 ${ny} (Apr–Oct, for Tables 10/11) missing for: ${fmtM(missing1Ny)}` });
-  if (!p9Present(files))
+  if (!p9Present(files, py))
     warns.push({ level: 'warn', file: '', msg: 'Portal GSTR-9 JSON not loaded - Pre-filled (Portal) columns will be blank' });
 
-  // ---- Portal GSTR-9
-  const p9 = files.filter(f => f.kind === 'GSTR-9 (portal)');
+  // ---- Portal GSTR-9: this year's auto-drafted JSON, and last year's filed JSON (for the Reviewer checks on 6A1 and 9C 12B)
+  const p9all = files.filter(f => f.kind === 'GSTR-9 (portal)');
+  const p9py = p9all.filter(f => f.fy === py);
+  const p9 = p9all.filter(f => f.fy !== py);
   if (p9.length > 1) warns.push({ level: 'warn', file: '', msg: 'More than one portal GSTR-9 JSON; using the first' });
   if (p9.length) {
     const p = processPortal9(p9[0].json);
     if (p.fy && p.fy !== fy)
       warns.push({ level: 'error', file: p9[0].name, msg: `Portal GSTR-9 is for FY ${p.fy}, workbook FY is ${fy}` });
     await wb.writeRows('RAW_Portal9', 6, p.rows.map(row));
+  }
+  // last year's filed returns (GSTR-9 JSON and GSTR-9C JSON) on PY_GSTR9; one of the two may come later, so the other's rows stay
+  const c9py = files.filter(f => f.kind === 'GSTR-9C (filed)' && f.fy === py);
+  const c9other = files.filter(f => f.kind === 'GSTR-9C (filed)' && f.fy !== py);
+  for (const f of c9other)
+    warns.push({
+      level: 'warn',
+      file: f.name,
+      msg: `GSTR-9C of ${f.fy || 'an unknown year'} is not last year's (${py}); ignored`,
+    });
+  if ((p9py.length || c9py.length) && wb.has('PY_GSTR9')) {
+    if (p9py.length > 1) warns.push({ level: 'warn', file: '', msg: `More than one GSTR-9 JSON of ${py}; using the first` });
+    if (c9py.length > 1) warns.push({ level: 'warn', file: '', msg: `More than one GSTR-9C JSON of ${py}; using the first` });
+    const kept: V[][] = [];
+    if (base) {
+      const old = await readRows(await Reader.open(base.bytes!), 'PY_GSTR9', 6).catch(() => [] as V[][]);
+      for (const r of old) {
+        const k = String(r[0] ?? '');
+        if (!k) continue;
+        const is9c = k.startsWith('9C-');
+        if ((is9c && !c9py.length) || (!is9c && !p9py.length)) kept.push(r);
+      }
+    }
+    const fresh = [
+      ...(p9py.length ? processPortal9(p9py[0].json).rows.map(row) : []),
+      ...(c9py.length ? processGstr9c(c9py[0].json).rows.map(row) : []),
+    ];
+    await wb.writeRows('PY_GSTR9', 6, [...kept, ...fresh]);
+    if (p9py.length)
+      warns.push({
+        level: 'info',
+        file: p9py[0].name,
+        msg: `GSTR-9 of ${py} read (filed return): used for the Reviewer checks on 6A1 and 9C 12B`,
+      });
+    if (c9py.length)
+      warns.push({
+        level: 'info',
+        file: c9py[0].name,
+        msg: `GSTR-9C of ${py} read (filed return): its 12C is compared with 12B of this year`,
+      });
   }
 
   // ---- Basic
@@ -424,6 +471,20 @@ export async function buildWorkbook(
     const wp = await workpaperCells(files, warns);
     if (wp.loaded.length) await wb.setCells(WORKPAPERS_SHEET, { ...wp.cells, B4: extra.wpTol ?? 1 });
     recon.workpapers = wp.loaded;
+  }
+
+  // checks the Reviewer sheet shows that need the returns' own rows (only when those returns were loaded now)
+  if (wb.has('Reviewer')) {
+    const rr = REVIEW_ROWS as Record<string, number>;
+    const cells: Record<string, string | number> = {};
+    const put = (code: string, x: Extra) => {
+      if (!rr[code]) return;
+      cells['E' + rr[code]] = x.value;
+      cells['K' + rr[code]] = x.detail;
+    };
+    if (g1.length) put('N-RATE', rateIssues(g1docs.filter(d => d.dfy === fy)));
+    if (filings3b.length) put('N-LATE3B', lateReturns(filings3b));
+    if (Object.keys(cells).length) await wb.setCells('Reviewer', cells);
   }
 
   // fingerprints of the imported data, checked again when the JSON is generated

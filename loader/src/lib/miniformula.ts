@@ -345,6 +345,8 @@ class Parser {
         return numsOf(a).reduce((p, q) => p + q, 0);
       case 'AND':
         return a.every(x => truthy(this.scalar(x)));
+      case 'NOT':
+        return !truthy(this.scalar(a[0]));
       case 'OR':
         return a.some(x => truthy(this.scalar(x)));
       case 'LEFT':

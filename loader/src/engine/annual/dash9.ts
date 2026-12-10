@@ -2,10 +2,22 @@
 // exist as values after Excel has saved the file) and shows how GSTR-9 will be reported for Revenue (Tables 4-5) and ITC (Tables
 // 6-8), plus every row of the Checks sheet as a warning. Nothing here blocks the JSON; it is a read-only view.
 import ROWMAP from './rowmap.json';
+import WPROWS from './wprows.json';
 import { Reader } from '../../io/xlsx';
 import { Evaluator, Unsupported } from '../../lib/miniformula';
 import { esc, inr, r2 } from '../../lib/util';
-import { tile, statusLine } from '../../app/dash';
+import { tile } from '../../app/dash';
+import {
+  findingsFromIssues,
+  findingsFromWorkpapers,
+  SEVERITY_LABEL,
+  type Dispositions,
+  type Finding,
+  type Severity,
+  type Source,
+  type WpData,
+} from '../review/findings';
+import { reviewerHtml, wireReviewer } from '../review/view';
 
 const COLS = {
   portal: ['E', 'F', 'G', 'H', 'I'],
@@ -32,6 +44,8 @@ export interface D9Row {
 }
 export interface D9Issue {
   n: number;
+  /** row of the Checks sheet */
+  row: number;
   level: 'Check' | 'Review';
   area: 'Revenue' | 'ITC' | 'Other';
   text: string;
@@ -43,6 +57,12 @@ export interface Dash9 {
   fy: string;
   rows: D9Row[];
   issues: D9Issue[];
+  /** answers typed on the workbook's Reviewer sheet (yellow cells), by finding id */
+  answers: Dispositions;
+  /** the Workpapers sheet: figures of the Input Reco, Revenue reco and ledger flow workpapers (null in a workbook that has none) */
+  workpapers: WpData | null;
+  /** checks that live on the Reviewer sheet only (ids N-...): figures worked out in the workbook or by the Loader */
+  extras: Finding[];
   ok: number;
   /** the workbook was not saved in Excel: figures were worked out by the tool from the workbook's own formulas */
   fromFormulas: boolean;
@@ -189,6 +209,7 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
     else if (status === 'Check' || status === 'Review')
       issues.push({
         n: issues.length + 1,
+        row: r,
         level: status,
         area: areaOf(label),
         text: label,
@@ -196,12 +217,60 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
         todo: await text('Checks', 'E' + r),
       });
   }
+  const answers: Dispositions = {};
+  const extras: Finding[] = [];
+  let workpapers: WpData | null = null;
+  if (rd.has('Workpapers')) {
+    const W = WPROWS as Record<string, number>;
+    const sec = async (k: 'itc' | 'rev' | 'flow') => ({
+      loaded: !!(await text('Workpapers', 'F' + W[k])) && (await text('Workpapers', 'F' + W[k])) !== 'Not loaded',
+      row: W[k],
+    });
+    const lines: WpData['lines'] = {};
+    for (const [k, row] of Object.entries(W)) {
+      if (['itc', 'rev', 'flow', 'liab'].includes(k)) continue;
+      const b = await cell('Workpapers', 'B' + row);
+      lines[k] = { b, d: await cell('Workpapers', 'D' + row), status: await text('Workpapers', 'H' + row), row };
+    }
+    workpapers = { loaded: { itc: await sec('itc'), rev: await sec('rev'), flow: await sec('flow') }, lines };
+  }
+  if (rd.has('Reviewer'))
+    for (let r = 6; r < 400; r++) {
+      if (!(await text('Reviewer', 'J' + r))) continue;
+      const sevText = await text('Reviewer', 'B' + r);
+      const id = await text('Reviewer', 'J' + r);
+      if (id.startsWith('N-')) {
+        const sev = (Object.keys(SEVERITY_LABEL) as Severity[]).find(k => SEVERITY_LABEL[k] === sevText);
+        if (sev)
+          extras.push({
+            id,
+            code: id,
+            form: (await text('Reviewer', 'C' + r)) === 'GSTR-9C' ? '9C' : '9',
+            severity: sev,
+            source: ((await text('Reviewer', 'M' + r)) || 'Annual') as Source,
+            tables: [],
+            title: await text('Reviewer', 'D' + r),
+            amount: r2((await cell('Reviewer', 'E' + r)) ?? 0),
+            action: await text('Reviewer', 'F' + r),
+            target: { sheet: 'Reviewer', row: r },
+            unit: (await text('Reviewer', 'L' + r)) === 'count' ? 'count' : 'rupees',
+            detail: await text('Reviewer', 'K' + r),
+          });
+      }
+      const st = await text('Reviewer', 'H' + r);
+      const rem = await text('Reviewer', 'I' + r);
+      if (id && ((st && st !== 'Open') || rem))
+        answers[id] = { s: st === 'Explained' || st === 'Accepted' ? st : 'Open', r: rem };
+    }
   issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'Check' ? -1 : 1));
   return {
     gstin: (await text('Basic', 'C6')).toUpperCase(),
     fy: await text('Basic', 'C7'),
     rows,
     issues,
+    answers,
+    workpapers,
+    extras,
     ok,
     fromFormulas: ev.evaluated,
     unavailable,
@@ -233,7 +302,15 @@ function tableHtml(rows: D9Row[], withTaxable: boolean) {
   return `<div style="overflow-x:auto"><table class="d9"><tr><th>Row</th><th>Description</th>${used.map(s => `<th class="r">${SRC_LABEL[s]}</th>`).join('')}<th class="r">To be filed − ${rows.some(r => r.vals.books) ? 'books / returns' : 'returns'}</th></tr>${body}</table></div>`;
 }
 
-export function dash9Html(d: Dash9) {
+/** every finding a reviewer should see: the Checks lines and what the three prior workpapers raise */
+export const allFindings = (d: Dash9) => [
+  ...findingsFromIssues(d.issues),
+  ...(d.workpapers ? findingsFromWorkpapers(d.workpapers) : []),
+];
+
+export function dash9Html(d: Dash9, kept: Dispositions = {}) {
+  // answers typed in the workbook win over the ones kept in the browser (`kept`)
+  const disp: Dispositions = { ...kept, ...d.answers };
   const fix = d.issues.filter(i => i.level === 'Check'),
     rev = d.issues.filter(i => i.level === 'Review');
   const row = (k: string) => d.rows.find(r => r.key === k);
@@ -260,12 +337,12 @@ export function dash9Html(d: Dash9) {
   const tab = (id: string, name: string, n = 0) =>
     `<button type="button" class="d9tab" data-d9="${id}">${name}${n ? ` <span class="d9n">${n}</span>` : ''}</button>`;
   const byArea = (a: D9Issue['area']) => d.issues.filter(i => i.area === a);
-  return `<div class="d9wrap"><h3 class="eyebrow" style="margin:6px 0 0">GSTR-9 summary · ${esc(d.gstin)} · FY ${esc(d.fy)}</h3>${calc}
-    <div class="d9tabs">${tab('ov', 'Overview')}${tab('rev', 'Revenue (Tables 4, 5)', byArea('Revenue').length)}${tab('itc', 'ITC (Tables 6, 7, 8)', byArea('ITC').length)}${tab('iss', 'All issues', d.issues.length)}</div>
+  return `<div class="d9wrap" data-gstin="${esc(d.gstin)}" data-fy="${esc(d.fy)}"><h3 class="eyebrow" style="margin:6px 0 0">GSTR-9 summary · ${esc(d.gstin)} · FY ${esc(d.fy)}</h3>${calc}
+    <div class="d9tabs">${tab('ov', 'Overview')}${tab('rev', 'Revenue (Tables 4, 5)', byArea('Revenue').length)}${tab('itc', 'ITC (Tables 6, 7, 8)', byArea('ITC').length)}${tab('iss', 'Reviewer summary', allFindings(d).filter(f => f.severity !== 'info').length)}</div>
     <div class="d9view" data-d9v="ov"><div class="kpis">
       ${tile('Fix', String(fix.length), 'checks that fail', fix.length ? 'bad' : 'ok')}${tile('To explain', String(rev.length), 'review lines', rev.length ? 'warn' : 'ok')}${tile('Passed', String(d.ok), 'checks', 'ok')}
       ${tile('Taxable, tax payable (4N)', t('4N', false), `tax ${t('4N', true)}`, 'tot')}${tile('ITC availed (6A) / net available (7J)', t('6A', true), `net ${t('7J', true)}`, 'tot')}${tile('6J: classified ITC vs 3B', t('6J', true), 'should be nil', Math.abs(row('6J')?.vals.final?.tax ?? 0) >= 1 ? 'bad' : 'ok')}
-      </div><p class="muted">Every line is a warning: nothing here stops the JSON.</p>${issueList(d.issues.slice(0, 5))}${d.issues.length > 5 ? '<p class="muted">More in All issues.</p>' : ''}</div>
+      </div><p class="muted">Every line is a warning: nothing here stops the JSON.</p>${issueList(d.issues.slice(0, 5))}${d.issues.length > 5 ? '<p class="muted">More in the Reviewer summary.</p>' : ''}</div>
     <div class="d9view" data-d9v="rev" hidden>${tableHtml(
       d.rows.filter(r => /^[45]/.test(r.key)),
       true,
@@ -274,15 +351,26 @@ export function dash9Html(d: Dash9) {
       d.rows.filter(r => /^[678]/.test(r.key)),
       false,
     )}<h4>ITC issues</h4>${issueList(byArea('ITC'))}</div>
-    <div class="d9view" data-d9v="iss" hidden>${issueList(d.issues)}<ul class="dash-list">${statusLine('ok', `${d.ok} checks passed`)}</ul></div></div>`;
+    <div class="d9view" data-d9v="iss" hidden>${reviewerHtml(allFindings(d), disp, d.ok)}</div></div>`;
 }
 
 /** switch between the views of a rendered dashboard */
-export function wireDash9(root: HTMLElement) {
+export interface ReviewStore {
+  load(gstin: string, fy: string): Dispositions;
+  save(gstin: string, fy: string, d: Dispositions): void;
+}
+export function wireDash9(root: HTMLElement, store?: ReviewStore) {
   const show = (id: string) => {
     root.querySelectorAll<HTMLElement>('.d9view').forEach(v => (v.hidden = v.dataset.d9v !== id));
     root.querySelectorAll<HTMLElement>('.d9tab').forEach(b => b.classList.toggle('on', b.dataset.d9 === id));
   };
   root.querySelectorAll<HTMLElement>('.d9tab').forEach(b => (b.onclick = () => show(b.dataset.d9!)));
+  const w = root.querySelector<HTMLElement>('.d9wrap');
+  if (w) {
+    const g = w.dataset.gstin ?? '',
+      f = w.dataset.fy ?? '';
+    const mine = store?.load(g, f) ?? {};
+    wireReviewer(root, mine, d => store?.save(g, f, d));
+  }
   show('ov');
 }

@@ -92,6 +92,7 @@ export async function workpaperCells(files: InFile[], warns: Warn[]): Promise<{ 
         put('rev_g1', v('Turnover as per GSTR-1', 1), `${sh}: Turnover as per GSTR-1`);
         put('rev_g1tax', v('Turnover as per GSTR-1', 2), `${sh}: Turnover as per GSTR-1, tax`);
         put('rev_3b', v('Turnover as per GSTR-3B', 1), `${sh}: Turnover as per GSTR-3B`);
+        put('liab_3b', v('Turnover as per GSTR-3B', 2), `${sh}: Turnover as per GSTR-3B, tax`);
         put('rev_unx1', v('Unexplained (books to GSTR-1)', 1), `${sh}: Unexplained (books to GSTR-1)`);
         put('rev_unx2', v('Unexplained (GSTR-1 to 3B)', 1), `${sh}: Unexplained (GSTR-1 to 3B)`);
       } else {
@@ -108,6 +109,10 @@ export async function workpaperCells(files: InFile[], warns: Warn[]): Promise<{ 
         const itc = blk('Input tax credit'),
           liab = blk('Tax payable'),
           cash = blk('Electronic cash ledger');
+        const mv = (label: string) => findRow(rows, label);
+        const outNet = mv('Output tax, net of credit notes');
+        put('liab_books', outNet ? num(outNet[1]) : null, 'Summary: Output tax, net of credit notes, books');
+        put('liab_portal', outNet ? num(outNet[2]) : null, 'Summary: Output tax, net of credit notes, portal');
         put('flow_itc_books', itc ? num(itc[1]) : null, 'Summary: Input tax credit, as per books');
         put('flow_itc_portal', itc ? num(itc[4]) : null, 'Summary: Input tax credit, as per portal');
         put('flow_itc_unx', itc ? num(itc[5]) : null, 'Summary: Input tax credit, not explained');
