@@ -23,7 +23,17 @@ import {
   bucketOf,
   BLOCKS,
 } from '../../engine/ledgers/types';
-import { accountsOf, guessAccount, isGstName, parseBooks } from '../../engine/parse/flowbooks';
+import {
+  MANUAL_FIELDS,
+  accountsOf,
+  guessAccount,
+  isGstName,
+  layoutOf,
+  manualLayoutOf,
+  parseBooks,
+  type ManualField,
+  type ManualLayout,
+} from '../../engine/parse/flowbooks';
 import { ymOfDate } from '../../engine/parse/portalledgers';
 import {
   AccMapEntry,
@@ -60,7 +70,7 @@ import {
   MsUi,
   num,
 } from '../../ui/multiselect';
-import { esc, fyShift, inrDash, keepScroll, nowTxt, r2, store } from '../../lib/util';
+import { esc, fyShift, inrDash, keepScroll, nowTxt, r2, store, txt } from '../../lib/util';
 
 const fmt = inrDash;
 import { FLOW_GUIDE } from './guide';
@@ -98,6 +108,9 @@ export interface Ctx {
   settings?: () => Settings;
 }
 
+/** one row of a table file as the mapper shows it */
+type CellRow = (string | number | boolean | Date | null | undefined)[];
+
 export class FlowTab {
   private acc: Record<string, AccState> = {};
   private st: State = { ov: {}, bal: { books: {}, portal: {} }, audit: [], jed: { edits: {}, manual: [] } };
@@ -107,6 +120,11 @@ export class FlowTab {
   private showAll = false;
   private editing = '';
   private confirmAll = false;
+  private mapOpen = '';
+  private mapRows: CellRow[] = [];
+  private mapHead = 0;
+  private mapCol: Partial<Record<ManualField, number>> = {};
+  private mapErr = '';
   private stale: { id: string; o: LineOverride }[] = [];
   private carryReport = '';
   private lineSel = new Set<string>();
@@ -472,6 +490,143 @@ export class FlowTab {
   }
 
   // ---------- 2. books accounts
+  /** the mapper's starting point: the person's own mapping, else the automatic reading of the same headers, else nothing */
+  private seedMap(f: InFile, rows: unknown[][]) {
+    this.mapRows = rows as CellRow[];
+    this.mapErr = '';
+    const lay =
+      f.bookLayout ??
+      (() => {
+        const a = layoutOf(rows);
+        if (!a) return undefined;
+        const col: Partial<Record<ManualField, number>> = {};
+        for (const k of MANUAL_FIELDS) if (a.col[k] !== undefined && a.col[k] >= 0) col[k] = a.col[k];
+        return { header: a.header, col };
+      })();
+    this.mapHead = lay?.header ?? 0;
+    this.mapCol = { ...(lay?.col ?? {}) };
+    this.mapOpen = f.name;
+  }
+
+  /** the column mapper for one books file: heading row, then the column of each field, from the file's own header row */
+  private mapperHtml(): string {
+    if (!this.mapOpen) return '';
+    const f = this.ctx().files.find(x => x.name === this.mapOpen);
+    if (!f || !this.mapRows.length) return '';
+    const letter = (j: number) => (j < 26 ? String.fromCharCode(65 + j) : `A${String.fromCharCode(65 + j - 26)}`);
+    const heads = this.mapRows[this.mapHead] || [];
+    const colOpts = (sel: number | undefined) =>
+      `<option value="">— none —</option>` +
+      heads
+        .map((h, j) => ({ j, h: txt(h) }))
+        .filter(x => x.h)
+        .map(x => `<option value="${x.j}" ${sel === x.j ? 'selected' : ''}>${letter(x.j)}: ${esc(x.h)}</option>`)
+        .join('');
+    const label: Partial<Record<ManualField, string>> = {
+      date: 'Date',
+      account: 'Ledger / account name',
+      debit: 'Debit',
+      credit: 'Credit',
+      amount: 'Amount (one column; negative = debit)',
+      vchType: 'Voucher type',
+      vchNo: 'Voucher no',
+      party: 'Party / supplier',
+      narration: 'Narration',
+      ref: 'Supplier invoice no (reference)',
+    };
+    const rowOpts = this.mapRows
+      .slice(0, 40)
+      .map(
+        (r, i) =>
+          `<option value="${i}" ${i === this.mapHead ? 'selected' : ''}>Row ${i + 1}: ${esc(r.map(txt).filter(Boolean).slice(0, 5).join(' · ') || '(blank)')}</option>`,
+      )
+      .join('');
+    const ok = !!manualLayoutOf({ header: this.mapHead, col: this.mapCol });
+    const fields = MANUAL_FIELDS.filter(k => label[k])
+      .map(
+        k =>
+          `<tr><td>${esc(label[k] ?? k)}${k === 'date' || k === 'account' ? ' <span class="muted">(needed)</span>' : ''}</td><td><select data-mapcol="${k}" style="min-width:260px">${colOpts(this.mapCol[k])}</select></td></tr>`,
+      )
+      .join('');
+    return `<div class="gaps" id="flMap" style="border:1px solid var(--line-2);border-radius:8px;padding:12px;margin:0 0 12px">
+      <b>Map the columns of ${esc(f.name)}</b> <span class="muted">Pick the heading row, then the column that holds each field. Needed: date, ledger name, and either debit and credit or one amount column.</span>
+      <div style="margin:8px 0"><label>Heading row <select data-maphead>${rowOpts}</select></label></div>
+      <table class="fl"><tr><th>Field</th><th>Column in this file</th></tr>${fields}</table>
+      <div style="margin-top:10px"><button class="small" data-mapapply ${ok ? '' : 'disabled'}>Read the file with these columns</button> <button class="small ghost" data-mapreset>Back to automatic</button> <button class="link" data-mapcancel>cancel</button>
+      ${ok ? '' : '<span class="warn-warn"> Pick date, ledger name, and debit and credit (or amount).</span>'}${this.mapErr ? `<div class="warn-error">${esc(this.mapErr)}</div>` : ''}</div></div>`;
+  }
+
+  private bindMapper(box: HTMLElement) {
+    box.querySelectorAll<HTMLElement>('button[data-mapnew]').forEach(
+      (el: HTMLElement) =>
+        (el.onclick = async () => {
+          const f = this.ctx().files.find(x => x.name === el.dataset.mapnew);
+          if (!f?.bytes) return;
+          this.seedMap(f, (await readTable(f.name, f.bytes))[0]?.rows ?? []);
+          this.refresh();
+        }),
+    );
+    box.querySelectorAll<HTMLElement>('button[data-map]').forEach(
+      (el: HTMLElement) =>
+        (el.onclick = async () => {
+          const f = this.ctx().files.find(x => x.name === el.dataset.map);
+          if (!f?.bytes) return;
+          const sheets = await readTable(f.name, f.bytes);
+          this.seedMap(f, sheets[0]?.rows ?? []);
+          this.refresh();
+        }),
+    );
+    const mapEl = box.querySelector('#flMap');
+    if (!mapEl) return;
+    (mapEl.querySelector('select[data-maphead]') as HTMLSelectElement).onchange = e => {
+      this.mapHead = Number((e.target as HTMLSelectElement).value);
+      this.mapCol = {};
+      this.refresh();
+    };
+    mapEl.querySelectorAll<HTMLSelectElement>('select[data-mapcol]').forEach(
+      (el: HTMLSelectElement) =>
+        (el.onchange = () => {
+          const v = el.value;
+          if (v === '') delete this.mapCol[el.dataset.mapcol as ManualField];
+          else this.mapCol[el.dataset.mapcol as ManualField] = Number(v);
+          this.refresh();
+        }),
+    );
+    (mapEl.querySelector('button[data-mapcancel]') as HTMLButtonElement).onclick = () => {
+      this.mapOpen = '';
+      this.refresh();
+    };
+    (mapEl.querySelector('button[data-mapreset]') as HTMLButtonElement).onclick = () => {
+      const f = this.ctx().files.find(x => x.name === this.mapOpen);
+      if (f) {
+        delete f.bookLayout;
+        try {
+          f.books = parseBooks(f.name, this.mapRows);
+        } catch (e) {
+          this.mapErr = e instanceof Error ? e.message : String(e);
+        }
+      }
+      if (!this.mapErr) this.mapOpen = '';
+      this.onFilesChanged();
+    };
+    (mapEl.querySelector('button[data-mapapply]') as HTMLButtonElement).onclick = () => {
+      const f = this.ctx().files.find(x => x.name === this.mapOpen);
+      const layout: ManualLayout = { header: this.mapHead, col: { ...this.mapCol } };
+      if (!f || !manualLayoutOf(layout)) return;
+      try {
+        f.books = parseBooks(f.name, this.mapRows, f.books?.format === 'ledger' ? f.books.ledger : undefined, layout);
+        f.bookLayout = layout;
+        f.note = `Columns mapped by you · ${f.books.lines.length} lines`;
+        this.mapOpen = '';
+        this.mapErr = '';
+        this.onFilesChanged();
+      } catch (e) {
+        this.mapErr = e instanceof Error ? e.message : String(e);
+        this.refresh();
+      }
+    };
+  }
+
   private renderBooks(books: BookFile[], accs: ReturnType<typeof accountsOf>, regs: InFile[]) {
     const shown = accs.filter(a => this.showAll || a.gst || (this.acc[a.name] && this.acc[a.name].type !== 'ignore'));
     const hidden = accs.length - shown.length;
@@ -494,15 +649,16 @@ export class FlowTab {
     const files = books
       .map(
         b =>
-          `<li><b>${esc(b.name)}</b>: ${b.format === 'tally-dump' ? 'Tally voucher dump' : b.format === 'zoho-gl' ? 'Zoho detailed general ledger' : `single ledger <input data-lname="${esc(b.name)}" value="${esc(b.ledger)}" style="min-width:0;width:220px;padding:4px 8px;font-size:13px"/>${b.opening !== undefined ? ` · opening ${fmt(b.opening)}` : ''}${b.closing !== undefined ? ` · closing ${fmt(b.closing)}` : ''}`}, ${b.lines.length} lines${b.skipped.map(x => ` · <span class="warn-info">${x.count} line(s) left out: ${esc(x.reason)}</span>`).join('')}${b.problems.map(p => ` · <span class="warn-warn">${esc(p)}</span>`).join('')}</li>`,
+          `<li><b>${esc(b.name)}</b>: ${b.format === 'tally-dump' ? 'Tally voucher dump' : b.format === 'zoho-gl' ? 'Zoho detailed general ledger' : `single ledger <input data-lname="${esc(b.name)}" value="${esc(b.ledger)}" style="min-width:0;width:220px;padding:4px 8px;font-size:13px"/>${b.opening !== undefined ? ` · opening ${fmt(b.opening)}` : ''}${b.closing !== undefined ? ` · closing ${fmt(b.closing)}` : ''}`}, ${b.lines.length} lines${b.skipped.map(x => ` · <span class="warn-info">${x.count} line(s) left out: ${esc(x.reason)}</span>`).join('')}${b.problems.map(p => ` · <span class="warn-warn">${esc(p)}</span>`).join('')} · <button class="link" data-map="${esc(b.name)}">${this.ctx().files.find(x => x.name === b.name)?.bookLayout ? 'change columns' : 'map columns'}</button></li>`,
       )
       .join('');
     $('flBooks').innerHTML =
       (books.length
         ? `<ul class="warns" style="margin:0 0 12px">${files}</ul>`
         : '<p class="muted">No books ledgers yet. Add GST ledgers or a GL dump under Add files.</p>') +
+      this.mapperHtml() +
       (regs.length
-        ? `<p class="muted">Read as registers (column mapping in the other tabs): ${regs.map(f => `${esc(f.name)} <button class="link" data-asbooks="${esc(f.name)}">read as a books ledger</button>`).join(' · ')}</p>`
+        ? `<p class="muted">Read as registers (column mapping in the other tabs): ${regs.map(f => `${esc(f.name)} <button class="link" data-asbooks="${esc(f.name)}">read as a books ledger</button> <button class="link" data-mapnew="${esc(f.name)}">map its columns</button>`).join(' · ')}</p>`
         : '') +
       (shown.length
         ? `<div class="row" style="justify-content:space-between;margin:8px 0"><span class="muted">${unconf.length ? `${unconf.length} account(s) to confirm. ` : 'All accounts confirmed. '}Rate-wise ledgers (e.g. Output CGST 6%, 9%) are added up under their tax head.</span>
@@ -510,7 +666,8 @@ export class FlowTab {
         <div class="tablewrap"><table class="fl sup"><tr><th>Account</th><th class="r">Lines</th><th class="r">Debit</th><th class="r">Credit</th><th>What it is</th><th>Tax head</th><th></th></tr>${rows}</table></div>`
         : '') +
       this.guide(['tally', 'zoho', 'other'], 'How to export the GST ledgers from Tally, Zoho and others');
-    const box = $('flBooks');
+    const box = $('flBooks') as HTMLElement;
+    this.bindMapper(box);
     const setAcc = (name: string, patch: Partial<AccState>) => {
       this.confirmAll = false;
       const old = this.acc[name] || { type: 'ignore', head: '' },
@@ -594,7 +751,10 @@ export class FlowTab {
             f.note = `Ledger: ${f.books.ledger || f.books.format} · ${f.books.lines.length} lines`;
             this.onFilesChanged();
           } catch (e: any) {
-            alertBox(box, e.message);
+            // the automatic reading does not know these headers: open the mapper on this file instead
+            this.seedMap(f, (await readTable(f.name, f.bytes))[0]?.rows ?? []);
+            this.mapErr = e.message;
+            this.refresh();
           }
         }),
     );
