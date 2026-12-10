@@ -513,3 +513,20 @@ test('purchases: no register, the books are built from a ledger dump and an acco
   await sel.selectOption('ignore');
   await expect(page.locator('.cs-list tr', { hasText: 'ledger-role' }).first()).toBeVisible();
 });
+
+test('purchases: books and 2B at a glance, with totals, a supplier breakup and a month filter', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  const card = page.locator('#sumCard');
+  await expect(card).toContainText('Books and GSTR-2B at a glance', { timeout: 30_000 });
+  await expect(card.locator('#sumTotals')).toContainText('Total tax');
+  await expect(card.locator('#sumSuppliers tr')).not.toHaveCount(1);
+  const whole = await card.locator('#sumTotals tr').nth(1).innerText();
+  await page.locator('#pcMonth').selectOption({ index: 1 });
+  await expect(page.locator('#sumCard h3')).toContainText('·');
+  expect(await page.locator('#sumTotals tr').nth(1).innerText()).not.toBe(whole);
+});

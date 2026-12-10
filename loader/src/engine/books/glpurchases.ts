@@ -101,6 +101,8 @@ export interface GlVoucher {
   blocked: boolean;
   asset: boolean;
   narration: string;
+  /** the cost accounts of the voucher (the non-GST accounts on the debit side) and their amounts, for a breakup by ledger */
+  costs: { account: string; amount: number }[];
 }
 /** every ledger of the dump with the role the tool gives it */
 export interface GlLedger {
@@ -248,6 +250,7 @@ export function purchasesFromGl(
       blocked: false,
       asset: false,
       narration: ls.find(l => l.narration)?.narration ?? '',
+      costs: [],
     };
     out.list.push(v);
     const skip = (reason: string, outcome: VOutcome = 'skip') => {
@@ -314,6 +317,7 @@ export function purchasesFromGl(
     const rolesOf = (acc: string) => roles[acc] ?? roleOf(acc, ls.find(x => x.account === acc)?.accGroup ?? '').role;
     const blocked = dec === 'blocked' || costLedgers.some(l => rolesOf(l.account) === 'blocked');
     const asset = costLedgers.some(l => rolesOf(l.account) === 'asset');
+    v.costs = costLedgers.map(l => ({ account: l.account, amount: r2(sign > 0 ? l.dr : l.cr) * sign }));
     v.rcm = rcm;
     v.blocked = blocked;
     v.asset = asset;

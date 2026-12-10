@@ -97,7 +97,7 @@ export async function loadPurchases(
   return {
     parsed: { bookRows, rows2b, registers: previews, twoBFiles: twoB.length, glBooks, master },
     registers: previews,
-    twoB: { files: twoB.length, rows: rows2b.length, months: new Set(rows2b.map(r => String(r[2] ?? ''))).size },
+    twoB: { files: twoB.length, rows: rows2b.length, months: new Set(rows2b.map(r => String(r[8] ?? ''))).size },
     problems,
     warnings: warns.map(w => (typeof w === 'string' ? w : String((w as { msg?: string }).msg ?? JSON.stringify(w)))),
   };
