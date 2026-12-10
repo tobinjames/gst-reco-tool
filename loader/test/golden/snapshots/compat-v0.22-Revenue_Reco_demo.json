@@ -1,0 +1,457 @@
+{
+ "recognised": "Revenue_Reco_demo.xlsx | Revenue workbook |  |  |  | Revenue reconciliation workbook: your reasons are read back",
+ "tab": null,
+ "savedKeys": [],
+ "savedFiles": [],
+ "savedState": null,
+ "reasonsReadBack": [
+  {
+   "id": "B|N|CN1001~",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS1225~",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0303~R|I|SAL0303",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "~R|I|PY0999",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "~R|I|X77",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0901~R|I|SAL0901",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS0425~",
+   "reason": "",
+   "b2c": "Apr-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|B2CS|042025|32/18/OE|SUM|32",
+   "reason": "",
+   "b2c": "Apr-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS0525~",
+   "reason": "",
+   "b2c": "May-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|B2CS|052025|32/18/OE|SUM|32",
+   "reason": "",
+   "b2c": "May-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS0625~",
+   "reason": "",
+   "b2c": "Jun-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|B2CS|062025|32/18/OE|SUM|32",
+   "reason": "",
+   "b2c": "Jun-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS0725~",
+   "reason": "",
+   "b2c": "Jul-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|B2CS|072025|32/18/OE|SUM|32",
+   "reason": "",
+   "b2c": "Jul-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS0825~",
+   "reason": "",
+   "b2c": "Aug-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|B2CS|082025|32/18/OE|SUM|32",
+   "reason": "",
+   "b2c": "Aug-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS0925~",
+   "reason": "",
+   "b2c": "Sep-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|B2CS|092025|32/18/OE|SUM|32",
+   "reason": "",
+   "b2c": "Sep-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS1025~",
+   "reason": "",
+   "b2c": "Oct-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|B2CS|102025|32/18/OE|SUM|32",
+   "reason": "",
+   "b2c": "Oct-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS1125~",
+   "reason": "",
+   "b2c": "Nov-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|B2CS|112025|32/18/OE|SUM|32",
+   "reason": "",
+   "b2c": "Nov-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|B2CS|122025|32/18/OE|SUM|32",
+   "reason": "",
+   "b2c": "Dec-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS0126~",
+   "reason": "",
+   "b2c": "Jan-26",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS0226~",
+   "reason": "",
+   "b2c": "Feb-26",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|B2CS|022026|32/18/OE|SUM|32",
+   "reason": "",
+   "b2c": "Feb-26",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|CS0326~",
+   "reason": "",
+   "b2c": "Mar-26",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|B2CS|032026|32/18/OE|SUM|32",
+   "reason": "",
+   "b2c": "Mar-26",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|EX0601~",
+   "reason": "",
+   "b2c": "Jun-25",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "G|NIL|062025|INTRAB2B|EXEMPT|",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|EX0301~",
+   "reason": "",
+   "b2c": "Mar-26",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL1103~",
+   "reason": "Cancelled invoice",
+   "b2c": "",
+   "remark": "cancelled, not reported",
+   "revNote": "Agreed to credit note",
+   "revBy": "AB 03-12-2026"
+  },
+  {
+   "id": "B|I|SAL0401~R|I|SAL0401",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0402~R|I|SAL0402",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0501~R|I|SAL0501",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0502~R|I|SAL0502",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0601~R|I|SAL0601",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0602~R|I|SAL0602",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0701~R|I|SAL0701",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0702~R|I|SAL0702",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0703~R|I|SAL0703",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0801~R|I|SAL0801",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0802~R|I|SAL0802",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0902~R|I|SAL0902",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL1001~R|I|SAL1001",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL1002~R|I|SAL1002",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL1101~R|I|SAL1101",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL1102~R|I|SAL1102",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL1201~R|I|SAL1201",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL1202~R|I|SAL1202",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0101~R|I|SAL0101",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0102~R|I|SAL0102",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0201~R|I|SAL0201",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0202~R|I|SAL0202",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0301~R|I|SAL0301",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  },
+  {
+   "id": "B|I|SAL0302~R|I|SAL0302",
+   "reason": "",
+   "b2c": "",
+   "remark": "",
+   "revNote": "",
+   "revBy": ""
+  }
+ ]
+}
