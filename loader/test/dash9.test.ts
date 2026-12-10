@@ -138,3 +138,154 @@ assert.deepEqual(e4a.vals.books, { tx: 1100, tax: 0 });
 assert.equal(e.ok, 1, 'the Checks status formula is worked out too');
 assert.ok(dash9Html(e).includes('not been through Excel'));
 console.log('dash9 ok');
+
+// reviewer summary (findings from the Checks lines, answers kept apart from the workbook)
+{
+  const { findingsFromIssues, tally, tablesOf, sortFindings } = await import('../src/engine/review/findings');
+  const fs = sortFindings(findingsFromIssues(d.issues));
+  assert.deepEqual(
+    fs.map(f => [f.severity, f.form]),
+    [
+      ['must', '9'],
+      ['explain', '9'],
+      ['explain', '9'],
+    ],
+  );
+  assert.equal(fs[0].target.sheet, 'Checks');
+  assert.equal(fs[0].target.row, 6, 'the row of the Checks line');
+  assert.equal(findingsFromIssues(d.issues)[0].id, fs.find(f => f.title.startsWith('6J'))!.id, 'ids do not depend on order');
+  assert.ok(fs[0].id.startsWith('A-'));
+  assert.deepEqual(tablesOf('9C 7G - un-reconciled taxable turnover'), ['7G']);
+  assert.deepEqual(tablesOf('Table 13 more than next-FY GSTR-3B 4A (Apr-Oct)'), ['Table 13', '4A']);
+  assert.deepEqual(tally(fs, {}, '9'), { must: 1, explain: 2, info: 0, signed: 0 });
+  assert.deepEqual(tally(fs, { [fs[1].id]: { s: 'Explained', r: 'ok' } }, '9'), { must: 1, explain: 1, info: 0, signed: 1 });
+  assert.equal(tally(fs, {}, '9C').must, 0);
+  const h = dash9Html(d);
+  assert.ok(h.includes('Reviewer summary') && h.includes('data-fid="' + fs[0].id + '"'));
+}
+
+// answers on the Reviewer sheet are read back by id
+{
+  const { findingsFromIssues } = await import('../src/engine/review/findings');
+  const id = findingsFromIssues(d.issues)[0].id;
+  const rv: C[][] = [];
+  put(rv, 'J6', id);
+  put(rv, 'H6', 'Explained');
+  put(rv, 'I6', 'Booked in Jan');
+  put(rv, 'J7', 'A-zzz');
+  put(rv, 'H7', 'Open');
+  const b2 = await writeBook([
+    { name: 'Basic', rows: basic },
+    { name: M['4A'][0], rows: out },
+    { name: M['6J'][0], rows: itc },
+    { name: 'Checks', rows: checks },
+    { name: 'Reviewer', rows: rv },
+  ]);
+  const d2 = await readDash9(b2);
+  assert.deepEqual(d2.answers, { [id]: { s: 'Explained', r: 'Booked in Jan' } });
+  assert.deepEqual(d.answers, {}, 'an old workbook without the sheet has no answers');
+}
+
+// findings from the Workpapers sheet: coverage, differences, figures that should be nil
+{
+  const { findingsFromWorkpapers } = await import('../src/engine/review/findings');
+  const { allFindings } = await import('../src/engine/annual/dash9');
+  const W = (await import('../src/engine/annual/wprows.json')).default as Record<string, number>;
+  const wpRows: C[][] = [];
+  put(wpRows, 'F' + W.itc, 'ITC_Recon_x.xlsx · saved 2026-12-01');
+  put(wpRows, 'F' + W.rev, 'Not loaded');
+  put(wpRows, 'F' + W.flow, 'Flow_x.xlsx');
+  put(wpRows, 'B' + W.itc_avail, 1000);
+  put(wpRows, 'D' + W.itc_avail, -250);
+  put(wpRows, 'H' + W.itc_avail, 'Look at');
+  put(wpRows, 'B' + W.itc_books, 500);
+  put(wpRows, 'H' + W.itc_books, 'OK');
+  put(wpRows, 'B' + W.flow_liab_unx, 4200);
+  put(wpRows, 'B' + W.flow_fix, 2);
+  put(wpRows, 'B' + W.flow_cash_unx, 0);
+  put(wpRows, 'B' + W.liab_3b, 90000);
+  put(wpRows, 'B' + W.liab_books, 95000);
+  put(wpRows, 'D' + W.liab_books, -5000);
+  put(wpRows, 'H' + W.liab_books, 'Look at');
+  const b3 = await writeBook([
+    { name: 'Basic', rows: basic },
+    { name: M['4A'][0], rows: out },
+    { name: M['6J'][0], rows: itc },
+    { name: 'Checks', rows: checks },
+    { name: 'Workpapers', rows: wpRows },
+  ]);
+  const d3 = await readDash9(b3);
+  const f = findingsFromWorkpapers(d3.workpapers!);
+  const by = (id: string) => f.find(x => x.id === id);
+  assert.ok(
+    by('X-COV-rev') && !by('X-COV-itc') && !by('X-COV-flow'),
+    'only the workpaper that is not loaded is a coverage finding',
+  );
+  assert.equal(by('X-COV-rev')!.severity, 'info');
+  assert.equal(by('W-itc_avail')!.amount, -250);
+  assert.ok(!by('W-itc_books'), 'a line marked OK is not a finding');
+  assert.equal(by('W-flow_liab_unx')!.amount, 4200);
+  assert.equal(by('W-flow_fix')!.severity, 'must');
+  assert.ok(!by('W-flow_cash_unx'), 'nil is not a finding');
+  assert.equal(by('F-LIAB')!.amount, -5000, 'output tax in books vs 3B');
+  assert.equal(by('F-LIAB')!.target.sheet, 'Workpapers');
+  assert.ok(allFindings(d3).length > f.length, 'Checks lines and workpaper findings are one list');
+  assert.equal(d.workpapers, null, 'a workbook without the sheet has no workpaper findings');
+}
+
+// checks that live only on the Reviewer sheet, and the ones the Loader works out
+{
+  const { lateReturns, rateIssues } = await import('../src/engine/review/extras');
+  // monthly filer: April 2025 due 20 May; filed 25 May = 5 days late; May filed on time
+  const late = lateReturns([
+    { period: '042025', arnDate: '25/05/2025' },
+    { period: '052025', arnDate: '19/06/2025' },
+    { period: '122025', arnDate: '22/01/2026' },
+  ]);
+  assert.equal(late.value, 2);
+  assert.ok(late.detail.startsWith('Apr 2025: 5 days') && late.detail.includes('Dec 2025: 2 days'));
+  // a quarterly filer has until the 24th
+  assert.equal(lateReturns([{ period: '062025', arnDate: '24/07/2025' }]).value, 0);
+  const rates = rateIssues([
+    { family: 'B2B', num: 'A1', rate: 18, amt: [1000, 90, 90, 0, 0] },
+    { family: 'B2B', num: 'A2', rate: 18, amt: [1000, 0, 0, 120, 0] },
+    { family: 'B2B', num: 'A3', rate: 17, amt: [1000, 0, 0, 170, 0] },
+    { family: 'B2CS', num: '', rate: '5/12', amt: [1000, 0, 0, 999, 0] },
+    { family: 'NIL', num: '', rate: 0, amt: [500, 0, 0, 0, 0] },
+  ]);
+  assert.equal(rates.value, 2);
+  assert.ok(rates.detail.includes('B2B A2') && rates.detail.includes('not a GST rate'));
+  const rv: C[][] = [];
+  put(rv, 'J6', 'N-NEXTFY');
+  put(rv, 'B6', 'To explain');
+  put(rv, 'C6', 'GSTR-9');
+  put(rv, 'D6', 'Supplies reported next year');
+  put(rv, 'E6', 1234);
+  put(rv, 'M6', 'Revenue');
+  put(rv, 'J7', 'N-RATE');
+  put(rv, 'B7', 'To explain');
+  put(rv, 'E7', 3);
+  put(rv, 'K7', 'B2B A2: tax 120');
+  put(rv, 'L7', 'count');
+  put(rv, 'J8', 'N-9C-5A');
+  put(rv, 'B8', 'OK');
+  put(rv, 'J9', 'N-LATE3B');
+  put(rv, 'B9', 'Not computed');
+  const bx = await writeBook([
+    { name: 'Basic', rows: basic },
+    { name: M['4A'][0], rows: out },
+    { name: 'Checks', rows: checks },
+    { name: 'Reviewer', rows: rv },
+  ]);
+  const dx = await readDash9(bx);
+  assert.deepEqual(
+    dx.extras.map(f => [f.id, f.severity, f.amount, f.unit, f.source]),
+    [
+      ['N-NEXTFY', 'explain', 1234, 'rupees', 'Revenue'],
+      ['N-RATE', 'explain', 3, 'count', 'Annual'],
+    ],
+    'OK and Not computed rows are not findings',
+  );
+  assert.equal(dx.extras[1].detail, 'B2B A2: tax 120');
+  assert.deepEqual(d.extras, [], 'no Reviewer sheet, no extra findings');
+}

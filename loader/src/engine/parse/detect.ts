@@ -59,6 +59,7 @@ export function assess(f: InFile, reg?: RegInfo): Assessment {
     case 'GSTR-1':
     case 'GSTR-9 (portal)':
     case 'GSTR-9 8A (portal)':
+    case 'GSTR-9C (filed)':
       return A(f.kind, 'high', [`the contents are a ${f.kind} download (found by its fields, not by the file name)`]);
     case 'GSTR-3B':
       return f.gstin && f.period

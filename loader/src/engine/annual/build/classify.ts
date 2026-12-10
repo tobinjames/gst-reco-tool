@@ -14,6 +14,7 @@ import { parseCustomerList } from '../../sales/customers';
 import { PORTAL_LABEL } from '../../ledgers/types';
 import { isPortal9, processPortal9 } from '../../parse/portal9';
 import { isPortal8A, processPortal8A } from '../../parse/check8a';
+import { isGstr9c, processGstr9c } from '../../parse/portal9c';
 import { fyOfDate, fyOfPeriod, sha1 } from '../../../lib/util';
 import { Reader } from '../../../io/xlsx';
 import type { InFile, Kind } from '../../../types/files';
@@ -292,6 +293,10 @@ async function classifyInner(
     if (isPortal9(j)) {
       const p = processPortal9(j);
       return [{ name, kind: 'GSTR-9 (portal)', json: j, gstin: p.gstin, fy: p.fy }];
+    }
+    if (isGstr9c(j)) {
+      const p = processGstr9c(j);
+      return [{ name, kind: 'GSTR-9C (filed)', json: j as Record<string, unknown>, gstin: p.gstin, fy: p.fy }];
     }
     if (isPortal8A(j)) {
       const p = processPortal8A(j);
