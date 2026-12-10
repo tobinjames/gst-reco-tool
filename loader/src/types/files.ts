@@ -2,6 +2,7 @@
 // (annualwp, detect, pack, ...) do not import build.ts, which imports them.
 import type { ThreeB } from '../engine/parse/gstr3b';
 import type { LedgerInfo } from '../engine/books/glpurchases';
+import type { ManualLayout } from '../engine/parse/flowbooks';
 import type { BookFile, PortalLedger } from '../engine/ledgers/types';
 import type { SavedState } from '../case/state';
 
@@ -32,6 +33,8 @@ export interface InFile {
   note?: string;
   portal?: PortalLedger;
   books?: BookFile;
+  /** the column mapping the person gave this books file (heading row + column per field); absent = the automatic reading */
+  bookLayout?: ManualLayout;
   /** customer list (name + GSTIN), for the revenue reco */
   customers?: { name: string; gstin: string }[];
   /** ledger master (ledger, group, GSTIN): says which ledgers are suppliers and gives their GSTIN, for purchases built from a GL dump */
