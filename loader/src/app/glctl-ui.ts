@@ -114,7 +114,7 @@ const monLabel = (k: string) => `${MON3[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
 const needsReview = (l: VmLedger) => l.overridden || l.role === 'unmapped' || (l.gst !== 0 && l.role === 'ignore');
 
 /** `only` shows one part without the panel's own tab bar (the Ledger dump stage has its own sub-tabs); 'sum' = reconcile + vouchers */
-export type GlOnly = 'ledgers' | 'types' | 'sum';
+export type GlOnly = 'ledgers' | 'types' | 'sum' | 'reg';
 export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api, only?: GlOnly) {
   const st = states.get(id) || states.set(id, fresh()).get(id)!;
   const rerender = () => mountGlControl(host, id, vm, api, only);
@@ -128,6 +128,7 @@ export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api, 
   let body = '';
   if (only === 'ledgers') body = ledgersHtml();
   else if (only === 'types') body = typesHtml();
+  else if (only === 'reg') body = regHtml();
   else if (only === 'sum') body = reconHtml() + `<h3>Where every voucher went</h3>` + vouchersHtml();
   else if (st.part === 'ledgers') body = ledgersHtml();
   else if (st.part === 'types') body = typesHtml();
@@ -324,6 +325,38 @@ export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api, 
       <button class="small" data-vselall>Select all ${vs.length} listed</button></div></div>`;
   }
 
+  // ------------------------------------------------------------------ registers: the documents built from the dump
+  /** vouchers that became a document (invoice, debit/credit note, to-look-at invoice) */
+  function madeDoc(v: VmVoucher) {
+    return ['invoice', 'review', 'debit', 'credit'].includes(v.outcome);
+  }
+  function regRows() {
+    const q = st.vQ.trim().toLowerCase();
+    return vm.vouchers
+      .filter(madeDoc)
+      .filter(v => !q || `${v.vchType} ${v.vchNo} ${v.party} ${v.narration}`.toLowerCase().includes(q))
+      .sort((a, b) => ym(a.date).localeCompare(ym(b.date)) || a.date.localeCompare(b.date));
+  }
+  function regHtml() {
+    const rs = regRows();
+    const pages = Math.max(1, Math.ceil(rs.length / PAGE));
+    st.vPage = Math.min(st.vPage, pages - 1);
+    const doc = vm.noun === 'sales' ? 'Sales' : 'Purchase';
+    const dec = (v: VmVoucher) =>
+      `<select class="small" data-rdec="${esc(v.key)}"><option value="">${esc(outById.get(v.outcome)?.label || 'Automatic')} (as read)</option>${vm.decisions.map(d => `<option value="${esc(d.id)}">${esc(d.label)}</option>`).join('')}</select>`;
+    const rows = rs
+      .slice(st.vPage * PAGE, (st.vPage + 1) * PAGE)
+      .map(
+        v =>
+          `<tr><td style="white-space:nowrap">${esc(v.date)}</td><td>${esc(`${v.vchType} ${v.vchNo}`)}</td><td>${esc(v.party || '–')}</td>${num(v.taxable)}${num(v.tax)}<td><span class="pill ${outById.get(v.outcome)?.cls || 'grey'}">${esc(v.reason)}</span></td><td>${dec(v)}</td></tr>`,
+      )
+      .join('');
+    return `<div class="muted">The ${doc.toLowerCase()} register the tool built from the dump: one line per document. Change what a voucher becomes in the last column; it applies to that voucher only and is saved in the workpaper.</div>
+      <div class="gl-bar"><input data-vq placeholder="Search voucher, party, narration" value="${esc(st.vQ)}"> <span class="muted">${rs.length} documents</span> <button class="small" data-rxls>Download ${doc.toLowerCase()} register (Excel)</button></div>
+      <table class="glt"><tr><th>Date</th><th>Voucher</th><th>${vm.noun === 'sales' ? 'Customer' : 'Supplier'}</th><th class="gln">Value</th><th class="gln">GST</th><th>What it is</th><th>Change</th></tr>${rows || '<tr><td colspan="7" class="muted">No documents built from this dump.</td></tr>'}</table>
+      ${pager('v', rs.length, pages, st.vPage)}`;
+  }
+
   // ------------------------------------------------------------------ 4 reconcile
   function reconHtml() {
     const rows = vm.recon
@@ -413,6 +446,25 @@ export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api, 
           l.why,
           l.overridden ? 'yes' : '',
         ]),
+      ]),
+    );
+    on('[data-rdec]', 'change', (_, el) => {
+      const sel2 = el as HTMLSelectElement;
+      api.setVoucher([sel2.dataset.rdec!], sel2.value || null);
+    });
+    on('[data-rxls]', 'click', () =>
+      download(`${vm.noun === 'sales' ? 'Sales' : 'Purchase'}_register_from_GL.xlsx`, 'Register', [
+        [
+          'Date',
+          'Voucher type',
+          'Voucher no',
+          vm.noun === 'sales' ? 'Customer' : 'Supplier',
+          'Value',
+          'GST',
+          'What became of it',
+          'Narration',
+        ],
+        ...regRows().map(v => [v.date, v.vchType, v.vchNo, v.party, v.taxable, v.tax, v.reason, v.narration]),
       ]),
     );
     // voucher types, period

@@ -1,7 +1,7 @@
 // The "Ledger dump" stage: one step, shared by Input Reco, GST ledger flow and Revenue reco, where the books dump
 // (Tally / Zoho GL) is set up: file layout, ledger roles, voucher types, and what the dump became.
 // Sub-tabs A–D here; the choices are the same saved ones the old panels used (glshared), so a change here changes all tabs.
-import { esc } from '../lib/util';
+import { esc, inr, r2 } from '../lib/util';
 import type { InFile } from '../engine/annual/build';
 import { readTable } from '../engine/parse/register';
 import {
@@ -29,12 +29,14 @@ export interface DumpDeps {
   changed: () => void;
 }
 
-type Sub = 'file' | 'ledgers' | 'types' | 'sum';
+type Sub = 'file' | 'ledgers' | 'types' | 'sum' | 'sup' | 'reg';
 const SUBS: [Sub, string][] = [
   ['file', 'A · File & layout'],
   ['ledgers', 'B · Ledgers & roles'],
   ['types', 'C · Voucher types'],
   ['sum', 'D · Summary'],
+  ['sup', 'E · Suppliers found'],
+  ['reg', 'F · Registers'],
 ];
 
 export class DumpStage {
@@ -67,9 +69,10 @@ export class DumpStage {
     if (!dumps.length)
       body = '<p class="muted">No ledger dump loaded. Add the Tally or Zoho GL dump under Add files, then come back here.</p>';
     else if (this.sub === 'file') body = this.fileHtml(dumps);
+    else if (this.sub === 'sup') body = this.suppliersHtml();
     else body = '<div id="dumpGl"></div>';
     this.host.innerHTML = `<div class="dump-sub" role="tablist">${SUBS.map(([s, l]) => tab(s, l)).join('')}</div>
-      ${this.sub !== 'file' && dumps.length ? this.modeHtml() : ''}<div class="dump-body">${body}</div>`;
+      ${this.sub !== 'file' && this.sub !== 'sup' && dumps.length ? this.modeHtml() : ''}<div class="dump-body">${body}</div>`;
     this.host.querySelectorAll<HTMLElement>('button[data-sub]').forEach(b =>
       b.addEventListener('click', () => {
         this.sub = b.dataset.sub as Sub;
@@ -84,7 +87,7 @@ export class DumpStage {
     );
     if (!dumps.length) return;
     if (this.sub === 'file') this.bindFile();
-    else this.mountGl();
+    else if (this.sub !== 'sup') this.mountGl();
   }
 
   private modeHtml() {
@@ -102,7 +105,7 @@ export class DumpStage {
       books: this.dumps().map(f => f.books!),
       master: this.d.files().flatMap(f => f.master ?? []),
     };
-    const only = this.sub === 'ledgers' ? 'ledgers' : this.sub === 'types' ? 'types' : 'sum';
+    const only = this.sub === 'ledgers' ? 'ledgers' : this.sub === 'types' ? 'types' : this.sub === 'reg' ? 'reg' : 'sum';
     mountGlControl(
       host,
       `stage-${this.mode}`,
@@ -110,6 +113,37 @@ export class DumpStage {
       glApi(src, () => this.d.changed()),
       only,
     );
+  }
+
+  // ---------------------------------------------------------------- E: suppliers found in the dump
+  private suppliersHtml() {
+    const src = {
+      gstin: this.d.gstin(),
+      fy: this.d.fy(),
+      books: this.dumps().map(f => f.books!),
+      master: this.d.files().flatMap(f => f.master ?? []),
+    };
+    const vm = glVm(src, 'purchase');
+    const gst = new Map(src.master.map(m => [m.name, m.gstin || '']));
+    const by = new Map<string, { n: number; tax: number; gstin: string }>();
+    for (const v of vm.vouchers.filter(v => ['invoice', 'review', 'debit'].includes(v.outcome) && v.party)) {
+      const r = by.get(v.party) ?? { n: 0, tax: 0, gstin: gst.get(v.party) || '' };
+      r.n++;
+      r.tax += v.tax;
+      by.set(v.party, r);
+    }
+    const asSupplier = vm.ledgers.filter(l => l.role === 'supplier' && !by.has(l.name));
+    const rows = [...by.entries()]
+      .sort((a, b) => Number(!!a[1].gstin) - Number(!!b[1].gstin) || Math.abs(b[1].tax) - Math.abs(a[1].tax))
+      .map(
+        ([n, r]) =>
+          `<tr><td>${esc(n)}</td><td class="r">${r.n}</td><td class="r">${inr(r2(r.tax))}</td><td>${r.gstin ? esc(r.gstin) : '<span class="pill warn">none</span>'}</td></tr>`,
+      )
+      .join('');
+    const noGstin = [...by.values()].filter(r => !r.gstin).length;
+    return `<p class="muted">Every party on a voucher with input GST, and every ledger you marked as a supplier. The ones without a GSTIN are matched to 2B by name, or marked unregistered, on the supplier list of Input Reco.</p>
+      <p><b>${by.size}</b> suppliers on invoices · <b>${noGstin}</b> without a GSTIN${asSupplier.length ? ` · <b>${asSupplier.length}</b> more ledgers marked as supplier with no invoice` : ''}</p>
+      <div class="tablewrap"><table class="fl"><tr><th>Supplier (books)</th><th class="r">Documents</th><th class="r">GST</th><th>GSTIN</th></tr>${rows || '<tr><td colspan="4" class="muted">No suppliers found: no voucher with input GST.</td></tr>'}</table></div>`;
   }
 
   // ---------------------------------------------------------------- A: file and layout
