@@ -102,6 +102,8 @@ export const salesRows = (name: string, bytes: Uint8Array, fy: string, over?: Re
 /** everything the mapping screen shows about a register file */
 export interface RegPreview {
   name: string;
+  /** what the file is: a register of purchases or sales, or a chart of accounts */
+  kind: RegKind | 'chart';
   sig: string;
   sheets: string[];
   sheet: number;
@@ -149,6 +151,7 @@ export async function registerPreview(
   const d = defaultsOf(r, fy, over);
   return {
     name,
+    kind: as,
     sig: registerSig(as, sheets, as),
     sheets: sheets.map(x => x.name),
     sheet: r.sheet,

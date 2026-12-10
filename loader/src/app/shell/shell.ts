@@ -41,6 +41,7 @@ import { deriveSales } from '../../engine/sales/section';
 import { deriveLedgers } from '../../engine/ledgers/section';
 import { hashOf } from '../../lib/hash';
 import { loadPurchases } from '../purchases/load';
+import { sourceHtml } from '../purchases/ledger';
 import { applyMapChange, mappingHtml, type MapChange, type TwoBInfo } from '../purchases/mapping';
 import type { RegPreview } from '../../engine/parse/regrows';
 import { purchasesDef } from '../purchases/def';
@@ -430,6 +431,7 @@ function renderBody(id: SectionKey) {
   const st = S.sec[id];
   main.innerHTML =
     S.runs[id].html(c, st.result, st.ui, st.loaded?.problems ?? [], st.loaded?.warnings ?? []) +
+    (id === 'purchases' ? sourceHtml(c) : '') +
     (id === 'purchases' ? mappingHtml(st.loaded?.registers ?? [], st.loaded?.twoB ?? null, st.loaded?.warnings ?? []) : '');
   wireSection(root(), id);
 }
@@ -507,6 +509,18 @@ function wireSection(el: HTMLElement, id: SectionKey) {
   );
   wireDecisions(el);
   if (id === 'purchases') wireMapping(el);
+  el.querySelectorAll<HTMLElement>('[data-source]').forEach(
+    b =>
+      (b.onclick = () =>
+        change(x =>
+          setSetup(
+            x,
+            { purchases: { ...(x.setup.purchases ?? {}), source: b.dataset.source as 'register' | 'ledger' } },
+            BY,
+            now(),
+          ),
+        )),
+  );
   el.querySelectorAll<HTMLElement>('tr[data-line]').forEach(tr => {
     const meta = JSON.parse(tr.dataset.line!) as { key: string; sig: string };
     const field = <T extends HTMLElement>(cls: string) => tr.querySelector<T>(`.${cls}`)!;

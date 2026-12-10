@@ -1,5 +1,8 @@
 // Purchases bound to the section contract: what it needs from the case, its inputs, and its status line.
 // The calculation, summary, exceptions and items are the pure functions in engine/purchases/section.ts.
+import { purchasesFromGl, type LedgerInfo } from '../../engine/books/glpurchases';
+import type { BookFile } from '../../engine/ledgers/types';
+import { GL_SLOT, glCtlOf, sourceOf } from './ledger';
 import type { RegPreview } from '../../engine/parse/regrows';
 import { matchSettings } from '../matching';
 import { isReviewed } from '../../case/commands';
@@ -25,6 +28,9 @@ export interface PurchasesParsed {
   /** the register files as read (for the mapping screen) and how many GSTR-2B files went in */
   registers?: RegPreview[];
   twoBFiles?: number;
+  /** ledger dumps and the ledger master (chart of accounts), for purchases built from a dump */
+  glBooks?: BookFile[];
+  master?: LedgerInfo[];
 }
 export const BOOKS_SLOT = 'purchase-register';
 
@@ -37,7 +43,14 @@ export const purchasesSection: Section<PurchasesInputs, PurchasesResult> = {
     const out: Need[] = [];
     if (months.length)
       out.push({ what: 'GSTR-2B', where: 'GST portal: Returns > GSTR-2B > Download JSON, one file per month', months });
-    if (!c.files.some(f => f.source === BOOKS_SLOT && f.status === 'confirmed'))
+    if (sourceOf(c) === 'ledger') {
+      if (!c.files.some(f => f.source === GL_SLOT && f.status === 'confirmed'))
+        out.push({
+          what: 'Ledger / GL dump',
+          where:
+            'Your accounts software: export all ledgers with their vouchers for the year (and your chart of accounts, slot Chart of accounts)',
+        });
+    } else if (!c.files.some(f => f.source === BOOKS_SLOT && f.status === 'confirmed'))
       out.push({ what: 'Purchase register', where: 'Your accounts software: export the purchase register for the year' });
     return out;
   },
@@ -47,15 +60,22 @@ export const purchasesSection: Section<PurchasesInputs, PurchasesResult> = {
     const aliases = new Map<string, string>();
     for (const d of decisionsOf(c, 'purchases', 'supplier-alias')) aliases.set(d.key, String(d.value ?? ''));
     const confirmed = new Map([...aliases].filter(([, g]) => g));
-    let bookRows = p.bookRows;
+    // no register: the purchase invoices are built from the ledger dump
+    const gl =
+      sourceOf(c) === 'ledger' && p.glBooks?.length
+        ? purchasesFromGl(p.glBooks, c.client.fy, p.master ?? [], undefined, glCtlOf(c, p.glBooks, p.master ?? []))
+        : undefined;
+    const base = gl ? gl.rows : p.bookRows;
+    let bookRows = base;
     if (confirmed.size) {
-      bookRows = p.bookRows.map(r => r.slice());
+      bookRows = base.map(r => r.slice());
       applyAliases(bookRows, confirmed);
     }
     return {
       fy: c.client.fy,
       bookRows,
-      rawBookRows: confirmed.size ? p.bookRows : undefined,
+      rawBookRows: confirmed.size ? base : undefined,
+      gl,
       aliases,
       nameMin: matchSettings(c, 'itc').supNameMin / 100,
       rows2b: p.rows2b,

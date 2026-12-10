@@ -51,6 +51,7 @@ const NO_GSTIN = [
 
 function fileHtml(r: RegPreview): string {
   const bad = r.missing.length > 0;
+  const chart = r.kind === 'chart';
   const rows = r.fields
     .map(f => {
       const cols = colsOf(r.map[f.id]);
@@ -87,12 +88,16 @@ function fileHtml(r: RegPreview): string {
   <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:end">
    <label class="wp-field"><span class="wp-field__label">Sheet</span><select class="wp-select" data-rmap="sheet">${r.sheets.map((s, i) => opt(i, s, i === r.sheet)).join('')}</select></label>
    <label class="wp-field"><span class="wp-field__label">Heading row</span><input class="wp-input" type="number" min="1" data-rmap="header" value="${r.header + 1}" style="width:100px"></label>
-   <label class="wp-field"><span class="wp-field__label">ITC type when the register does not say</span><select class="wp-select" data-rmap="default" data-k="itcType">${ITC_TYPES.map(v => opt(v, v, v === r.defaults.itcType)).join('')}</select></label>
+   ${
+     chart
+       ? ''
+       : `<label class="wp-field"><span class="wp-field__label">ITC type when the register does not say</span><select class="wp-select" data-rmap="default" data-k="itcType">${ITC_TYPES.map(v => opt(v, v, v === r.defaults.itcType)).join('')}</select></label>
    <label class="wp-field"><span class="wp-field__label">ITC status when the register does not say</span><select class="wp-select" data-rmap="default" data-k="status">${STATUSES.map(v => opt(v, v, v === r.defaults.status)).join('')}</select></label>
-   <label class="wp-field"><span class="wp-field__label">Rows without a supplier GSTIN are</span><select class="wp-select" data-rmap="default" data-k="purNoGstin">${NO_GSTIN.map(([v, l]) => opt(v, l, v === r.defaults.purNoGstin)).join('')}</select></label>
+   <label class="wp-field"><span class="wp-field__label">Rows without a supplier GSTIN are</span><select class="wp-select" data-rmap="default" data-k="purNoGstin">${NO_GSTIN.map(([v, l]) => opt(v, l, v === r.defaults.purNoGstin)).join('')}</select></label>`
+   }
    ${r.changed ? '<button type="button" class="ghost" data-rmap="reset">Back to automatic</button>' : ''}
   </div>
-  <div class="wp-table-wrap"><table class="wp-table"><tr><th>Field</th><th>Column in your register</th><th></th></tr>${rows}</table></div></div>`;
+  <div class="wp-table-wrap"><table class="wp-table"><tr><th>Field</th><th>Column in your file</th><th></th></tr>${rows}</table></div></div>`;
 }
 export interface TwoBInfo {
   files: number;
@@ -107,5 +112,5 @@ export function mappingHtml(registers: RegPreview[], twoB: TwoBInfo | null, warn
     ? `<p>${twoB.files} GSTR-2B file(s), ${twoB.months} month(s), ${twoB.rows} document line(s) read. The portal file has fixed fields, so there is nothing to map.</p>${warnings.map(w => `<div class="wp-alert wp-alert--warning">${esc(w)}</div>`).join('')}`
     : '<p class="muted">No GSTR-2B read yet. Add the monthly GSTR-2B JSON files on the Files screen.</p>';
   return `<div class="wp-card" id="rmapCard"><div class="wp-card__head"><h2 style="margin:0">Data &amp; mapping</h2></div>
-  <h3 class="wp-card__title">Purchase register</h3>${reg}<h3 class="wp-card__title">GSTR-2B</h3>${b}</div>`;
+  <h3 class="wp-card__title">Your files</h3>${reg}<h3 class="wp-card__title">GSTR-2B</h3>${b}</div>`;
 }

@@ -491,3 +491,25 @@ test('purchases: the register columns are shown, one is remapped and the choice 
   expect(m.length).toBe(1);
   expect(m[0].defaults?.itcType).toBe('Capital Goods');
 });
+
+test('purchases: no register, the books are built from a ledger dump and an account role can be changed', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const dir = new URL('../../src/app/demo/flow/', import.meta.url);
+  await page.setInputFiles(
+    '#csAdd',
+    readdirSync(dir)
+      .filter(f => /demo_2b_/.test(f) || /tally_gl_dump/.test(f))
+      .map(f => new URL(f, dir).pathname),
+  );
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('gl-dump');
+  await page.click('[data-go=purchases]');
+  await expect(page.locator('#srcCard [data-source=ledger].is-selected')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('#glCard')).toContainText('Purchases built from the ledger dump', { timeout: 30_000 });
+  await expect(page.locator('#glCard')).toContainText('limits');
+  await expect(page.locator('#csItems')).toBeVisible();
+  const sel = page.locator('#glLedgers select[data-dec*="ledger-role"]').first();
+  await sel.selectOption('ignore');
+  await expect(page.locator('.cs-list tr', { hasText: 'ledger-role' }).first()).toBeVisible();
+});
