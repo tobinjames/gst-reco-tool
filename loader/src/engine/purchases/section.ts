@@ -1,5 +1,7 @@
 // Purchases as a section: 2B against the books register, derived as a pure function of its inputs, with the summary, exceptions
 // and items the shell shows. Wraps reconPurchases (recon.ts) unchanged, so results equal today's Recon_Purchases rows.
+import { summarise, type Summary } from './summary';
+import type { GlPurchases } from '../books/glpurchases';
 import { r2 } from '../../lib/util';
 import type { Decisions } from '../../types/build';
 import type { Exception, Figure, Table } from '../../types/section';
@@ -24,6 +26,8 @@ export interface PurchasesInputs {
   aliases?: Map<string, string>;
   /** the books rows before aliases were applied (derive suggests from these); defaults to bookRows */
   rawBookRows?: ReconRow[];
+  /** the purchase invoices built from a ledger dump when there is no register (for the screen that checks them) */
+  gl?: GlPurchases;
 }
 export interface PurchaseItem {
   /** the books document id `B|GSTIN|no` or, for a 2B-only item, the 2B id `R|GSTIN|no`: decisions are recorded under it */
@@ -54,6 +58,16 @@ export interface PurchasesResult {
   names: Suggestion[];
   /** every supplier in 2B, for picking one by hand */
   suppliers2b: { gstin: string; name: string }[];
+  /** set when the books were built from a ledger dump */
+  gl?: GlPurchases;
+  /** books against 2B before matching: the whole year ('') and each month (YYYY-MM) */
+  summaries: Record<string, Summary>;
+}
+function summariesOf(inp: PurchasesInputs): Record<string, Summary> {
+  const all = summarise(inp.bookRows, inp.rows2b, { gl: inp.gl });
+  const out: Record<string, Summary> = { '': all };
+  for (const m of all.months) out[m] = summarise(inp.bookRows, inp.rows2b, { month: m, gl: inp.gl });
+  return out;
 }
 const num = (v: unknown) => (typeof v === 'number' ? v : 0);
 const tax = (a: number[]) => r2(a.reduce((x, y) => x + y, 0));
@@ -108,7 +122,7 @@ export function derivePurchases(inp: PurchasesInputs): PurchasesResult {
   const suppliers2b = [...sup2b.values()]
     .map(s => ({ gstin: s.gstin, name: s.name }))
     .sort((a, b) => (a.name || a.gstin).localeCompare(b.name || b.gstin));
-  return { items, stats: out.stats, suppliers: out.supRows, notes, names, suppliers2b };
+  return { items, stats: out.stats, suppliers: out.supRows, notes, names, suppliers2b, gl: inp.gl, summaries: summariesOf(inp) };
 }
 const nextFy = (fy: string) => {
   const a = +fy.slice(0, 4) + 1;

@@ -3,6 +3,7 @@
 import {
   addFiles,
   addNote,
+  bulkDecide,
   decide,
   markReviewed,
   matchByHand,
@@ -41,6 +42,13 @@ import { deriveSales } from '../../engine/sales/section';
 import { deriveLedgers } from '../../engine/ledgers/section';
 import { hashOf } from '../../lib/hash';
 import { loadPurchases } from '../purchases/load';
+import { sourceHtml } from '../purchases/ledger';
+import { supplierRows } from '../purchases/suppliers-tab';
+import { urdKeys } from '../../engine/purchases/recon';
+import { decisionsOf } from '../../case/decisions';
+import { matchCardHtml } from '../purchases/matchui';
+import { applyMapChange, mappingHtml, type MapChange, type TwoBInfo } from '../purchases/mapping';
+import type { RegPreview } from '../../engine/parse/regrows';
 import { purchasesDef } from '../purchases/def';
 import { purchasesSection, type PurchasesParsed } from '../purchases/section';
 import { loadLedgers } from '../ledgers/load';
@@ -58,25 +66,30 @@ import { parsePdf } from '../../io/pdf';
 import { createSaver, type Saver } from '../../io/savefile';
 import { Reader } from '../../io/xlsx';
 import type { InFile, Kind } from '../../types/files';
+import { applyPrefs, setPref } from './prefs';
+import { storeSettings } from '../matching';
+import { readMatchForm } from '../purchases/matchui';
 import { CSS, filesHtml, menuHtml, overviewHtml, setupHtml, startHtml, topBarHtml, type SaveState, type Screen } from './views';
 
 const PORTAL_KINDS: Kind[] = ['GSTR-1', 'GSTR-2B', 'GSTR-3B', 'GSTR-9 (portal)', 'GSTR-9 8A (portal)', 'Portal ledger'];
 const BY = 'user';
 
+/** what a section's load gives back (the purchases load adds what the mapping screen shows) */
+type Loaded0 = { parsed: unknown; problems: string[]; warnings: string[]; registers?: RegPreview[]; twoB?: TwoBInfo };
 type SectionKey = 'purchases' | 'sales' | 'ledgers' | 'annual';
 type Items = { items: { key: string; month: string }[] };
 /** a section as the shell runs it: read its files, derive, draw (typed inside, plain here) */
 interface Run {
-  load(c: Case): Promise<{ parsed: unknown; problems: string[]; warnings: string[] }>;
+  load(c: Case): Promise<Loaded0>;
   derive(c: Case, parsed: unknown): Items | Promise<Items>;
   downloads(c: Case, r: Items | null): { label: string; name: string; bytes: Uint8Array }[];
   /** a dropped file turned into something to show (and maybe a text file to download) */
   tool?(id: string, bytes: Uint8Array): Promise<{ html: string; text?: { name: string; text: string }; needsAck?: boolean }>;
-  html(c: Case, r: Items | null, ui: SectionUi, problems: string[], warnings: string[]): string;
+  html(c: Case, r: Items | null, ui: SectionUi, problems: string[], warnings: string[], extra?: string): string;
 }
 interface SecState {
   ui: SectionUi;
-  loaded: { parsed: unknown; problems: string[]; warnings: string[] } | null;
+  loaded: Loaded0 | null;
   loadedKey: string;
   result: Items | null;
 }
@@ -97,7 +110,7 @@ function makeRuns(): Record<SectionKey, Run> {
     purchases: {
       load: c => loadPurchases(c, S.bytes, S.parsed, parsePdf),
       derive: (c, p) => pc.get(purchasesSection.inputs(c, p as PurchasesParsed)).r,
-      html: (c, r, ui, pr, w) => sectionHtml(purchasesDef, c, r as ReturnType<typeof derivePurchases> | null, ui, pr, w),
+      html: (c, r, ui, pr, w, x) => sectionHtml(purchasesDef, c, r as ReturnType<typeof derivePurchases> | null, ui, pr, w, x),
       downloads: () => [],
     },
     sales: {
@@ -166,6 +179,11 @@ export async function mountShell() {
   const st = document.createElement('style');
   st.textContent = CSS;
   document.head.appendChild(st);
+  const font = document.createElement('link');
+  font.rel = 'stylesheet';
+  font.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap';
+  document.head.appendChild(font);
+  applyPrefs();
   window.addEventListener('beforeunload', e => {
     if (S.c && S.save.kind === 'unsaved') e.preventDefault();
   });
@@ -368,12 +386,27 @@ function render() {
   const freq = document.getElementById('suFreq') as HTMLSelectElement | null;
   if (freq)
     freq.onchange = () => change(x => ({ ...x, client: { ...x.client, frequency: freq.value as Case['client']['frequency'] } }));
-  const preset = document.getElementById('suPreset') as HTMLSelectElement | null;
-  if (preset)
-    preset.onchange = () =>
-      change(x => setSetup(x, { matching: { ...x.setup.matching, itc: { preset: preset.value } } }, BY, now()));
+  el.querySelectorAll<HTMLButtonElement>('[data-pref]').forEach(b => {
+    b.onclick = () => {
+      setPref(b.dataset.pref as 'density' | 'text', b.dataset.v ?? '');
+      render();
+    };
+  });
+  wireMatchCard();
   if (isSection(S.screen)) wireSection(el, S.screen);
   if (S.screen === 'review') wireReview(el);
+}
+
+/** the matching-rules card (Set-up and the Purchases "Match settings" tab) */
+function wireMatchCard() {
+  const ms = document.getElementById('msCard');
+  if (!ms) return;
+  const save = (preset?: string) =>
+    change(x =>
+      setSetup(x, { matching: { ...x.setup.matching, itc: storeSettings(x, 'itc', readMatchForm(ms, x, preset)) } }, BY, now()),
+    );
+  ms.querySelectorAll<HTMLButtonElement>('[data-ms-preset]').forEach(b => (b.onclick = () => save(b.dataset.msPreset)));
+  ms.querySelectorAll<HTMLElement>('[data-ms],[data-ms-rule]').forEach(i => (i.onchange = () => save()));
 }
 
 /** read the files and derive a section when its screen opens or the files change; decisions only re-derive */
@@ -381,7 +414,8 @@ async function refreshSection(id: SectionKey) {
   const c = S.c;
   if (!c) return;
   const st = S.sec[id];
-  const key = hashOf(c.files.filter(f => f.status === 'confirmed').map(f => [f.hash, f.source]));
+  // the register mappings are part of what the files are read with
+  const key = hashOf([c.files.filter(f => f.status === 'confirmed').map(f => [f.hash, f.source]), c.setup.mapping ?? null]);
   if (key !== st.loadedKey) {
     st.loadedKey = key;
     st.loaded = await S.runs[id].load(c);
@@ -404,7 +438,16 @@ function renderBody(id: SectionKey) {
   const main = root().querySelector('.cs-main');
   if (!c || !main) return;
   const st = S.sec[id];
-  main.innerHTML = S.runs[id].html(c, st.result, st.ui, st.loaded?.problems ?? [], st.loaded?.warnings ?? []);
+  // the parts of the Purchases screen that need more than the results: the file mapping and the matching rules
+  const extra =
+    id !== 'purchases'
+      ? ''
+      : st.ui.tab === 'data'
+        ? sourceHtml(c) + mappingHtml(st.loaded?.registers ?? [], st.loaded?.twoB ?? null, st.loaded?.warnings ?? [])
+        : st.ui.tab === 'rules'
+          ? matchCardHtml(c)
+          : '';
+  main.innerHTML = S.runs[id].html(c, st.result, st.ui, st.loaded?.problems ?? [], st.loaded?.warnings ?? [], extra);
   wireSection(root(), id);
 }
 function wireSection(el: HTMLElement, id: SectionKey) {
@@ -423,19 +466,81 @@ function wireSection(el: HTMLElement, id: SectionKey) {
         ui.status = f.status ?? null;
         ui.gstin = f.gstin ?? null;
         ui.limit = 200;
+        if (id === 'purchases') ui.tab = 'invoices'; // the items it points to
         again();
       }),
   );
   const clear = document.getElementById('pcClear');
   if (clear) clear.onclick = () => ((ui.status = null), (ui.gstin = null), again());
   const search = document.getElementById('pcSearch') as HTMLInputElement | null;
-  if (search) search.onchange = () => ((ui.search = search.value), again());
+  if (search) {
+    // filter as the person types; the screen is drawn again, so the cursor is put back
+    let t: ReturnType<typeof setTimeout> | undefined;
+    search.oninput = () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        ui.search = search.value;
+        ui.limit = 200;
+        again();
+        const s2 = document.getElementById('pcSearch') as HTMLInputElement | null;
+        s2?.focus();
+        s2?.setSelectionRange(s2.value.length, s2.value.length);
+      }, 250);
+    };
+  }
+  el.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => (b.onclick = () => ((ui.tab = b.dataset.tab ?? ''), again())));
+  const status = document.getElementById('pcStatus') as HTMLSelectElement | null;
+  if (status) status.onchange = () => ((ui.status = status.value ? [status.value] : null), (ui.limit = 200), again());
+  el.querySelectorAll<HTMLElement>('[data-sort]').forEach(b => {
+    b.onclick = () => {
+      const col = +(b.dataset.sort ?? 0);
+      ui.sort = ui.sort?.col === col ? (ui.sort.dir === 1 ? { col, dir: -1 } : null) : { col, dir: 1 };
+      again();
+    };
+  });
+  el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-xf]').forEach(i => {
+    const k = i.dataset.xf!;
+    const set = () => {
+      const v = i instanceof HTMLInputElement && i.type === 'checkbox' ? (i.checked ? '1' : '') : i.value;
+      if (v) ui.xf[k] = v;
+      else delete ui.xf[k];
+      ui.limit = 200;
+      again();
+    };
+    const typed = i instanceof HTMLInputElement && (i.type === 'text' || i.type === 'number' || i.type === '');
+    if (!typed) i.onchange = set;
+    else {
+      // text and number filters work while typing; the screen is drawn again, so the cursor is put back
+      let t: ReturnType<typeof setTimeout> | undefined;
+      i.oninput = () => {
+        clearTimeout(t);
+        t = setTimeout(() => {
+          set();
+          const again2 = document.querySelector<HTMLInputElement>(`[data-xf="${k}"]`);
+          again2?.focus();
+          again2?.setSelectionRange?.(again2.value.length, again2.value.length);
+        }, 250);
+      };
+    }
+  });
+  const xfClear = document.getElementById('xfClear');
+  if (xfClear)
+    xfClear.onclick = () => ((ui.xf = Object.fromEntries(Object.entries(ui.xf).filter(([k]) => k.startsWith('sup_')))), again());
+  const supClear = document.getElementById('supClear');
+  if (supClear)
+    supClear.onclick = () => (
+      (ui.xf = Object.fromEntries(Object.entries(ui.xf).filter(([k]) => !k.startsWith('sup_')))), again()
+    );
+  if (id === 'purchases') wireSuppliers(el, ui, again);
+  wireBulk(el, id, ui, again);
+  wireMatchCard();
   const more = document.getElementById('pcMore');
   if (more) more.onclick = () => ((ui.limit += 400), again());
   el.querySelectorAll<HTMLSelectElement>('[data-act]').forEach(
     sel =>
       (sel.onchange = () =>
-        sel.value && change(x => decide(x, { section: id, kind: sel.value as 'keep-apart', key: sel.dataset.act! }, BY, now()))),
+        sel.value &&
+        change(x => setDecision(x, { section: id, kind: sel.value as DecisionKind, key: sel.dataset.act! }, true, BY, now()))),
   );
   el.querySelectorAll<HTMLElement>('[data-dl]').forEach(
     b =>
@@ -480,6 +585,19 @@ function wireSection(el: HTMLElement, id: SectionKey) {
     b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),
   );
   wireDecisions(el);
+  if (id === 'purchases') wireMapping(el);
+  el.querySelectorAll<HTMLElement>('[data-source]').forEach(
+    b =>
+      (b.onclick = () =>
+        change(x =>
+          setSetup(
+            x,
+            { purchases: { ...(x.setup.purchases ?? {}), source: b.dataset.source as 'register' | 'ledger' } },
+            BY,
+            now(),
+          ),
+        )),
+  );
   el.querySelectorAll<HTMLElement>('tr[data-line]').forEach(tr => {
     const meta = JSON.parse(tr.dataset.line!) as { key: string; sig: string };
     const field = <T extends HTMLElement>(cls: string) => tr.querySelector<T>(`.${cls}`)!;
@@ -537,6 +655,235 @@ function wireSection(el: HTMLElement, id: SectionKey) {
 }
 type DecAttr = { section: SectionId; kind: DecisionKind; key: string; value?: unknown; wrap?: string };
 /** controls that record a decision: a select (an empty choice takes the decision back) or a button (its own value; null takes it back) */
+/** the "Data & mapping" controls: each change is stored under the register's signature and the file is read again */
+function wireMapping(el: HTMLElement) {
+  el.querySelectorAll<HTMLElement>('.rmap').forEach(box => {
+    const sig = box.dataset.sig ?? '';
+    const cur = S.sec.purchases.loaded?.registers?.find(r => r.sig === sig);
+    if (!cur) return;
+    const apply = (ch: MapChange) =>
+      change(x => {
+        const next = applyMapChange(x.setup.mapping?.[sig], cur, ch);
+        const mapping = { ...(x.setup.mapping ?? {}) };
+        if (next) mapping[sig] = next;
+        else delete mapping[sig];
+        return setSetup(x, { mapping }, BY, now());
+      });
+    box.querySelectorAll<HTMLSelectElement | HTMLInputElement | HTMLButtonElement>('[data-rmap]').forEach(i => {
+      const kind = i.dataset.rmap;
+      const row = i.closest('tr');
+      const colsOfRow = () => (row?.dataset.cols ? row.dataset.cols.split(',').map(Number) : []);
+      const id = i.dataset.id ?? '';
+      const multi = kind === 'add';
+      if (kind === 'reset') i.onclick = () => apply({ t: 'reset' });
+      else
+        i.onchange = () => {
+          const v = (i as HTMLSelectElement).value;
+          if (kind === 'sheet') apply({ t: 'sheet', v: +v });
+          else if (kind === 'header') apply({ t: 'header', v: Math.max(0, Math.round(+v) - 1) });
+          else if (kind === 'default') apply({ t: 'default', k: i.dataset.k as 'itcType' | 'status' | 'purNoGstin', v });
+          else if (kind === 'field') apply({ t: 'field', id, cols: v === '' ? [] : [+v], multi: false });
+          else if (multi && v !== '') apply({ t: 'field', id, cols: [...colsOfRow(), +v], multi: true });
+        };
+    });
+    box.querySelectorAll<HTMLButtonElement>('[data-rm]').forEach(b => {
+      b.onclick = () => {
+        const row = b.closest('tr');
+        const id = (row?.querySelector('[data-rmap=add]') as HTMLElement | null)?.dataset.id ?? '';
+        const cols = (row?.dataset.cols ?? '')
+          .split(',')
+          .map(Number)
+          .filter(j => j !== +(b.dataset.rm ?? -1));
+        apply({ t: 'field', id, cols, multi: true });
+      };
+    });
+  });
+}
+/** the Suppliers tab: tick suppliers, one action for all their invoices, and open a supplier's invoices */
+function wireSuppliers(el: HTMLElement, ui: SectionUi, again: () => void) {
+  const bar = document.getElementById('supBar');
+  if (!bar) return;
+  const act = document.getElementById('supAct') as HTMLSelectElement;
+  const go = document.getElementById('supGo') as HTMLButtonElement;
+  const boxes = [...el.querySelectorAll<HTMLInputElement>('#supTable input[data-supsel]')];
+  const sync = () => {
+    go.disabled = !act.value || !ui.supSel.size;
+    bar.hidden = !ui.supSel.size;
+    const b = bar.querySelector('b');
+    if (b) b.textContent = `${ui.supSel.size} selected`;
+    const cat = document.getElementById('bulkCat');
+    if (cat) cat.hidden = act.value !== 'cat';
+    const all = document.getElementById('supAll') as HTMLInputElement | null;
+    if (all) all.checked = boxes.length > 0 && boxes.every(x => x.checked);
+  };
+  boxes.forEach(b =>
+    b.addEventListener('change', () => {
+      if (b.checked) ui.supSel.add(b.dataset.supsel!);
+      else ui.supSel.delete(b.dataset.supsel!);
+      sync();
+    }),
+  );
+  const all = document.getElementById('supAll') as HTMLInputElement | null;
+  if (all)
+    all.onchange = () => {
+      boxes.forEach(b => {
+        b.checked = all.checked;
+        if (all.checked) ui.supSel.add(b.dataset.supsel!);
+        else ui.supSel.delete(b.dataset.supsel!);
+      });
+      sync();
+    };
+  const allF = document.getElementById('supAllF');
+  if (allF)
+    allF.onclick = () => {
+      for (const k of JSON.parse(bar.dataset.all ?? '[]') as string[]) ui.supSel.add(k);
+      again();
+    };
+  const none = document.getElementById('supNone');
+  if (none) none.onclick = () => (ui.supSel.clear(), again());
+  act.onchange = sync;
+  el.querySelectorAll<HTMLElement>('[data-opensup]').forEach(
+    b =>
+      (b.onclick = () => {
+        ui.xf.supplier = b.dataset.opensup!;
+        ui.tab = 'invoices';
+        ui.limit = 200;
+        again();
+      }),
+  );
+  go.onclick = () => {
+    const r = S.sec.purchases.result as ReturnType<typeof derivePurchases> | null;
+    if (!r || !act.value || !ui.supSel.size) return;
+    const rows = supplierRows(S.c!, r).filter(s => ui.supSel.has(s.key));
+    const invoices = rows.flatMap(s => s.items);
+    const kind = act.value;
+    let choice: Record<string, string> | null = null;
+    if (kind === 'cat') {
+      const g = (i: string) => (document.getElementById(i) as HTMLSelectElement).value;
+      choice = Object.fromEntries(
+        Object.entries({ nature: g('bulkNature'), treatment: g('bulkTreat'), position: g('bulkPos') }).filter(([, v]) => v),
+      );
+      if (!Object.keys(choice).length) return;
+    }
+    ui.supSel.clear(); // before the screen is drawn again
+    change(x => {
+      if (kind === 'cat' || kind === 'catclear')
+        return bulkDecide(
+          x,
+          invoices.map(key => ({ section: 'purchases', kind: 'category', key })),
+          choice,
+          BY,
+          now(),
+        );
+      // registration: one decision for the supplier itself
+      return bulkDecide(
+        x,
+        rows.flatMap(s => {
+          const k = urdKeys(s.gstin, s.name);
+          const key = k.find(z => decisionsOf(x, 'purchases', 'urd').some(d => d.key === z)) ?? k[0];
+          return key ? [{ section: 'purchases' as const, kind: 'urd' as const, key }] : [];
+        }),
+        kind === 'reg' ? null : kind,
+        BY,
+        now(),
+      );
+    });
+  };
+  sync();
+}
+/** ticking rows and doing one thing to all of them: select all shown, select all that match the filters, apply, clear */
+function wireBulk(el: HTMLElement, id: SectionKey, ui: SectionUi, again: () => void) {
+  const boxes = [...el.querySelectorAll<HTMLInputElement>('#csItems input[data-sel]')];
+  const bar = document.getElementById('bulkBar');
+  const go = document.getElementById('bulkGo') as HTMLButtonElement | null;
+  const act = document.getElementById('bulkAct') as HTMLSelectElement | null;
+  const sync = () => {
+    if (go && act) go.disabled = !act.value || !ui.sel.size;
+    const cat = document.getElementById('bulkCat');
+    if (cat && act) cat.hidden = purchasesDef.actions[+act.value]?.value !== 'choose';
+    if (bar) bar.hidden = !ui.sel.size;
+    const n = bar?.querySelector('b');
+    if (n) n.textContent = `${ui.sel.size} selected`;
+    const all = document.getElementById('selAll') as HTMLInputElement | null;
+    if (all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
+  };
+  let last = -1;
+  boxes.forEach((b, idx) => {
+    b.addEventListener('click', e => {
+      // shift-click ticks (or unticks) every row between this one and the last one clicked
+      if (e.shiftKey && last >= 0)
+        for (const x of boxes.slice(Math.min(last, idx), Math.max(last, idx) + 1)) {
+          x.checked = b.checked;
+          if (b.checked) ui.sel.add(x.dataset.sel!);
+          else ui.sel.delete(x.dataset.sel!);
+        }
+      last = idx;
+    });
+    b.addEventListener('change', () => {
+      if (b.checked) ui.sel.add(b.dataset.sel!);
+      else ui.sel.delete(b.dataset.sel!);
+      sync();
+    });
+  });
+  const all = document.getElementById('selAll') as HTMLInputElement | null;
+  if (all)
+    all.onchange = () => {
+      boxes.forEach(b => {
+        b.checked = all.checked;
+        if (all.checked) ui.sel.add(b.dataset.sel!);
+        else ui.sel.delete(b.dataset.sel!);
+      });
+      sync();
+      boxes.forEach(b => b.dispatchEvent(new Event('input')));
+    };
+  const keysAll = (): string[] => JSON.parse(bar?.dataset.all ?? '[]') as string[];
+  const allF = document.getElementById('selAllFiltered');
+  if (allF)
+    allF.onclick = () => {
+      for (const k of keysAll()) ui.sel.add(k);
+      again();
+    };
+  const none = document.getElementById('selNone');
+  if (none) none.onclick = () => (ui.sel.clear(), again());
+  if (act) act.onchange = sync;
+  if (go && act)
+    go.onclick = () => {
+      const takeBack = act.value === '__take-back';
+      const def = purchasesDef.actions[+act.value];
+      const keys = [...ui.sel];
+      if (!act.value || !keys.length || (!takeBack && !def)) return;
+      let value: unknown = def && 'value' in def ? def.value : true;
+      if (value === 'choose') {
+        // the category chosen in the bulk bar (only the parts that were picked)
+        const g = (i: string) => (document.getElementById(i) as HTMLSelectElement).value;
+        const choice = Object.fromEntries(
+          Object.entries({ nature: g('bulkNature'), treatment: g('bulkTreat'), position: g('bulkPos') }).filter(([, x]) => x),
+        );
+        if (!Object.keys(choice).length) return;
+        value = choice;
+      }
+      ui.sel.clear(); // before the screen is drawn again
+      change(x => {
+        if (takeBack) {
+          // undo every decision the action list can make on these rows
+          const kinds = purchasesDef.actions.map(a => a.kind);
+          return keys.reduce(
+            (cur, key) =>
+              kinds.reduce((c2, k) => bulkDecide(c2, [{ section: id, kind: k as DecisionKind, key }], null, BY, now()), cur),
+            x,
+          );
+        }
+        return bulkDecide(
+          x,
+          keys.map(key => ({ section: id, kind: def.kind as DecisionKind, key })),
+          value,
+          BY,
+          now(),
+        );
+      });
+    };
+  sync();
+}
 function wireDecisions(el: HTMLElement) {
   el.querySelectorAll<HTMLElement>('[data-dec]').forEach(node => {
     const d = JSON.parse(node.dataset.dec!) as DecAttr;
