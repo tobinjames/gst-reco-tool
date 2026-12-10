@@ -127,7 +127,12 @@ export class Workbook {
       const f = c.match(/<f\b[^>]*>([\s\S]*?)<\/f>/)?.[1];
       if (f !== undefined && col > nInput + col0) formulas.push({ col, style: c.match(/\bs="(\d+)"/)?.[1], text: unescXml(f) });
     }
-    const lastExisting = maxOf([...byRow.keys()], startRow);
+    // rows that hold nothing (a bare <row/>) do not count: Excel writes a million of them when a whole column was formatted
+    const isBare = (x: string) => x.endsWith('/>') && !/\b(hidden|ht|s|customHeight)=/.test(x.slice(0, x.indexOf('>') + 1));
+    const lastExisting = maxOf(
+      [...byRow].filter(([, x]) => !isBare(x)).map(([k]) => k),
+      startRow,
+    );
     const last = Math.max(lastExisting, startRow + data.length - 1);
     for (let r = startRow; r <= last; r++) {
       const i = r - startRow,
@@ -162,7 +167,10 @@ export class Workbook {
           '</row>',
       );
     }
-    const all = [...byRow.entries()].sort((a, b) => a[0] - b[0]).map(e => e[1]);
+    const all = [...byRow.entries()]
+      .filter(([k, x]) => k <= last || !isBare(x))
+      .sort((a, b) => a[0] - b[0])
+      .map(e => e[1]);
     let xml = head + all.join('') + tail;
     xml = xml.replace(
       /<dimension ref="[^"]*"\/>/,
