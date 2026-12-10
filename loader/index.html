@@ -3280,8 +3280,8 @@
       }
 
       /* small-screen fixes (CSS only) */
-      /* short laptop screens: the sticky page header and the Back/Next bar took a third of the height */
-      @media (max-height: 700px) {
+      /* budget laptops (1366x768 gives a browser window about 650 px high): save vertical space so the work area is not squeezed */
+      @media (max-height: 800px) {
         .top-in {
           padding-top: 6px;
           padding-bottom: 6px;
@@ -3295,6 +3295,52 @@
         }
         button.tab span {
           display: none;
+        }
+        .hero {
+          padding: 14px 24px 8px;
+          display: flex;
+          align-items: baseline;
+          flex-wrap: wrap;
+          gap: 4px 18px;
+        }
+        .hero h1 {
+          font-size: 22px;
+        }
+        .hero p#heroP {
+          display: none;
+        }
+        .hero .herohelp {
+          margin: 0;
+        }
+        main {
+          padding-top: 10px;
+        }
+        .wiz-steps {
+          margin-bottom: 8px;
+        }
+        .wiz-steps {
+          gap: 4px;
+        }
+        .wiz-steps button {
+          padding: 4px 8px;
+          gap: 6px;
+          white-space: nowrap;
+          font-size: 13px;
+        }
+        .wiz-steps li {
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+        .wiz-steps .wn {
+          flex: none;
+          width: 20px;
+          height: 20px;
+          font-size: 11px;
+        }
+        body.wiz .wizbar {
+          max-width: 1180px;
+          padding: 0 24px;
+          margin-bottom: 8px;
         }
         body.wiz .wizfoot {
           padding-top: 8px;
