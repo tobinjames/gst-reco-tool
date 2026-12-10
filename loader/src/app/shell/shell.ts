@@ -58,6 +58,7 @@ import { parsePdf } from '../../io/pdf';
 import { createSaver, type Saver } from '../../io/savefile';
 import { Reader } from '../../io/xlsx';
 import type { InFile, Kind } from '../../types/files';
+import { applyPrefs, setPref } from './prefs';
 import { CSS, filesHtml, menuHtml, overviewHtml, setupHtml, startHtml, topBarHtml, type SaveState, type Screen } from './views';
 
 const PORTAL_KINDS: Kind[] = ['GSTR-1', 'GSTR-2B', 'GSTR-3B', 'GSTR-9 (portal)', 'GSTR-9 8A (portal)', 'Portal ledger'];
@@ -166,6 +167,11 @@ export async function mountShell() {
   const st = document.createElement('style');
   st.textContent = CSS;
   document.head.appendChild(st);
+  const font = document.createElement('link');
+  font.rel = 'stylesheet';
+  font.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap';
+  document.head.appendChild(font);
+  applyPrefs();
   window.addEventListener('beforeunload', e => {
     if (S.c && S.save.kind === 'unsaved') e.preventDefault();
   });
@@ -368,6 +374,12 @@ function render() {
   const freq = document.getElementById('suFreq') as HTMLSelectElement | null;
   if (freq)
     freq.onchange = () => change(x => ({ ...x, client: { ...x.client, frequency: freq.value as Case['client']['frequency'] } }));
+  el.querySelectorAll<HTMLButtonElement>('[data-pref]').forEach(b => {
+    b.onclick = () => {
+      setPref(b.dataset.pref as 'density' | 'text', b.dataset.v ?? '');
+      render();
+    };
+  });
   const preset = document.getElementById('suPreset') as HTMLSelectElement | null;
   if (preset)
     preset.onchange = () =>
