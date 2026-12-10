@@ -273,7 +273,8 @@ const wiz = new Wizard({
       gstin: clientGstin(),
       nFiles: af.length,
       count,
-      hasDump: af.some(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger'),
+      // a GL / voucher dump; on GST ledger flow also single GST ledger exports, whose accounts are set on this step
+      hasDump: af.some(f => f.kind === 'Books ledger' && f.books && (tab === 'flow' || f.books.format !== 'ledger')),
     };
   },
   openTab: t => setTab(t),
@@ -1711,6 +1712,9 @@ const dumpStage = new DumpStage($('dumpHost'), {
   fy: () => $('fy').value,
   gstin: () => clientGstin(),
   cls: () => undefined,
+  accounts: () => flow.accountRows(),
+  setAccount: (name, patch) => flow.setAccount(name, patch),
+  confirmAccounts: names => flow.confirmAccounts(names),
   setUrd: (names, mode) => review.setUrdByName(names, mode, clientGstin()),
   urdOf: name => review.urdOfName(name, clientGstin()),
   changed: () => {

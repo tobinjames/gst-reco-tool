@@ -13,7 +13,6 @@ import {
   BookFile,
   BookLine,
   HEADS,
-  HEAD_LABEL,
   Head,
   INTERNAL,
   PORTAL_LABEL,
@@ -81,7 +80,6 @@ import { collectNotes } from '../wizard';
 
 const $ = (id: string) => document.getElementById(id)! as any;
 const HK_TXT: Record<HeadK, string> = { IGST: 'IGST', CGST: 'CGST', SGST: 'SGST', CESS: 'Cess', ALL: 'Not split' };
-const ACC_TYPES = Object.keys(ACC_TYPE_LABEL) as AccType[];
 
 interface AccState extends AccMapEntry {
   confirmed?: boolean;
@@ -169,6 +167,63 @@ export class FlowTab {
   /** read the browser settings again (a workpaper was restored, or the restore undone) */
   reload() {
     this.key = '';
+  }
+  /** GST-looking accounts get a suggested type and head until the user sets them */
+  private seedAccounts(books: BookFile[]) {
+    const accs = accountsOf(books);
+    for (const a of accs)
+      if (!this.acc[a.name] && a.gst) {
+        const g = guessAccount(a.name);
+        this.acc[a.name] = {
+          type: isGstName(a.name) || books.some(b => b.format === 'ledger' && b.ledger === a.name) ? g.type : 'ignore',
+          head: g.head,
+        };
+      }
+    return accs;
+  }
+  /** the GST accounts of the books, with the type and head in force: shown on the Ledger dump stage (works from any tab) */
+  accountRows() {
+    const c = this.ctx();
+    this.load(c);
+    const accs = this.seedAccounts(this.parts(c).books);
+    return accs
+      .filter(a => a.gst || (this.acc[a.name] && this.acc[a.name].type !== 'ignore'))
+      .map(a => ({
+        name: a.name,
+        lines: a.lines,
+        dr: a.dr,
+        cr: a.cr,
+        ...(this.acc[a.name] ?? { type: 'ignore' as AccType, head: '' as AccHead | '' }),
+      }));
+  }
+  /** set the type and/or head of a books account (logged like the old accounts screen did) */
+  setAccount(name: string, patch: Partial<AccState>) {
+    this.load(this.ctx());
+    const old = this.acc[name] || { type: 'ignore' as AccType, head: '' as AccHead | '' },
+      nw = { ...old, ...patch, confirmed: true };
+    if ((patch.type !== undefined && patch.type !== old.type) || (patch.head !== undefined && patch.head !== old.head))
+      this.log(
+        'Account type / head',
+        name,
+        `${ACC_TYPE_LABEL[old.type]} · ${old.head || '-'}`,
+        `${ACC_TYPE_LABEL[nw.type]} · ${nw.head || '-'}`,
+        'Set in the Loader (Ledger dump: GST accounts)',
+      );
+    this.acc[name] = nw;
+    this.save();
+  }
+  /** mark accounts as checked, as "Confirm" did */
+  confirmAccounts(names: string[]) {
+    this.load(this.ctx());
+    for (const n of names) if (this.acc[n]) this.acc[n] = { ...this.acc[n], confirmed: true };
+    this.log(
+      'Account types confirmed',
+      `${names.length} account(s)`,
+      'suggested',
+      'confirmed',
+      'Confirm all (Ledger dump: GST accounts)',
+    );
+    this.save();
   }
   private load(c: Ctx) {
     const k = `${c.gstin || '-'}:${c.fy}`;
@@ -279,15 +334,7 @@ export class FlowTab {
     this.load(c);
     const { portal, books, threeB, regs } = this.parts(c);
     // accounts: GST-looking ones get a suggested type and head until the user confirms
-    const accs = accountsOf(books);
-    for (const a of accs)
-      if (!this.acc[a.name] && a.gst) {
-        const g = guessAccount(a.name);
-        this.acc[a.name] = {
-          type: isGstName(a.name) || books.some(b => b.format === 'ledger' && b.ledger === a.name) ? g.type : 'ignore',
-          head: g.head,
-        };
-      }
+    const accs = this.seedAccounts(books);
     const months = monthsOf(c.fy);
     const from = this.st.from && months.includes(this.st.from) ? this.st.from : months[0],
       to = this.st.to && months.includes(this.st.to) ? this.st.to : months[11];
@@ -629,23 +676,7 @@ export class FlowTab {
 
   private renderBooks(books: BookFile[], accs: ReturnType<typeof accountsOf>, regs: InFile[]) {
     const shown = accs.filter(a => this.showAll || a.gst || (this.acc[a.name] && this.acc[a.name].type !== 'ignore'));
-    const hidden = accs.length - shown.length;
-    const opts = (cur: string, list: [string, string][]) =>
-      list.map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('');
     const unconf = shown.filter(a => !this.acc[a.name]?.confirmed && this.acc[a.name]?.type !== 'ignore');
-    const rows = shown
-      .map(a => {
-        const s = this.acc[a.name] || { type: 'ignore', head: '' };
-        const needHead = (s.type === 'input' || s.type === 'output' || s.type === 'rcm_payable') && !s.head;
-        return `<tr class="${s.confirmed ? 'confirmed' : ''}"><td><b>${esc(a.name)}</b><div class="muted">${[...a.files].map(esc).join(', ')}</div></td><td class="r">${a.lines}</td><td class="r">${fmt(a.dr)}</td><td class="r">${fmt(a.cr)}</td>
-        <td><select data-acct="${esc(a.name)}">${opts(
-          s.type,
-          ACC_TYPES.map(t => [t, ACC_TYPE_LABEL[t]]),
-        )}</select></td>
-        <td><select data-acch="${esc(a.name)}" ${s.type === 'ignore' ? 'disabled' : ''}>${opts(s.head || '', [['', '— pick —'], ...HEADS.map(h => [h, `${h} (${HEAD_LABEL[h]})`] as [string, string]), ['ALL', 'Not split by head']])}</select>${needHead ? '<div class="warn-error" style="font-size:12px">pick the tax head</div>' : ''}</td>
-        <td class="act">${s.type === 'ignore' ? '<span class="tag no-tag">Not GST</span>' : s.confirmed ? '<span class="tag ok-tag">Confirmed</span>' : `<button class="small" data-accok="${esc(a.name)}">Confirm</button>`}</td></tr>`;
-      })
-      .join('');
     const files = books
       .map(
         b =>
@@ -660,14 +691,13 @@ export class FlowTab {
       (regs.length
         ? `<p class="muted">Read as registers (column mapping in the other tabs): ${regs.map(f => `${esc(f.name)} <button class="link" data-asbooks="${esc(f.name)}">read as a books ledger</button> <button class="link" data-mapnew="${esc(f.name)}">map its columns</button>`).join(' · ')}</p>`
         : '') +
-      (shown.length
-        ? `<div class="row" style="justify-content:space-between;margin:8px 0"><span class="muted">${unconf.length ? `${unconf.length} account(s) to confirm. ` : 'All accounts confirmed. '}Rate-wise ledgers (e.g. Output CGST 6%, 9%) are added up under their tax head.</span>
-        <span>${unconf.length ? (this.confirmAll ? `<span class="warn-warn">Confirm all ${unconf.length} account(s) as shown?</span> <button class="small" id="flAccAllYes">Yes, confirm all</button> <button class="small ghost" id="flAccAllNo">Cancel</button>` : `<button class="small ghost" id="flAccAll">Confirm all ${unconf.length}…</button>`) : ''} <button class="link" id="flAccShow">${this.showAll ? 'show GST accounts only' : `show all accounts${hidden ? ` (${hidden} more)` : ''}`}</button></span></div>
-        <div class="tablewrap"><table class="fl sup"><tr><th>Account</th><th class="r">Lines</th><th class="r">Debit</th><th class="r">Credit</th><th>What it is</th><th>Tax head</th><th></th></tr>${rows}</table></div>`
-        : '') +
+      `<p class="muted">What each GST account is (input tax, output tax, cash…) and its tax head are set on the <button type="button" class="link" data-godump>Ledger dump</button> step, under GST accounts.</p>` +
       this.guide(['tally', 'zoho', 'other'], 'How to export the GST ledgers from Tally, Zoho and others');
     const box = $('flBooks') as HTMLElement;
     this.bindMapper(box);
+    box
+      .querySelector('button[data-godump]')
+      ?.addEventListener('click', () => document.dispatchEvent(new CustomEvent('wiz-show', { detail: 'c-dump' })));
     const setAcc = (name: string, patch: Partial<AccState>) => {
       this.confirmAll = false;
       const old = this.acc[name] || { type: 'ignore', head: '' },

@@ -14,6 +14,8 @@ import {
 } from '../engine/parse/flowbooks';
 import { glApi, glVm } from '../engine/books/glshared';
 import type { RevClass } from '../engine/books/revledgers';
+import { ACC_TYPE_LABEL, HEADS, HEAD_LABEL, type AccHead, type AccType } from '../engine/ledgers/types';
+import { blockOfType } from '../engine/ledgers/engine';
 import { mountGlControl } from './glctl-ui';
 
 type CellRow = (string | number | boolean | Date | null | undefined)[];
@@ -25,6 +27,18 @@ export interface DumpDeps {
   gstin: () => string;
   /** the revenue tab's own ledger classes, when it is the open tab */
   cls: () => Record<string, RevClass> | undefined;
+  /** the books' GST accounts with their type and head, and the functions that change them (the flow tab keeps and logs them) */
+  accounts: () => {
+    name: string;
+    lines: number;
+    dr: number;
+    cr: number;
+    type: AccType;
+    head: AccHead | '';
+    confirmed?: boolean;
+  }[];
+  setAccount: (name: string, patch: { type?: AccType; head?: AccHead | '' }) => void;
+  confirmAccounts: (names: string[]) => void;
   /** mark suppliers unregistered by name (or clear), and read the mark of one: the same tags as Input Reco's supplier list */
   setUrd: (names: string[], mode: 'URD' | 'URDN' | '') => void;
   urdOf: (name: string) => string;
@@ -32,14 +46,15 @@ export interface DumpDeps {
   changed: () => void;
 }
 
-type Sub = 'file' | 'ledgers' | 'types' | 'sum' | 'sup' | 'reg';
+type Sub = 'file' | 'ledgers' | 'acc' | 'types' | 'sum' | 'sup' | 'reg';
 const SUBS: [Sub, string][] = [
   ['file', 'A · File & layout'],
   ['ledgers', 'B · Ledgers & roles'],
-  ['types', 'C · Voucher types'],
-  ['sum', 'D · Summary'],
-  ['sup', 'E · Suppliers found'],
-  ['reg', 'F · Registers'],
+  ['acc', 'C · GST accounts'],
+  ['types', 'D · Voucher types'],
+  ['sum', 'E · Summary'],
+  ['sup', 'F · Suppliers found'],
+  ['reg', 'G · Registers'],
 ];
 
 export class DumpStage {
@@ -74,9 +89,10 @@ export class DumpStage {
       body = '<p class="muted">No ledger dump loaded. Add the Tally or Zoho GL dump under Add files, then come back here.</p>';
     else if (this.sub === 'file') body = this.fileHtml(dumps);
     else if (this.sub === 'sup') body = this.suppliersHtml();
+    else if (this.sub === 'acc') body = this.accountsHtml();
     else body = '<div id="dumpGl"></div>';
     this.host.innerHTML = `<div class="dump-sub" role="tablist">${SUBS.map(([s, l]) => tab(s, l)).join('')}</div>
-      ${this.sub !== 'file' && this.sub !== 'sup' && dumps.length ? this.modeHtml() : ''}<div class="dump-body">${body}</div>`;
+      ${this.sub !== 'file' && this.sub !== 'sup' && this.sub !== 'acc' && dumps.length ? this.modeHtml() : ''}<div class="dump-body">${body}</div>`;
     this.host.querySelectorAll<HTMLElement>('button[data-sub]').forEach(b =>
       b.addEventListener('click', () => {
         this.sub = b.dataset.sub as Sub;
@@ -91,6 +107,7 @@ export class DumpStage {
     );
     if (!dumps.length) return;
     if (this.sub === 'file') this.bindFile();
+    else if (this.sub === 'acc') this.bindAccounts();
     else if (this.sub !== 'sup') this.mountGl();
     else
       this.host
@@ -122,6 +139,57 @@ export class DumpStage {
       glVm(src, this.mode === 'sales' ? 'sales' : 'purchase', this.mode === 'sales' ? { cls: this.d.cls() } : {}),
       glApi(src, () => this.d.changed()),
       only,
+    );
+  }
+
+  // ---------------------------------------------------------------- C: GST accounts (type and tax head of each books GST account)
+  private accountsHtml() {
+    const rows = this.d.accounts();
+    const unconf = rows.filter(a => !a.confirmed && a.type !== 'ignore');
+    const fmt = (v: number) => (v ? inr(v) : '–');
+    const opt = (v: string, l: string, cur: string) =>
+      `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`;
+    const body = rows
+      .map(a => {
+        const needHead = (a.type === 'input' || a.type === 'output' || a.type === 'rcm_payable') && !a.head;
+        return `<tr><td><b>${esc(a.name)}</b></td><td class="r">${a.lines}</td><td class="r">${fmt(a.dr)}</td><td class="r">${fmt(a.cr)}</td>
+        <td><select data-acct="${esc(a.name)}">${(Object.keys(ACC_TYPE_LABEL) as AccType[]).map(t => opt(t, ACC_TYPE_LABEL[t], a.type)).join('')}</select></td>
+        <td><select data-acch="${esc(a.name)}" ${a.type === 'ignore' ? 'disabled' : ''}>${opt('', '— pick —', a.head)}${HEADS.map(h => opt(h, `${h} (${HEAD_LABEL[h]})`, a.head)).join('')}${opt('ALL', 'Not split by head', a.head)}</select>${needHead ? '<div class="warn-error" style="font-size:12px">pick the tax head</div>' : ''}</td>
+        <td>${a.type === 'ignore' ? '<span class="pill grey">Not GST</span>' : a.confirmed ? '<span class="pill ok">Confirmed</span>' : '<span class="pill warn">Suggested</span>'}</td></tr>`;
+      })
+      .join('');
+    return `<p class="muted">What each GST account of the books is (input tax, output tax, cash, interest…) and its tax head. The tool suggests them from the names; change any that is wrong. Rate-wise ledgers (Output CGST 6%, 9%) are added up under their tax head. This is the same set-up GST ledger flow uses.</p>
+      <p>${unconf.length ? `<b>${unconf.length}</b> account(s) are still only suggested. <button type="button" class="small" data-accall>Confirm all ${unconf.length} as shown</button>` : 'All accounts confirmed.'}</p>
+      <div class="tablewrap"><table class="fl"><tr><th>Account</th><th class="r">Lines</th><th class="r">Debit</th><th class="r">Credit</th><th>What it is</th><th>Tax head</th><th></th></tr>${body || '<tr><td colspan="7" class="muted">No GST accounts found in the books.</td></tr>'}</table></div>`;
+  }
+  private bindAccounts() {
+    const act = (fn: () => void) => {
+      fn();
+      this.d.changed();
+    };
+    this.host.querySelectorAll<HTMLSelectElement>('select[data-acct]').forEach(
+      el =>
+        (el.onchange = () =>
+          act(() => {
+            const cur = this.d.accounts().find(a => a.name === el.dataset.acct);
+            const t = el.value as AccType;
+            // a cash, fee or interest account is not split by head; a tax account keeps (or guesses) one
+            const head = cur?.head || (blockOfType(t) === 'cash' || blockOfType(t) === 'fee' ? 'ALL' : '');
+            this.d.setAccount(el.dataset.acct!, { type: t, head });
+          })),
+    );
+    this.host
+      .querySelectorAll<HTMLSelectElement>('select[data-acch]')
+      .forEach(el => (el.onchange = () => act(() => this.d.setAccount(el.dataset.acch!, { head: el.value as AccHead | '' }))));
+    this.host.querySelector<HTMLElement>('button[data-accall]')?.addEventListener('click', () =>
+      act(() =>
+        this.d.confirmAccounts(
+          this.d
+            .accounts()
+            .filter(a => !a.confirmed && a.type !== 'ignore')
+            .map(a => a.name),
+        ),
+      ),
     );
   }
 

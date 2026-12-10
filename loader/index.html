@@ -2288,6 +2288,10 @@
       .dump-map select {
         max-width: 100%;
       }
+      #dumpHost select[data-acch],
+      #dumpHost select[data-acct] {
+        min-width: 190px;
+      }
       #dumpHost .tablewrap {
         overflow-x: auto;
         max-width: 100%;
@@ -3835,10 +3839,10 @@
         <div id="flPortal"></div>
       </section>
       <section class="card" data-tabs="flow" id="fl-books">
-        <h2><span class="num">4</span> Books: GST accounts</h2>
+        <h2><span class="num">4</span> Books files</h2>
         <p class="muted">
-          GST ledgers from Tally, Zoho or any software: a full GL / voucher dump, or each GST ledger on its own. The tool picks
-          the GST accounts by name: confirm what each one is and its tax head.
+          GST ledgers from Tally, Zoho or any software: a full GL / voucher dump, or each GST ledger on its own, and how each file
+          was read.
         </p>
         <div id="flBooks"></div>
       </section>
