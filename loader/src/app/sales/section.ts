@@ -1,5 +1,6 @@
 // Sales bound to the section contract: what it needs from the case, its inputs, its status line.
 // The calculation, summary, exceptions and items are the pure functions in engine/sales/section.ts.
+import { matchSettings } from '../matching';
 import { isReviewed } from '../../case/commands';
 import { decisionsOf, toEngineDecisions } from '../../case/decisions';
 import type { BookFile } from '../../engine/ledgers/types';
@@ -11,7 +12,7 @@ import { emptyUser, type ReasonCode, type UserState } from '../../engine/sales/e
 import type { Case } from '../../case/types';
 import type { Section } from '../../case/section';
 import { monthsOf } from '../../engine/ledgers/types';
-import { DEFAULT_MATCH, type MatchOptions, type ReconRow } from '../../engine/purchases/recon';
+import type { ReconRow } from '../../engine/purchases/recon';
 import {
   deriveSales,
   salesExceptions,
@@ -69,7 +70,7 @@ export const salesSection: Section<SalesInputs, SalesResult> = {
       fy: c.client.fy,
       bookRows: p.bookRows,
       rows1: p.rows1,
-      match: (c.setup.matching.annual as MatchOptions | undefined) ?? DEFAULT_MATCH,
+      match: matchSettings(c, 'annual').match,
       decisions: toEngineDecisions(c, 'sales'),
       remarks: new Map(),
       revenue: p.g1

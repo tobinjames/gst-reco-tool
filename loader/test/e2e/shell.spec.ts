@@ -442,3 +442,23 @@ test('sales: no sales register, the sales are read from a ledger dump and its re
   await cls.selectOption('nongst');
   await expect(page.locator('.cs-list tr', { hasText: 'revenue-class' }).first()).toBeVisible();
 });
+
+test('set-up: matching rules for purchases (preset, a single rule, tolerance) are saved in the case', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=setup]');
+  await expect(page.locator('#msCard .wp-badge')).toHaveText('Standard');
+  await page.click('[data-ms-preset=Strict]');
+  await expect(page.locator('#msCard .wp-badge')).toHaveText('Strict');
+  await expect(page.locator('[data-ms-rule=digits]')).not.toBeChecked();
+  await page.check('[data-ms-rule=digits]');
+  await expect(page.locator('#msCard .wp-badge')).toHaveText('Custom');
+  await page.fill('[data-ms=tol]', '5');
+  await page.locator('[data-ms=tol]').blur();
+  await expect(page.locator('[data-ms=tol]')).toHaveValue('5');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csSave')]);
+  const saved = (await readCaseFile(new Uint8Array(readFileSync((await dl.path())!))))!.case;
+  const m = (saved.setup.matching.itc as { match: { tol: number; rules: { digits: boolean; exact: boolean } } }).match;
+  expect(m.tol).toBe(5);
+  expect(m.rules.digits).toBe(true);
+  expect(m.rules.exact).toBe(true);
+});
