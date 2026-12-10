@@ -169,7 +169,6 @@
       /* the bar's own wrapper must be the sticky element: a sticky child cannot leave its parent */
       #rvcard .rv-sel,
       #rvCBar,
-      #flLBar,
       .b2c-grid {
         display: grid;
         grid-template-columns: 210px 1fr;
@@ -280,9 +279,26 @@
         bottom: 72px;
         z-index: 3;
       }
-      #rvCBar .rv-sel,
+      #rvCBar .rv-sel {
+        position: static;
+      }
+      #flLBar {
+        display: block;
+        position: sticky;
+        bottom: 84px;
+        z-index: 5;
+      }
       #flLBar .rv-sel {
         position: static;
+        margin: 8px 0;
+      }
+      #flLBar .rv-sel .acts select {
+        min-width: 240px;
+        max-width: 360px;
+      }
+      #flLBar .rv-sel .acts input {
+        min-width: 240px;
+        flex: 1 1 240px;
       }
       /* Compare bar: a grid put the summary, actions and GSTR-9 row in separate cells, so use one wrapping flex row per block */
       #rvcard .rv-sel {
