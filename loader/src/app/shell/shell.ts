@@ -41,6 +41,8 @@ import { deriveSales } from '../../engine/sales/section';
 import { deriveLedgers } from '../../engine/ledgers/section';
 import { hashOf } from '../../lib/hash';
 import { loadPurchases } from '../purchases/load';
+import { applyMapChange, mappingHtml, type MapChange, type TwoBInfo } from '../purchases/mapping';
+import type { RegPreview } from '../../engine/parse/regrows';
 import { purchasesDef } from '../purchases/def';
 import { purchasesSection, type PurchasesParsed } from '../purchases/section';
 import { loadLedgers } from '../ledgers/load';
@@ -66,11 +68,13 @@ import { CSS, filesHtml, menuHtml, overviewHtml, setupHtml, startHtml, topBarHtm
 const PORTAL_KINDS: Kind[] = ['GSTR-1', 'GSTR-2B', 'GSTR-3B', 'GSTR-9 (portal)', 'GSTR-9 8A (portal)', 'Portal ledger'];
 const BY = 'user';
 
+/** what a section's load gives back (the purchases load adds what the mapping screen shows) */
+type Loaded0 = { parsed: unknown; problems: string[]; warnings: string[]; registers?: RegPreview[]; twoB?: TwoBInfo };
 type SectionKey = 'purchases' | 'sales' | 'ledgers' | 'annual';
 type Items = { items: { key: string; month: string }[] };
 /** a section as the shell runs it: read its files, derive, draw (typed inside, plain here) */
 interface Run {
-  load(c: Case): Promise<{ parsed: unknown; problems: string[]; warnings: string[] }>;
+  load(c: Case): Promise<Loaded0>;
   derive(c: Case, parsed: unknown): Items | Promise<Items>;
   downloads(c: Case, r: Items | null): { label: string; name: string; bytes: Uint8Array }[];
   /** a dropped file turned into something to show (and maybe a text file to download) */
@@ -79,7 +83,7 @@ interface Run {
 }
 interface SecState {
   ui: SectionUi;
-  loaded: { parsed: unknown; problems: string[]; warnings: string[] } | null;
+  loaded: Loaded0 | null;
   loadedKey: string;
   result: Items | null;
 }
@@ -400,7 +404,8 @@ async function refreshSection(id: SectionKey) {
   const c = S.c;
   if (!c) return;
   const st = S.sec[id];
-  const key = hashOf(c.files.filter(f => f.status === 'confirmed').map(f => [f.hash, f.source]));
+  // the register mappings are part of what the files are read with
+  const key = hashOf([c.files.filter(f => f.status === 'confirmed').map(f => [f.hash, f.source]), c.setup.mapping ?? null]);
   if (key !== st.loadedKey) {
     st.loadedKey = key;
     st.loaded = await S.runs[id].load(c);
@@ -423,7 +428,9 @@ function renderBody(id: SectionKey) {
   const main = root().querySelector('.cs-main');
   if (!c || !main) return;
   const st = S.sec[id];
-  main.innerHTML = S.runs[id].html(c, st.result, st.ui, st.loaded?.problems ?? [], st.loaded?.warnings ?? []);
+  main.innerHTML =
+    S.runs[id].html(c, st.result, st.ui, st.loaded?.problems ?? [], st.loaded?.warnings ?? []) +
+    (id === 'purchases' ? mappingHtml(st.loaded?.registers ?? [], st.loaded?.twoB ?? null, st.loaded?.warnings ?? []) : '');
   wireSection(root(), id);
 }
 function wireSection(el: HTMLElement, id: SectionKey) {
@@ -499,6 +506,7 @@ function wireSection(el: HTMLElement, id: SectionKey) {
     b => (b.onclick = () => change(x => undo(x, b.dataset.undo!, BY, now()))),
   );
   wireDecisions(el);
+  if (id === 'purchases') wireMapping(el);
   el.querySelectorAll<HTMLElement>('tr[data-line]').forEach(tr => {
     const meta = JSON.parse(tr.dataset.line!) as { key: string; sig: string };
     const field = <T extends HTMLElement>(cls: string) => tr.querySelector<T>(`.${cls}`)!;
@@ -556,6 +564,50 @@ function wireSection(el: HTMLElement, id: SectionKey) {
 }
 type DecAttr = { section: SectionId; kind: DecisionKind; key: string; value?: unknown; wrap?: string };
 /** controls that record a decision: a select (an empty choice takes the decision back) or a button (its own value; null takes it back) */
+/** the "Data & mapping" controls: each change is stored under the register's signature and the file is read again */
+function wireMapping(el: HTMLElement) {
+  el.querySelectorAll<HTMLElement>('.rmap').forEach(box => {
+    const sig = box.dataset.sig ?? '';
+    const cur = S.sec.purchases.loaded?.registers?.find(r => r.sig === sig);
+    if (!cur) return;
+    const apply = (ch: MapChange) =>
+      change(x => {
+        const next = applyMapChange(x.setup.mapping?.[sig], cur, ch);
+        const mapping = { ...(x.setup.mapping ?? {}) };
+        if (next) mapping[sig] = next;
+        else delete mapping[sig];
+        return setSetup(x, { mapping }, BY, now());
+      });
+    box.querySelectorAll<HTMLSelectElement | HTMLInputElement | HTMLButtonElement>('[data-rmap]').forEach(i => {
+      const kind = i.dataset.rmap;
+      const row = i.closest('tr');
+      const colsOfRow = () => (row?.dataset.cols ? row.dataset.cols.split(',').map(Number) : []);
+      const id = i.dataset.id ?? '';
+      const multi = kind === 'add';
+      if (kind === 'reset') i.onclick = () => apply({ t: 'reset' });
+      else
+        i.onchange = () => {
+          const v = (i as HTMLSelectElement).value;
+          if (kind === 'sheet') apply({ t: 'sheet', v: +v });
+          else if (kind === 'header') apply({ t: 'header', v: Math.max(0, Math.round(+v) - 1) });
+          else if (kind === 'default') apply({ t: 'default', k: i.dataset.k as 'itcType' | 'status' | 'purNoGstin', v });
+          else if (kind === 'field') apply({ t: 'field', id, cols: v === '' ? [] : [+v], multi: false });
+          else if (multi && v !== '') apply({ t: 'field', id, cols: [...colsOfRow(), +v], multi: true });
+        };
+    });
+    box.querySelectorAll<HTMLButtonElement>('[data-rm]').forEach(b => {
+      b.onclick = () => {
+        const row = b.closest('tr');
+        const id = (row?.querySelector('[data-rmap=add]') as HTMLElement | null)?.dataset.id ?? '';
+        const cols = (row?.dataset.cols ?? '')
+          .split(',')
+          .map(Number)
+          .filter(j => j !== +(b.dataset.rm ?? -1));
+        apply({ t: 'field', id, cols, multi: true });
+      };
+    });
+  });
+}
 function wireDecisions(el: HTMLElement) {
   el.querySelectorAll<HTMLElement>('[data-dec]').forEach(node => {
     const d = JSON.parse(node.dataset.dec!) as DecAttr;

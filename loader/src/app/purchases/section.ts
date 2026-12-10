@@ -1,5 +1,6 @@
 // Purchases bound to the section contract: what it needs from the case, its inputs, and its status line.
 // The calculation, summary, exceptions and items are the pure functions in engine/purchases/section.ts.
+import type { RegPreview } from '../../engine/parse/regrows';
 import { matchSettings } from '../matching';
 import { isReviewed } from '../../case/commands';
 import { decisionsOf, toEngineDecisions } from '../../case/decisions';
@@ -21,6 +22,9 @@ import { monthsOf as fyMonths } from '../../engine/ledgers/types';
 export interface PurchasesParsed {
   bookRows: ReconRow[];
   rows2b: ReconRow[];
+  /** the register files as read (for the mapping screen) and how many GSTR-2B files went in */
+  registers?: RegPreview[];
+  twoBFiles?: number;
 }
 export const BOOKS_SLOT = 'purchase-register';
 

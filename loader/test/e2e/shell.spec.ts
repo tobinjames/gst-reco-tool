@@ -462,3 +462,32 @@ test('set-up: matching rules for purchases (preset, a single rule, tolerance) ar
   expect(m.rules.digits).toBe(true);
   expect(m.rules.exact).toBe(true);
 });
+
+test('purchases: the register columns are shown, one is remapped and the choice is kept in the case', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await expect(page.locator('.cs-list tr').nth(1)).toBeVisible({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  const card = page.locator('#rmapCard');
+  await expect(card).toContainText('Data & mapping', { timeout: 30_000 });
+  await expect(card).toContainText('Read automatically');
+  await expect(card).toContainText('GSTR-2B file(s)');
+  // take the invoice number column away: the register can no longer be read and says what is missing
+  await card.locator('select[data-rmap=field][data-id=no]').selectOption('');
+  await expect(card).toContainText('Needs mapping');
+  await expect(card).toContainText('We could not find a column for');
+  // back to automatic
+  await card.locator('button[data-rmap=reset]').click();
+  await expect(card).toContainText('Read automatically');
+  await expect(page.locator('#csItems')).toBeVisible({ timeout: 30_000 });
+  // a changed ITC type default is kept in the saved case
+  await card.locator('select[data-k=itcType]').selectOption('Capital Goods');
+  await expect(card).toContainText('Changed by you');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csSave')]);
+  const saved = (await readCaseFile(new Uint8Array(readFileSync((await dl.path())!))))!.case;
+  const m = Object.values(saved.setup.mapping ?? {});
+  expect(m.length).toBe(1);
+  expect(m[0].defaults?.itcType).toBe('Capital Goods');
+});
