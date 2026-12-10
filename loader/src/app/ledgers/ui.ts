@@ -23,7 +23,7 @@ import {
   bucketOf,
   BLOCKS,
 } from '../../engine/ledgers/types';
-import { MANUAL_FIELDS, accountsOf, guessAccount, isGstName, manualLayoutOf, parseBooks, type ManualField, type ManualLayout } from '../../engine/parse/flowbooks';
+import { MANUAL_FIELDS, accountsOf, guessAccount, isGstName, layoutOf, manualLayoutOf, parseBooks, type ManualField, type ManualLayout } from '../../engine/parse/flowbooks';
 import { ymOfDate } from '../../engine/parse/portalledgers';
 import {
   AccMapEntry,
@@ -477,6 +477,22 @@ export class FlowTab {
   }
 
   // ---------- 2. books accounts
+  /** the mapper's starting point: the person's own mapping, else the automatic reading of the same headers, else nothing */
+  private seedMap(f: InFile, rows: any[][]) {
+    this.mapRows = rows;
+    this.mapErr = '';
+    const lay = f.bookLayout ?? (() => {
+      const a = layoutOf(rows);
+      if (!a) return undefined;
+      const col: Partial<Record<ManualField, number>> = {};
+      for (const k of MANUAL_FIELDS) if (a.col[k] !== undefined && a.col[k] >= 0) col[k] = a.col[k];
+      return { header: a.header, col };
+    })();
+    this.mapHead = lay?.header ?? 0;
+    this.mapCol = { ...(lay?.col ?? {}) };
+    this.mapOpen = f.name;
+  }
+
   /** the column mapper for one books file: heading row, then the column of each field, from the file's own header row */
   private mapperHtml(books: BookFile[]): string {
     if (!this.mapOpen) return '';
@@ -522,17 +538,22 @@ export class FlowTab {
   }
 
   private bindMapper(box: HTMLElement) {
+    box.querySelectorAll('button[data-mapnew]').forEach(
+      (el: any) =>
+        (el.onclick = async () => {
+          const f = this.ctx().files.find(x => x.name === el.dataset.mapnew);
+          if (!f?.bytes) return;
+          this.seedMap(f, (await readTable(f.name, f.bytes))[0]?.rows ?? []);
+          this.refresh();
+        }),
+    );
     box.querySelectorAll('button[data-map]').forEach(
       (el: any) =>
         (el.onclick = async () => {
           const f = this.ctx().files.find(x => x.name === el.dataset.map);
           if (!f?.bytes) return;
           const sheets = await readTable(f.name, f.bytes);
-          this.mapRows = sheets[0]?.rows ?? [];
-          this.mapHead = f.bookLayout?.header ?? 0;
-          this.mapCol = { ...(f.bookLayout?.col ?? {}) };
-          this.mapOpen = f.name;
-          this.mapErr = '';
+          this.seedMap(f, sheets[0]?.rows ?? []);
           this.refresh();
         }),
     );
@@ -618,7 +639,7 @@ export class FlowTab {
         : '<p class="muted">No books ledgers yet. Add GST ledgers or a GL dump under Add files.</p>') +
       this.mapperHtml(books) +
       (regs.length
-        ? `<p class="muted">Read as registers (column mapping in the other tabs): ${regs.map(f => `${esc(f.name)} <button class="link" data-asbooks="${esc(f.name)}">read as a books ledger</button>`).join(' · ')}</p>`
+        ? `<p class="muted">Read as registers (column mapping in the other tabs): ${regs.map(f => `${esc(f.name)} <button class="link" data-asbooks="${esc(f.name)}">read as a books ledger</button> <button class="link" data-mapnew="${esc(f.name)}">map its columns</button>`).join(' · ')}</p>`
         : '') +
       (shown.length
         ? `<div class="row" style="justify-content:space-between;margin:8px 0"><span class="muted">${unconf.length ? `${unconf.length} account(s) to confirm. ` : 'All accounts confirmed. '}Rate-wise ledgers (e.g. Output CGST 6%, 9%) are added up under their tax head.</span>
@@ -711,7 +732,10 @@ export class FlowTab {
             f.note = `Ledger: ${f.books.ledger || f.books.format} · ${f.books.lines.length} lines`;
             this.onFilesChanged();
           } catch (e: any) {
-            alertBox(box, e.message);
+            // the automatic reading does not know these headers: open the mapper on this file instead
+            this.seedMap(f, (await readTable(f.name, f.bytes))[0]?.rows ?? []);
+            this.mapErr = e.message;
+            this.refresh();
           }
         }),
     );
