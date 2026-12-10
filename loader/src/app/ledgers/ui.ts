@@ -512,6 +512,7 @@ export class FlowTab {
       account: 'Ledger / account name',
       debit: 'Debit',
       credit: 'Credit',
+      amount: 'Amount (one column; negative = debit)',
       vchType: 'Voucher type',
       vchNo: 'Voucher no',
       party: 'Party / supplier',
@@ -530,11 +531,11 @@ export class FlowTab {
       )
       .join('');
     return `<div class="gaps" id="flMap" style="border:1px solid var(--line-2);border-radius:8px;padding:12px;margin:0 0 12px">
-      <b>Map the columns of ${esc(f.name)}</b> <span class="muted">Pick the heading row, then the column that holds each field. Debit or credit is needed, along with date and ledger name.</span>
+      <b>Map the columns of ${esc(f.name)}</b> <span class="muted">Pick the heading row, then the column that holds each field. Needed: date, ledger name, and either debit and credit or one amount column.</span>
       <div style="margin:8px 0"><label>Heading row <select data-maphead>${rowOpts}</select></label></div>
       <table class="fl"><tr><th>Field</th><th>Column in this file</th></tr>${fields}</table>
       <div style="margin-top:10px"><button class="small" data-mapapply ${ok ? '' : 'disabled'}>Read the file with these columns</button> <button class="small ghost" data-mapreset>Back to automatic</button> <button class="link" data-mapcancel>cancel</button>
-      ${ok ? '' : '<span class="warn-warn"> Pick date, ledger name, and debit or credit.</span>'}${this.mapErr ? `<div class="warn-error">${esc(this.mapErr)}</div>` : ''}</div></div>`;
+      ${ok ? '' : '<span class="warn-warn"> Pick date, ledger name, and debit and credit (or amount).</span>'}${this.mapErr ? `<div class="warn-error">${esc(this.mapErr)}</div>` : ''}</div></div>`;
   }
 
   private bindMapper(box: HTMLElement) {

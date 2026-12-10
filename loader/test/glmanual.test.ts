@@ -22,3 +22,15 @@ assert.equal(b.lines[1].account, 'Kerala Supplier');
 assert.equal(b.lines[1].cr, 1000);
 
 assert.throws(() => parseBooks('x.xlsx', rows, undefined, { header: 1, col: { date: 0 } }), /does not look like a ledger/);
+
+// one Amount column (negative = debit, as in a Tally dump)
+const amt: any[][] = [
+  ['Posting', 'Ledger', 'Kind', 'Amount', 'Note', 'Supplier'],
+  ['01-04-2025', 'Input CGST', 'Journal', -900, 'purchase', 'Kerala Supplier'],
+  ['01-04-2025', 'Kerala Supplier', 'Journal', 1000, 'purchase', 'Kerala Supplier'],
+];
+const ab = parseBooks('y.xlsx', amt, undefined, { header: 0, col: { date: 0, account: 1, vchType: 2, amount: 3, narration: 4, party: 5 } });
+assert.equal(ab.lines.length, 2);
+assert.equal(ab.lines[0].account, 'Input CGST');
+assert.equal(ab.lines[0].dr, 900);
+assert.equal(ab.lines[1].cr, 1000);

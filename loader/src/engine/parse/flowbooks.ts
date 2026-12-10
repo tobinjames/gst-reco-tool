@@ -135,9 +135,9 @@ export function layoutOf(rows: any[][]): Layout | null {
 export const looksLikeBooks = (rows: any[][]) => !!layoutOf(rows);
 
 /** the fields a person can point at a column when the automatic reading is wrong or the export has unusual headers */
-export const MANUAL_FIELDS = ['date', 'account', 'debit', 'credit', 'vchType', 'vchNo', 'party', 'narration', 'ref', 'vkey', 'group'] as const;
+export const MANUAL_FIELDS = ['date', 'account', 'debit', 'credit', 'amount', 'vchType', 'vchNo', 'party', 'narration', 'ref', 'vkey', 'group'] as const;
 export type ManualField = (typeof MANUAL_FIELDS)[number];
-/** a column mapping chosen by the person: the heading row (0-based) and the column index (0-based) of each field */
+/** a column mapping chosen by the person: the heading row (0-based) and the column index (0-based) of each field; amounts are either one Amount column or Debit and Credit */
 export interface ManualLayout {
   header: number;
   col: Partial<Record<ManualField, number>>;
@@ -146,10 +146,13 @@ export interface ManualLayout {
 export function manualLayoutOf(m: ManualLayout | undefined): Layout | null {
   if (!m) return null;
   const c = m.col;
-  if (c.date === undefined || c.account === undefined || (c.debit === undefined && c.credit === undefined)) return null;
+  if (c.date === undefined || c.account === undefined) return null;
+  if (c.debit === undefined && c.credit === undefined && c.amount === undefined) return null;
   const col: Record<string, number> = {};
   for (const k of MANUAL_FIELDS) col[k] = c[k] ?? -1;
-  return { fmt: 'zoho-gl', header: m.header, col };
+  // one Amount column (negative = debit, as in a Tally dump) or separate Debit and Credit columns
+  const single = c.debit === undefined && c.credit === undefined;
+  return { fmt: single ? 'tally-dump' : 'zoho-gl', header: m.header, col };
 }
 
 export function parseBooks(name: string, rows: any[][], ledgerName?: string, manual?: ManualLayout): BookFile {
