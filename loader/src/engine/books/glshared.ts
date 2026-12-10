@@ -2,9 +2,20 @@
 // One set of choices per client (ledger roles, voucher types, single vouchers, period) is saved under `jjgl:<gstin>`; ledger classes of
 // revenue stay under `jjrev:cls:<gstin>` and GST account types under `jjflow:acc:<gstin>`, as before. Both tabs read the same keys, so a change
 // made on either tab changes both.
-import { AccMap, GlCtl, GlPurchases, PUR_ROLE_LABEL, PurRole, effectiveAccMap, purchasesFromGl, LedgerInfo } from './glpurchases';
+import {
+  AccMap,
+  GlCtl,
+  GlPurchases,
+  PUR_ROLE_LABEL,
+  PurRole,
+  effectiveAccMap,
+  purchasesFromGl,
+  LedgerInfo,
+  voucherKey,
+} from './glpurchases';
+import { DOC_KINDS, kindOf } from './moves';
 import { BookFile } from '../ledgers/types';
-import { guessAccount } from '../parse/flowbooks';
+import { guessAccount, isGstName } from '../parse/flowbooks';
 import { GlResult, REV_CLASS_LABEL, RevClass, glDocs, guessRevenue } from './revledgers';
 import { Api, Vm, VmLedger } from '../../app/glctl-ui';
 import { r2, store } from '../../lib/util';
@@ -180,7 +191,32 @@ const SALE_DECISIONS = [
 ];
 
 /** the view model of the panel, for either tab */
+/** the view model of the panel, for either tab, with the type each voucher was given by the user and the GST ledger lines */
 export function glVm(src: GlSource, mode: 'purchase' | 'sales', opts: { cls?: Record<string, RevClass> } = {}): Vm {
+  const vm = glVmBase(src, mode, opts);
+  const ctl = readCtl(src.gstin);
+  for (const v of vm.vouchers) v.as = kindOf(ctl.vouchers?.[v.key]) ?? undefined;
+  vm.docKinds = DOC_KINDS;
+  const dumps = src.books.filter(b => b.format !== 'ledger');
+  const am = effectiveAccMap(dumps, readAcc(src.gstin));
+  const use: Record<string, string> = { input: 'Input tax (ITC)', output: 'Output tax', rcm_payable: 'RCM payable' };
+  vm.gstLines = dumps
+    .flatMap(b => b.lines)
+    .filter(l => (am[l.account] && am[l.account].type !== 'ignore') || (!am[l.account] && isGstName(l.account)))
+    .map(l => ({
+      key: voucherKey(l),
+      date: l.date,
+      vchType: l.vchType,
+      vchNo: l.vchNo,
+      account: l.account,
+      use: use[am[l.account]?.type ?? guessAccount(l.account).type] ?? 'GST ledger',
+      dr: l.dr,
+      cr: l.cr,
+    }));
+  return vm;
+}
+
+function glVmBase(src: GlSource, mode: 'purchase' | 'sales', opts: { cls?: Record<string, RevClass> } = {}): Vm {
   const ctl = readCtl(src.gstin);
   const accMap = effectiveAccMap(
     src.books.filter(b => b.format !== 'ledger'),
