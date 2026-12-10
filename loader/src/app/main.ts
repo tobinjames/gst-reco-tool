@@ -15,7 +15,7 @@ import {
   convertFile,
   typeChoosable,
 } from '../engine/annual/build';
-import { esc, fyShift, inr, nowTxt, store } from '../lib/util';
+import { esc, fyShift, inr, nowTxt, pushAll, store } from '../lib/util';
 import { step, withProgress } from '../ui/progress';
 import { generate9 } from '../engine/annual/gen9';
 import { readDash9, dash9Html, wireDash9 } from '../engine/annual/dash9';
@@ -1475,7 +1475,7 @@ function registerRows(fy: string, lenient = false, t: Tab = tab) {
       );
     }
     const n = normalise(st.kind, st.sheets[st.sheet].rows, st.header, st.map, defaults(st), fy);
-    (out[st.kind] ||= []).push(...n.rows);
+    pushAll((out[st.kind] ||= []), n.rows);
   }
   // no purchase register on the ITC tab: build the invoices from a GL dump (with the ledger master, if one is loaded)
   glPurch = null;

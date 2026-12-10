@@ -1,5 +1,5 @@
 // GSTR-1 / IFF / GSTR-1A JSON (portal "download JSON" of filed return) → RAW_GSTR1 rows
-import { Amt, RawRow, Warn, add, amtOf, fyOfDate, fyOfPeriod, isZero, n, neg, r2, zero } from '../../lib/util';
+import { Amt, RawRow, Warn, add, amtOf, fyOfDate, fyOfPeriod, isZero, n, neg, pushAll, r2, zero } from '../../lib/util';
 import type { G1Advance, G1HsnLine, G1Item, Gstr1Json } from '../../types/gstn1';
 
 export interface G1File {
@@ -342,7 +342,7 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
       }
       sig.forEach(k => prev.add(k));
     } else seen.set(fp, sig);
-    all.push(...docs);
+    pushAll(all, docs);
     if (Object.values(f.json.supecoa ?? {}).some((v: unknown) => Array.isArray(v) && v.length))
       warns.push({
         level: 'warn',
@@ -356,7 +356,7 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
           file: f.name,
           msg: `GSTR-1 section "${sec}" (Table 15: supplies on which an e-commerce operator pays tax u/s 9(5)) is not read yet; check Tables 4 / 5 by hand`,
         });
-    if (fyOfPeriod(String(f.json.fp)) === cy) hsnRows.push(...hsn);
+    if (fyOfPeriod(String(f.json.fp)) === cy) pushAll(hsnRows, hsn);
   }
   // index originals for amendment differentials
   const orig = new Map<string, Doc>();

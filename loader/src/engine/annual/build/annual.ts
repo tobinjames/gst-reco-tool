@@ -5,7 +5,7 @@ import { process2b } from '../../parse/gstr2b';
 import { processPortal9 } from '../../parse/portal9';
 import { processGstr9c } from '../../parse/portal9c';
 import { CHECK_8A, compare8A, processPortal8A } from '../../parse/check8a';
-import { Warn, fyOfPeriod, fyShift, r2 } from '../../../lib/util';
+import { Warn, fyOfPeriod, fyShift, pushAll, r2 } from '../../../lib/util';
 import { Reader, Workbook, type V } from '../../../io/xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from '../../../io/integrity';
 import {
@@ -176,7 +176,10 @@ export async function buildWorkbook(
           file: f.name,
           msg: `3B ${t.period} was filed on ${t.arnDate}, after 30 November ${ny.slice(0, 4)}: credit of ${fy} taken in it is time-barred (section 16(4)); it is still counted in the Table 12 / 13 checks`,
         });
-      rows3b.push(...t.rows.filter(r => /^4[ABD]/.test(r.key)).map(r => row({ ...r, key: 'NY' + r.key })));
+      pushAll(
+        rows3b,
+        t.rows.filter(r => /^4[ABD]/.test(r.key)).map(r => row({ ...r, key: 'NY' + r.key })),
+      );
       continue;
     }
     if (fyOfPeriod(t.period) !== fy) {
@@ -189,8 +192,11 @@ export async function buildWorkbook(
     }
     seen3b.set(t.period, f.name);
     filings3b.push({ period: t.period, arnDate: t.arnDate });
-    rows3b.push(...t.rows.map(row));
-    pay.push(...t.pay.map(p => [p.key, p.amount, t.period, f.name]));
+    pushAll(rows3b, t.rows.map(row));
+    pushAll(
+      pay,
+      t.pay.map(p => [p.key, p.amount, t.period, f.name]),
+    );
   }
   const months = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(
     m => String(m).padStart(2, '0') + (m >= 4 ? fy.slice(0, 4) : +fy.slice(0, 4) + 1),
