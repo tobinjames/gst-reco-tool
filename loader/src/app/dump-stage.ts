@@ -27,6 +27,8 @@ export interface DumpDeps {
   gstin: () => string;
   /** the revenue tab's own ledger classes, when it is the open tab */
   cls: () => Record<string, RevClass> | undefined;
+  /** the open tab: Revenue reco lists customers where the others list suppliers */
+  tab: () => string;
   /** the books' GST accounts with their type and head, and the functions that change them (the flow tab keeps and logs them) */
   accounts: () => {
     name: string;
@@ -60,6 +62,7 @@ const SUBS: [Sub, string][] = [
 export class DumpStage {
   private sub: Sub = 'file';
   private mode: 'purchase' | 'sales' | 'gst' = 'purchase';
+  private lastTab = '';
   // column mapper state (one file at a time)
   private mapOpen = '';
   private mapRows: CellRow[] = [];
@@ -82,13 +85,19 @@ export class DumpStage {
   render() {
     if (this.sub !== 'reg' && this.mode === 'gst') this.mode = 'purchase';
     const dumps = this.dumps();
+    const sales = this.d.tab() === 'revenue';
+    // each tab opens on its own side: Revenue reco on sales, the others on purchases
+    if (this.lastTab !== this.d.tab()) {
+      this.lastTab = this.d.tab();
+      this.mode = sales ? 'sales' : 'purchase';
+    }
     const tab = (s: Sub, l: string) =>
-      `<button type="button" class="${s === this.sub ? 'on' : ''}" data-sub="${s}">${l}</button>`;
+      `<button type="button" class="${s === this.sub ? 'on' : ''}" data-sub="${s}">${s === 'sup' && sales ? 'F · Customers found' : l}</button>`;
     let body = '';
     if (!dumps.length)
       body = '<p class="muted">No ledger dump loaded. Add the Tally or Zoho GL dump under Add files, then come back here.</p>';
     else if (this.sub === 'file') body = this.fileHtml(dumps);
-    else if (this.sub === 'sup') body = this.suppliersHtml();
+    else if (this.sub === 'sup') body = sales ? this.customersHtml() : this.suppliersHtml();
     else if (this.sub === 'acc') body = this.accountsHtml();
     else body = '<div id="dumpGl"></div>';
     this.host.innerHTML = `<div class="dump-sub" role="tablist">${SUBS.map(([s, l]) => tab(s, l)).join('')}</div>
@@ -109,7 +118,7 @@ export class DumpStage {
     if (this.sub === 'file') this.bindFile();
     else if (this.sub === 'acc') this.bindAccounts();
     else if (this.sub !== 'sup') this.mountGl();
-    else
+    else if (!sales)
       this.host
         .querySelectorAll<HTMLSelectElement>('select[data-urd]')
         .forEach(el => (el.onchange = () => this.d.setUrd([el.dataset.urd!], el.value as 'URD' | 'URDN' | '')));
@@ -191,6 +200,37 @@ export class DumpStage {
         ),
       ),
     );
+  }
+
+  // ---------------------------------------------------------------- F on Revenue reco: customers found in the dump
+  private customersHtml() {
+    const src = {
+      gstin: this.d.gstin(),
+      fy: this.d.fy(),
+      books: this.dumps().map(f => f.books!),
+      master: this.d.files().flatMap(f => f.master ?? []),
+    };
+    const vm = glVm(src, 'sales', { cls: this.d.cls() });
+    const gst = new Map(src.master.map(m => [m.name, m.gstin || '']));
+    const by = new Map<string, { n: number; tax: number; taxable: number; gstin: string }>();
+    for (const v of vm.vouchers.filter(v => ['invoice', 'review', 'credit'].includes(v.outcome) && v.party)) {
+      const r = by.get(v.party) ?? { n: 0, tax: 0, taxable: 0, gstin: gst.get(v.party) || '' };
+      r.n++;
+      r.tax += v.tax;
+      r.taxable += v.taxable;
+      by.set(v.party, r);
+    }
+    const rows = [...by.entries()]
+      .sort((a, b) => Math.abs(b[1].taxable) - Math.abs(a[1].taxable))
+      .map(
+        ([n, r]) =>
+          `<tr><td>${esc(n)}</td><td class="r">${r.n}</td><td class="r">${inr(r2(r.taxable))}</td><td class="r">${inr(r2(r.tax))}</td><td>${r.gstin ? esc(r.gstin) : '<span class="pill warn">none (counted as B2C)</span>'}</td></tr>`,
+      )
+      .join('');
+    const noGstin = [...by.values()].filter(r => !r.gstin).length;
+    return `<p class="muted">Every customer on a sales voucher built from the dump. A customer without a GSTIN is treated as unregistered (B2C); add the ledger master to give customers their GSTIN. Customers' names are confirmed on the Books step of Revenue reco.</p>
+      <p><b>${by.size}</b> customers on sales invoices and credit notes · <b>${noGstin}</b> without a GSTIN</p>
+      <div class="tablewrap"><table class="fl"><tr><th>Customer (books)</th><th class="r">Documents</th><th class="r">Taxable value</th><th class="r">GST</th><th>GSTIN</th></tr>${rows || '<tr><td colspan="5" class="muted">No sales found in the dump: no voucher with output GST or a revenue ledger.</td></tr>'}</table></div>`;
   }
 
   // ---------------------------------------------------------------- E: suppliers found in the dump

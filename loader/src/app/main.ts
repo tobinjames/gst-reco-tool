@@ -1712,6 +1712,7 @@ const dumpStage = new DumpStage($('dumpHost'), {
   fy: () => $('fy').value,
   gstin: () => clientGstin(),
   cls: () => undefined,
+  tab: () => tab,
   accounts: () => flow.accountRows(),
   setAccount: (name, patch) => flow.setAccount(name, patch),
   confirmAccounts: names => flow.confirmAccounts(names),
