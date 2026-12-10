@@ -71,7 +71,7 @@
       "18 HSN Inward": [],
       "GSTR-9C": [],
       "Checks": [],
-      "Reviewer": [],
+      "Reviewer": ["E70 | 0"],
       "Books_Sales": [],
       "Books_Purchase": [
         "A6 | 46296",
@@ -2434,6 +2434,42 @@
         }
       }
     },
+    "extras": [
+      {
+        "id": "N-9C-5A",
+        "code": "N-9C-5A",
+        "form": "9C",
+        "severity": "explain",
+        "source": "9C",
+        "tables": [],
+        "title": "GSTR-9C: turnover as per the audited accounts (5A) is not entered",
+        "amount": 1,
+        "action": "Enter the books figures in Table 5 so that Tables 5 and 7 can be reconciled",
+        "target": {
+          "sheet": "Reviewer",
+          "row": 73
+        },
+        "unit": "count",
+        "detail": ""
+      },
+      {
+        "id": "N-9C-REASON",
+        "code": "N-9C-REASON",
+        "form": "9C",
+        "severity": "explain",
+        "source": "9C",
+        "tables": [],
+        "title": "GSTR-9C: the un-reconciled turnover (5R) has no reason in Table 6",
+        "amount": 35000,
+        "action": "Enter each reason with its amount in Table 6",
+        "target": {
+          "sheet": "Reviewer",
+          "row": 74
+        },
+        "unit": "rupees",
+        "detail": ""
+      }
+    ],
     "ok": 16,
     "fromFormulas": true,
     "unavailable": 45

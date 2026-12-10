@@ -7,7 +7,16 @@ import { Reader } from '../../io/xlsx';
 import { Evaluator, Unsupported } from '../../lib/miniformula';
 import { esc, inr, r2 } from '../../lib/util';
 import { tile } from '../../app/dash';
-import { findingsFromIssues, findingsFromWorkpapers, type Dispositions, type WpData } from '../review/findings';
+import {
+  findingsFromIssues,
+  findingsFromWorkpapers,
+  SEVERITY_LABEL,
+  type Dispositions,
+  type Finding,
+  type Severity,
+  type Source,
+  type WpData,
+} from '../review/findings';
 import { reviewerHtml, wireReviewer } from '../review/view';
 
 const COLS = {
@@ -52,6 +61,8 @@ export interface Dash9 {
   answers: Dispositions;
   /** the Workpapers sheet: figures of the Input Reco, Revenue reco and ledger flow workpapers (null in a workbook that has none) */
   workpapers: WpData | null;
+  /** checks that live on the Reviewer sheet only (ids N-...): figures worked out in the workbook or by the Loader */
+  extras: Finding[];
   ok: number;
   /** the workbook was not saved in Excel: figures were worked out by the tool from the workbook's own formulas */
   fromFormulas: boolean;
@@ -207,6 +218,7 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
       });
   }
   const answers: Dispositions = {};
+  const extras: Finding[] = [];
   let workpapers: WpData | null = null;
   if (rd.has('Workpapers')) {
     const W = WPROWS as Record<string, number>;
@@ -225,7 +237,26 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
   if (rd.has('Reviewer'))
     for (let r = 6; r < 400; r++) {
       if (!(await text('Reviewer', 'J' + r))) continue;
+      const sevText = await text('Reviewer', 'B' + r);
       const id = await text('Reviewer', 'J' + r);
+      if (id.startsWith('N-')) {
+        const sev = (Object.keys(SEVERITY_LABEL) as Severity[]).find(k => SEVERITY_LABEL[k] === sevText);
+        if (sev)
+          extras.push({
+            id,
+            code: id,
+            form: (await text('Reviewer', 'C' + r)) === 'GSTR-9C' ? '9C' : '9',
+            severity: sev,
+            source: ((await text('Reviewer', 'M' + r)) || 'Annual') as Source,
+            tables: [],
+            title: await text('Reviewer', 'D' + r),
+            amount: r2((await cell('Reviewer', 'E' + r)) ?? 0),
+            action: await text('Reviewer', 'F' + r),
+            target: { sheet: 'Reviewer', row: r },
+            unit: (await text('Reviewer', 'L' + r)) === 'count' ? 'count' : 'rupees',
+            detail: await text('Reviewer', 'K' + r),
+          });
+      }
       const st = await text('Reviewer', 'H' + r);
       const rem = await text('Reviewer', 'I' + r);
       if (id && ((st && st !== 'Open') || rem))
@@ -239,6 +270,7 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
     issues,
     answers,
     workpapers,
+    extras,
     ok,
     fromFormulas: ev.evaluated,
     unavailable,

@@ -54,7 +54,10 @@
       "18 HSN Inward": [],
       "GSTR-9C": [],
       "Checks": [],
-      "Reviewer": [],
+      "Reviewer": [
+        "E70 | 13",
+        "K70 | \"AT 07/12: tax 150 against 1200 at 12%; CDN 533515: rate 10% is not a GST rate; CDNUR 533515: rate 10% is not a GST rate; CDN 533515: rate 10% is not a GST rate; CDNUR 533515: rate 10% is not a GST rate\""
+      ],
       "Books_Sales": [],
       "Books_Purchase": [],
       "Recon_Purchases": [],

@@ -45,7 +45,10 @@
       "18 HSN Inward": [],
       "GSTR-9C": [],
       "Checks": [],
-      "Reviewer": [],
+      "Reviewer": [
+        "E70 | 12",
+        "K70 | \"AT 05/5: tax 9400 against 5 at 5%; AT 05/5: tax 9400 against 5 at 5%; CDN 533515: rate 10% is not a GST rate; CDNUR 533515: rate 10% is not a GST rate; CDN 533515: rate 10% is not a GST rate\""
+      ],
       "Books_Sales": [],
       "Books_Purchase": [],
       "Recon_Purchases": [],

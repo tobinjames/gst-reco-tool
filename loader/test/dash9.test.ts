@@ -232,3 +232,60 @@ console.log('dash9 ok');
   assert.ok(allFindings(d3).length > f.length, 'Checks lines and workpaper findings are one list');
   assert.equal(d.workpapers, null, 'a workbook without the sheet has no workpaper findings');
 }
+
+// checks that live only on the Reviewer sheet, and the ones the Loader works out
+{
+  const { lateReturns, rateIssues } = await import('../src/engine/review/extras');
+  // monthly filer: April 2025 due 20 May; filed 25 May = 5 days late; May filed on time
+  const late = lateReturns([
+    { period: '042025', arnDate: '25/05/2025' },
+    { period: '052025', arnDate: '19/06/2025' },
+    { period: '122025', arnDate: '22/01/2026' },
+  ]);
+  assert.equal(late.value, 2);
+  assert.ok(late.detail.startsWith('Apr 2025: 5 days') && late.detail.includes('Dec 2025: 2 days'));
+  // a quarterly filer has until the 24th
+  assert.equal(lateReturns([{ period: '062025', arnDate: '24/07/2025' }]).value, 0);
+  const rates = rateIssues([
+    { family: 'B2B', num: 'A1', rate: 18, amt: [1000, 90, 90, 0, 0] },
+    { family: 'B2B', num: 'A2', rate: 18, amt: [1000, 0, 0, 120, 0] },
+    { family: 'B2B', num: 'A3', rate: 17, amt: [1000, 0, 0, 170, 0] },
+    { family: 'B2CS', num: '', rate: '5/12', amt: [1000, 0, 0, 999, 0] },
+    { family: 'NIL', num: '', rate: 0, amt: [500, 0, 0, 0, 0] },
+  ]);
+  assert.equal(rates.value, 2);
+  assert.ok(rates.detail.includes('B2B A2') && rates.detail.includes('not a GST rate'));
+  const rv: C[][] = [];
+  put(rv, 'J6', 'N-NEXTFY');
+  put(rv, 'B6', 'To explain');
+  put(rv, 'C6', 'GSTR-9');
+  put(rv, 'D6', 'Supplies reported next year');
+  put(rv, 'E6', 1234);
+  put(rv, 'M6', 'Revenue');
+  put(rv, 'J7', 'N-RATE');
+  put(rv, 'B7', 'To explain');
+  put(rv, 'E7', 3);
+  put(rv, 'K7', 'B2B A2: tax 120');
+  put(rv, 'L7', 'count');
+  put(rv, 'J8', 'N-9C-5A');
+  put(rv, 'B8', 'OK');
+  put(rv, 'J9', 'N-LATE3B');
+  put(rv, 'B9', 'Not computed');
+  const bx = await writeBook([
+    { name: 'Basic', rows: basic },
+    { name: M['4A'][0], rows: out },
+    { name: 'Checks', rows: checks },
+    { name: 'Reviewer', rows: rv },
+  ]);
+  const dx = await readDash9(bx);
+  assert.deepEqual(
+    dx.extras.map(f => [f.id, f.severity, f.amount, f.unit, f.source]),
+    [
+      ['N-NEXTFY', 'explain', 1234, 'rupees', 'Revenue'],
+      ['N-RATE', 'explain', 3, 'count', 'Annual'],
+    ],
+    'OK and Not computed rows are not findings',
+  );
+  assert.equal(dx.extras[1].detail, 'B2B A2: tax 120');
+  assert.deepEqual(d.extras, [], 'no Reviewer sheet, no extra findings');
+}

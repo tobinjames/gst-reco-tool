@@ -36,6 +36,10 @@ export interface Finding {
   amount: number;
   action: string;
   target: Target;
+  /** count: the amount is a number of lines or returns, not rupees */
+  unit?: 'rupees' | 'count';
+  /** worked out by the Loader: which lines, which returns */
+  detail?: string;
 }
 export type Answer = 'Open' | 'Explained' | 'Accepted';
 /** the reviewer's answer to one finding; absent = Open */

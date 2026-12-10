@@ -20,6 +20,8 @@ import { readReversals, reversalBooksRows } from '../../purchases/reversals';
 import { Category, booksColumns } from '../../purchases/gstr9cat';
 import { DEFAULT_MATCH, describeMatch, normNo, reconPurchases, reconSales } from '../../purchases/recon';
 import { WORKPAPERS_SHEET, workpaperCells } from '../annualwp';
+import { lateReturns, rateIssues, type Extra } from '../../review/extras';
+import REVIEW_ROWS from '../../review/reviewrows.json';
 import type { InFile } from '../../../types/files';
 import { row } from './shared';
 import { keepEditedTypes, reconStateFor } from './readstate';
@@ -80,7 +82,7 @@ export async function buildWorkbook(
   // ---- GSTR-1
   const g1 = files.filter(f => f.kind === 'GSTR-1').map(f => ({ name: f.name, json: f.json }) as G1File);
   await step('Reading GSTR-1…', 0.1);
-  const { rows: g1rows, hsn } = processGstr1(g1, fy, ny, warns);
+  const { rows: g1rows, hsn, docs: g1docs } = processGstr1(g1, fy, ny, warns);
   const keep = (n: number) => !!base && n === 0; // refreshing an existing workbook: leave sheets alone when no new files of that type
   if (!keep(g1.length)) await wb.writeRows('RAW_GSTR1', 6, g1rows.map(row));
   // HSN raw + aggregated Table 17
@@ -157,6 +159,7 @@ export async function buildWorkbook(
   const seen3b = new Map<string, string>();
   const rows3b: any[] = [],
     pay: any[] = [];
+  const filings3b: { period: string; arnDate: string }[] = [];
   for (const f of tb) {
     const t = f.threeB!;
     for (const p of t.problems) warns.push({ level: 'warn', file: f.name, msg: p });
@@ -184,6 +187,7 @@ export async function buildWorkbook(
       continue;
     }
     seen3b.set(t.period, f.name);
+    filings3b.push({ period: t.period, arnDate: t.arnDate });
     rows3b.push(...t.rows.map(row));
     pay.push(...t.pay.map(p => [p.key, p.amount, t.period, f.name]));
   }
@@ -424,6 +428,20 @@ export async function buildWorkbook(
     const wp = await workpaperCells(files, warns);
     if (wp.loaded.length) await wb.setCells(WORKPAPERS_SHEET, { ...wp.cells, B4: extra.wpTol ?? 1 });
     recon.workpapers = wp.loaded;
+  }
+
+  // checks the Reviewer sheet shows that need the returns' own rows (only when those returns were loaded now)
+  if (wb.has('Reviewer')) {
+    const rr = REVIEW_ROWS as Record<string, number>;
+    const cells: Record<string, string | number> = {};
+    const put = (code: string, x: Extra) => {
+      if (!rr[code]) return;
+      cells['E' + rr[code]] = x.value;
+      cells['K' + rr[code]] = x.detail;
+    };
+    if (g1.length) put('N-RATE', rateIssues(g1docs.filter(d => d.dfy === fy)));
+    if (filings3b.length) put('N-LATE3B', lateReturns(filings3b));
+    if (Object.keys(cells).length) await wb.setCells('Reviewer', cells);
   }
 
   // fingerprints of the imported data, checked again when the JSON is generated

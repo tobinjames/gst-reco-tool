@@ -1260,6 +1260,28 @@ WPRULES = [  # (code, key, kind, severity, source, title, what to do); kind diff
 WPCOV = [('X-COV-itc', 'itc', 'Input Reco workpaper is not loaded: ITC findings from it are not included'),
          ('X-COV-rev', 'rev', 'Revenue reco workpaper is not loaded: revenue findings from it are not included'),
          ('X-COV-flow', 'flow', 'GST ledger flow workpaper is not loaded: ledger findings from it are not included')]
+
+# New checks that live only on the Reviewer sheet (not on Checks: the Checks sheet is compared with the template when the JSON is
+# made, so a new line there would flag every older workbook). kind: formula = worked out here; loader = the Loader writes the figure
+# in column E and a detail text in column K when it builds the workbook. unit: rupees or count.
+sum4 = lambda key: '+'.join(g9(key, i) for i in range(1, 5))
+R5R, R6 = R9C['5R'], [R9C[f'6R{i}'] for i in (1, 2, 3)]
+XRULES = [  # (code, form, severity, source, unit, kind, amount formula, title, what to do, where)
+    ('N-NEXTFY', '9', 'explain', 'Revenue', 'rupees', 'formula', f'={sum4("10")}+{sum4("11")}', 'Supplies and credit notes of this year reported in next year\'s GSTR-1 (Tables 10 and 11), tax',
+     'Check that the tax was paid with interest and that the books carry the same documents; they are next-year items in the Revenue reco workpaper', "'10-13 Next FY'!A1"),
+    ('N-RATE', '9', 'explain', 'Revenue', 'count', 'loader', None, 'GSTR-1 lines where tax is not taxable value x a valid rate (count of lines)',
+     'Open the lines in RAW_GSTR1 and correct the rate or amend the return; rates seen in the detail column', "RAW_GSTR1!A5"),
+    ('N-LATE3B', '9', 'explain', 'Annual', 'count', 'loader', None, 'GSTR-3B filed after the usual due date (count of returns)',
+     'Late fee and interest may be payable and belong in Table 9; confirm against due-date extensions notified for the period', "RAW_3B!A5"),
+    ('N-IMPORT', '9', 'explain', 'ITC', 'rupees', 'formula', f'={sum4("8I")}', 'Imports of goods: IGST per GSTR-2B (8G) differs from credit availed (8H + 8H1)',
+     'Compare the bills of entry in 2B with the import entries in the books (Table 8I)', "'6-8 ITC'!A1"),
+    ('N-9C-5A', '9C', 'explain', '9C', 'count', 'formula', f"=IF('GSTR-9C'!C{R9C['5A']}=\"\",1,0)", 'GSTR-9C: turnover as per the audited accounts (5A) is not entered',
+     'Enter the books figures in Table 5 so that Tables 5 and 7 can be reconciled', f"'GSTR-9C'!A{R9C['5A']}"),
+    ('N-9C-REASON', '9C', 'explain', '9C', 'rupees', 'formula', f"=IF(AND(ABS('GSTR-9C'!C{R5R})>=1,SUM('GSTR-9C'!C{R6[0]},'GSTR-9C'!C{R6[1]},'GSTR-9C'!C{R6[2]})=0),'GSTR-9C'!C{R5R},0)",
+     'GSTR-9C: the un-reconciled turnover (5R) has no reason in Table 6', 'Enter each reason with its amount in Table 6', f"'GSTR-9C'!A{R5R}"),
+    ('N-9C-LATEFEE', '9C', 'explain', '9C', 'rupees', 'formula', f"='GSTR-9C'!C{R9C['17F9']}+'GSTR-9C'!C{R9C['17F9C']}", 'GSTR-9C Table 17: late fee estimate for GSTR-9 and 9C (CGST; the same again for SGST)',
+     'Check the filing dates entered in Table 17 and pay the fee through the portal', f"'GSTR-9C'!A{R9C['17DUE']}"),
+]
 json.dump({'rules': [dict(zip(('code', 'key', 'kind', 'severity', 'source', 'title', 'todo'), x)) for x in WPRULES],
            'coverage': [dict(zip(('code', 'key', 'title'), x)) for x in WPCOV]},
           open(os.path.join(LOADER, 'src', 'engine', 'review', 'wprules.json'), 'w'), indent=1)
@@ -1277,9 +1299,9 @@ def finding_id(label):
     return out or '0'
 ws = wb.create_sheet('Reviewer')
 title(ws, 'Reviewer summary', 'One line for every check on the Checks sheet and for what the three prior workpapers raise. Severity, amount and what to do are read from Checks (nothing to type there); the reviewer answers in the yellow cells. Filter Severity to see only what is open.')
-for j, h in enumerate(['#', 'Severity', 'Form', 'Finding', 'Amount', 'What to do', 'Where', 'Answer', 'Reviewer remark', 'Id']):
+for j, h in enumerate(['#', 'Severity', 'Form', 'Finding', 'Amount', 'What to do', 'Where', 'Answer', 'Reviewer remark', 'Id', 'Detail (from the Loader)', 'Unit', 'Source']):
     cell(ws, f'{CL(j + 1)}5', h, f_hdr, fill_hdr, align=center)
-for col, w in zip('ABCDEFGHIJ', [5, 12, 10, 58, 16, 52, 14, 12, 40, 10]):
+for col, w in zip('ABCDEFGHIJKLM', [5, 12, 10, 58, 16, 52, 14, 12, 40, 10, 50, 8, 10]):
     ws.column_dimensions[col].width = w
 dvr_ = DataValidation(type='list', formula1='"Open,Explained,Accepted"', allow_blank=True); ws.add_data_validation(dvr_)
 for i, (t, f, kind, todo) in enumerate(checks):
@@ -1328,9 +1350,33 @@ for code, key, ttl in WPCOV:
     cell(ws, f'H{rr}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{rr}')
     cell(ws, f'I{rr}', None, f_input, fill_input, align=wrap)
     cell(ws, f'J{rr}', code, f_sub)
+XROW = {}
+for code, form, sev, src_, unit, kind, fml, ttl, todo, link in XRULES:
+    rr += 1
+    XROW[code] = rr
+    cell(ws, f'A{rr}', None, align=center)
+    if kind == 'formula':
+        cell(ws, f'B{rr}', f'=IF(ABS(E{rr})>=1,"{SEV[sev]}","OK")', f_bold, align=center)
+        cell(ws, f'E{rr}', fml, fmt=NUM)
+    else:
+        cell(ws, f'B{rr}', f'=IF(E{rr}="","Not computed",IF(ABS(E{rr})>=1,"{SEV[sev]}","OK"))', f_bold, align=center)
+        cell(ws, f'E{rr}', None, fmt=NUM)
+    cell(ws, f'C{rr}', 'GSTR-9C' if form == '9C' else 'GSTR-9', align=center)
+    cell(ws, f'D{rr}', ttl, align=wrap)
+    cell(ws, f'F{rr}', todo, f_sub, align=wrap)
+    cell(ws, f'G{rr}', f'=HYPERLINK("#{link}","Go to")', Font(name=F, size=9, color='0563C1', underline='single'), align=center)
+    cell(ws, f'H{rr}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{rr}')
+    cell(ws, f'I{rr}', None, f_input, fill_input, align=wrap)
+    cell(ws, f'J{rr}', code, f_sub)
+    cell(ws, f'K{rr}', None, f_sub, align=wrap)
+    cell(ws, f'L{rr}', unit, f_sub)
+    cell(ws, f'M{rr}', src_, f_sub)
+json.dump(XROW, open(os.path.join(LOADER, 'src', 'engine', 'review', 'reviewrows.json'), 'w'), indent=1)
 nrev = rr
 ws.column_dimensions['J'].hidden = True
-ws.auto_filter.ref = f'A5:J{nrev}'
+ws.column_dimensions['L'].hidden = True
+ws.column_dimensions['M'].hidden = True
+ws.auto_filter.ref = f'A5:M{nrev}'
 ws.freeze_panes = 'E6'
 ws.conditional_formatting.add(f'B6:B{nrev}', FormulaRule(formula=['B6="Must fix"'], fill=PatternFill('solid', fgColor='F8CBAD'), font=Font(name=F, size=9, bold=True, color='C00000')))
 ws.conditional_formatting.add(f'B6:B{nrev}', FormulaRule(formula=['B6="To explain"'], fill=PatternFill('solid', fgColor='FFE699')))

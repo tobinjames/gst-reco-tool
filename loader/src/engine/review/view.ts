@@ -26,11 +26,11 @@ const findingHtml = (f: Finding, d: Dispositions) => {
   return `<div class="rv-f" data-fid="${esc(f.id)}" data-form="${f.form}" data-sev="${f.severity}" data-src="${f.source}">
     <i class="rv-dot ${f.severity}"></i>
     <div class="rv-t"><b><span class="rv-code">${esc(f.code)}</span>${esc(f.title)}</b>
-      <span class="muted">${esc(f.action)}</span>
+      <span class="muted">${esc(f.action)}</span>${f.detail ? `<span class="muted">${esc(f.detail)}</span>` : ''}
       <div class="rv-tags">${f.tables.map(t => `<span class="rv-tag">${esc(t)}</span>`).join('')}<span class="rv-tag">${f.form === '9' ? 'GSTR-9' : 'GSTR-9C'}</span><span class="rv-tag">${esc(SOURCE_LABEL[f.source])}</span></div>
       <div class="muted rv-where">${esc(where)}</div>
       <input class="rv-remark" type="text" placeholder="Reviewer remark" value="${esc(a?.r ?? '')}" /></div>
-    <div class="rv-amt">${Math.abs(f.amount) >= 0.005 ? inr(f.amount) : ''}</div>
+    <div class="rv-amt">${Math.abs(f.amount) >= 0.005 ? (f.unit === 'count' ? String(f.amount) : inr(f.amount)) : ''}</div>
     <select class="rv-ans"><option${!a || a.s === 'Open' ? ' selected' : ''}>Open</option><option${a?.s === 'Explained' ? ' selected' : ''}>Explained</option><option${a?.s === 'Accepted' ? ' selected' : ''}>Accepted</option></select></div>`;
 };
 
