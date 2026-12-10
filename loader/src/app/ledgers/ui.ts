@@ -23,7 +23,17 @@ import {
   bucketOf,
   BLOCKS,
 } from '../../engine/ledgers/types';
-import { MANUAL_FIELDS, accountsOf, guessAccount, isGstName, layoutOf, manualLayoutOf, parseBooks, type ManualField, type ManualLayout } from '../../engine/parse/flowbooks';
+import {
+  MANUAL_FIELDS,
+  accountsOf,
+  guessAccount,
+  isGstName,
+  layoutOf,
+  manualLayoutOf,
+  parseBooks,
+  type ManualField,
+  type ManualLayout,
+} from '../../engine/parse/flowbooks';
 import { ymOfDate } from '../../engine/parse/portalledgers';
 import {
   AccMapEntry,
@@ -481,13 +491,15 @@ export class FlowTab {
   private seedMap(f: InFile, rows: any[][]) {
     this.mapRows = rows;
     this.mapErr = '';
-    const lay = f.bookLayout ?? (() => {
-      const a = layoutOf(rows);
-      if (!a) return undefined;
-      const col: Partial<Record<ManualField, number>> = {};
-      for (const k of MANUAL_FIELDS) if (a.col[k] !== undefined && a.col[k] >= 0) col[k] = a.col[k];
-      return { header: a.header, col };
-    })();
+    const lay =
+      f.bookLayout ??
+      (() => {
+        const a = layoutOf(rows);
+        if (!a) return undefined;
+        const col: Partial<Record<ManualField, number>> = {};
+        for (const k of MANUAL_FIELDS) if (a.col[k] !== undefined && a.col[k] >= 0) col[k] = a.col[k];
+        return { header: a.header, col };
+      })();
     this.mapHead = lay?.header ?? 0;
     this.mapCol = { ...(lay?.col ?? {}) };
     this.mapOpen = f.name;
@@ -521,7 +533,10 @@ export class FlowTab {
     };
     const rowOpts = this.mapRows
       .slice(0, 40)
-      .map((r, i) => `<option value="${i}" ${i === this.mapHead ? 'selected' : ''}>Row ${i + 1}: ${esc(r.map(txt).filter(Boolean).slice(0, 5).join(' · ') || '(blank)')}</option>`)
+      .map(
+        (r, i) =>
+          `<option value="${i}" ${i === this.mapHead ? 'selected' : ''}>Row ${i + 1}: ${esc(r.map(txt).filter(Boolean).slice(0, 5).join(' · ') || '(blank)')}</option>`,
+      )
       .join('');
     const ok = !!manualLayoutOf({ header: this.mapHead, col: this.mapCol });
     const fields = MANUAL_FIELDS.filter(k => label[k])
