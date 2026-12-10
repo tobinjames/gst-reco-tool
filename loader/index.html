@@ -3278,6 +3278,110 @@
           opacity: 0.5;
         }
       }
+
+      /* small-screen fixes (CSS only) */
+      /* budget laptops (1366x768 gives a browser window about 650 px high): save vertical space so the work area is not squeezed */
+      @media (max-height: 800px) {
+        .top-in {
+          padding-top: 6px;
+          padding-bottom: 6px;
+        }
+        .top svg.logo {
+          height: 32px;
+        }
+        button.tab {
+          padding-top: 6px;
+          padding-bottom: 5px;
+        }
+        button.tab span {
+          display: none;
+        }
+        .hero {
+          padding: 14px 24px 8px;
+          display: flex;
+          align-items: baseline;
+          flex-wrap: wrap;
+          gap: 4px 18px;
+        }
+        .hero h1 {
+          font-size: 22px;
+        }
+        .hero p#heroP {
+          display: none;
+        }
+        .hero .herohelp {
+          margin: 0;
+        }
+        main {
+          padding-top: 10px;
+        }
+        .wiz-steps {
+          margin-bottom: 8px;
+        }
+        .wiz-steps {
+          gap: 4px;
+        }
+        .wiz-steps button {
+          padding: 4px 8px;
+          gap: 6px;
+          white-space: nowrap;
+          font-size: 13px;
+        }
+        .wiz-steps li {
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+        .wiz-steps .wn {
+          flex: none;
+          width: 20px;
+          height: 20px;
+          font-size: 11px;
+        }
+        body.wiz .wizbar {
+          max-width: 1180px;
+          padding: 0 24px;
+          margin-bottom: 8px;
+        }
+        body.wiz .wizfoot {
+          padding-top: 8px;
+          padding-bottom: 8px;
+        }
+        body.wiz .tablewrap {
+          max-height: max(260px, calc(100vh - 230px));
+        }
+      }
+      /* narrow windows: the top bar wraps instead of pushing the page sideways */
+      @media (max-width: 640px) {
+        .top-in {
+          flex-wrap: wrap;
+          row-gap: 8px;
+        }
+        .top .spacer {
+          display: none;
+        }
+        .top .pill {
+          margin-left: auto;
+        }
+      }
+      /* Revenue, Compare invoices, B2C and nil by month: the table now scrolls inside its card */
+      .b2c-two > *,
+      .b2c-grid > * {
+        min-width: 0;
+      }
+      .b2c-tally {
+        flex-wrap: wrap;
+        gap: 8px 22px;
+      }
+      .b2c-grid .tablewrap,
+      .b2c-two .tablewrap {
+        overflow-x: auto;
+      }
+      @media (max-width: 900px) {
+        .b2c-two,
+        .b2c-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
     </style>
   </head>
   <body>
