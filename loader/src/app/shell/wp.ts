@@ -104,4 +104,5 @@ tr.orphan td{color:var(--warning)}.ok-text{color:var(--success)}td.num{text-alig
 #pcSearch{min-width:300px;margin:var(--space-8) 0}
 .cs-density{display:flex;gap:var(--space-12);align-items:center;flex-wrap:wrap}
 `;
-export const WP_CSS = WP_TOKENS + WP_COMPONENTS + SHELL_STYLE;
+export const WP_HIDDEN = '[hidden]{display:none!important}';
+export const WP_CSS = WP_HIDDEN + WP_TOKENS + WP_COMPONENTS + SHELL_STYLE;

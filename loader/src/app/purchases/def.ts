@@ -15,7 +15,22 @@ export const purchasesDef: SectionDef<PurchasesInputs, PurchasesResult> = {
     { kind: 'blocked', label: 'Mark ITC blocked u/s 17(5)' },
     { kind: 'rcm', label: 'Mark as reverse charge' },
   ],
-  panels: (c, r, ui) => summaryPanel(r, ui.month) + ledgerPanel(c, r) + suppliersPanel(c, r),
+  tabs: [
+    { id: 'overview', label: 'Overview' },
+    { id: 'summary', label: 'Summary' },
+    { id: 'suppliers', label: 'Suppliers' },
+    { id: 'invoices', label: 'Invoices' },
+    { id: 'data', label: 'Data & mapping' },
+    { id: 'rules', label: 'Match settings' },
+  ],
+  tabPanel: (tab, c, r, ui) =>
+    tab === 'summary'
+      ? summaryPanel(r, ui.month)
+      : tab === 'suppliers'
+        ? suppliersPanel(c, r)
+        : tab === 'data'
+          ? ledgerPanel(c, r)
+          : '',
   pairing: { books: ['In books, not in 2B'], other: ['In 2B, not in books'] },
   keyKinds: ['keep-apart', 'ineligible', 'blocked', 'rcm', 'category', 'match'],
 };

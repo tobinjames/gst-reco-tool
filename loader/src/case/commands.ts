@@ -84,6 +84,17 @@ export function setDecision(c: Case, d: Omit<NewDecision, 'value'>, value: unkno
   if (cur && JSON.stringify(cur.value) === JSON.stringify(value)) return c;
   return decide(c, { ...d, value }, by, at);
 }
+/** the same decision for many items at once (a bulk action): one setDecision per item, so each keeps its own undo line and an item that
+ *  already has the value is left alone. `value` null takes the decisions of that kind back. */
+export function bulkDecide(
+  c: Case,
+  items: { section: SectionId; kind: DecisionKind; key: string }[],
+  value: unknown,
+  by: string,
+  at: string,
+): Case {
+  return items.reduce((x, d) => setDecision(x, d, value, by, at), c);
+}
 /** reverse a decision (or an earlier undo, which brings the decision back) */
 export function undo(c: Case, decisionId: string, by: string, at: string): Case {
   const t = c.decisions.find(d => d.id === decisionId);
