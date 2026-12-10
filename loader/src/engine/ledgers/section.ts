@@ -3,7 +3,8 @@
 // that fail are the exceptions.
 import { r2 } from '../../lib/util';
 import type { Exception, Figure, Table } from '../../types/section';
-import { run, type Check, type Inputs, type Item, type Result } from './engine';
+import { run, lineSig, type BEntry, type Check, type Inputs, type Item, type Result } from './engine';
+import { lineKeys } from './linekey';
 
 export type LedgersInputs = Inputs;
 export interface LedgerItem {
@@ -22,7 +23,15 @@ export interface LedgerItem {
 export interface LedgersResult {
   flow: Result;
   items: LedgerItem[];
+  /** the stable key (linekey.ts) of every books line the engine used, by the engine's id for the line */
+  lineKey: Record<string, string>;
 }
+/** the books lines behind the items nothing explains: where a person looks to move a line to another bucket or period */
+export function linesBehind(r: LedgersResult): BEntry[] {
+  const ids = new Set(r.flow.items.filter(i => !i.explained).flatMap(i => i.books));
+  return r.flow.books.filter(e => ids.has(e.id));
+}
+export const lineSigOf = (e: BEntry) => lineSig(e.line);
 const BLOCK_LABEL: Record<string, string> = {
   itc: 'Input tax credit',
   liab: 'Tax liability',
@@ -55,7 +64,13 @@ const checkOf = (c: Check): LedgerItem => ({
 });
 export function deriveLedgers(inp: LedgersInputs): LedgersResult {
   const flow = run(inp);
-  return { flow, items: [...flow.items.map(itemOf), ...flow.checks.filter(c => !c.ok).map(checkOf)] };
+  const keys = lineKeys(inp.books).keyOf;
+  const lineKey: Record<string, string> = {};
+  for (const e of flow.books) {
+    const k = keys.get(e.id);
+    if (k) lineKey[e.id] = k;
+  }
+  return { flow, items: [...flow.items.map(itemOf), ...flow.checks.filter(c => !c.ok).map(checkOf)], lineKey };
 }
 
 const inMonth = (i: LedgerItem, month?: string) => !month || i.month === month;

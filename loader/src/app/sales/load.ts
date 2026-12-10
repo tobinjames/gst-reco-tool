@@ -7,6 +7,7 @@ import type { ThreeB } from '../../engine/parse/gstr3b';
 import { salesRows } from '../../engine/parse/regrows';
 import type { ReconRow } from '../../engine/purchases/recon';
 import { fyShift, type Warn } from '../../lib/util';
+import type { BookFile } from '../../engine/ledgers/types';
 import type { InFile } from '../../types/files';
 import type { Loaded } from '../purchases/load';
 import { SALES_SLOT, type SalesParsed } from './section';
@@ -19,6 +20,9 @@ export async function loadSales(
 ): Promise<Loaded<SalesParsed>> {
   const problems: string[] = [];
   const g1: G1File[] = [];
+  const threeB: ThreeB[] = [];
+  let customerList: { name: string; gstin: string }[] | undefined;
+  const glBooks: BookFile[] = [];
   let bookRows: ReconRow[] = [];
   const missing = (name: string) =>
     problems.push(`${name}: the file is not loaded in this session. Add it again on the Files screen.`);
@@ -35,6 +39,38 @@ export async function loadSales(
         if (y) cache.set(f.hash, y);
       }
       if (y) g1.push({ name: f.name, json: y.json as G1File['json'] });
+    } else if (f.source === 'portal' && f.kind === 'GSTR-3B') {
+      let y = cache.get(f.hash);
+      if (!y) {
+        const b = bytes.get(f.hash);
+        if (!b) {
+          missing(f.name);
+          continue;
+        }
+        y = (await classify(f.name, b, parsePdf))[0];
+        if (y) cache.set(f.hash, y);
+      }
+      if (y?.threeB) threeB.push(y.threeB);
+    } else if (f.source === 'customer-list') {
+      const b = bytes.get(f.hash);
+      if (!b) {
+        missing(f.name);
+        continue;
+      }
+      const y = (await classify(f.name, b, parsePdf))[0];
+      if (y?.customers) customerList = (customerList ?? []).concat(y.customers);
+    } else if (f.source === 'gl-dump' && f.kind === 'Books ledger') {
+      let y = cache.get(f.hash);
+      if (!y) {
+        const b = bytes.get(f.hash);
+        if (!b) {
+          missing(f.name);
+          continue;
+        }
+        y = (await classify(f.name, b, parsePdf))[0];
+        if (y) cache.set(f.hash, y);
+      }
+      if (y?.books) glBooks.push(y.books);
     } else if (f.source === SALES_SLOT) {
       const b = bytes.get(f.hash);
       if (!b) {
@@ -46,12 +82,13 @@ export async function loadSales(
       else bookRows = bookRows.concat(r.rows);
     }
   }
-  if (!g1.length || !bookRows.length) return { parsed: null, problems, warnings: [] };
+  if (!g1.length || !(bookRows.length || glBooks.length)) return { parsed: null, problems, warnings: [] };
   const warns: Warn[] = [];
   const fy = c.client.fy;
-  const rows1 = processGstr1(g1, fy, fyShift(fy, 1), warns).rows.map(row);
+  const g1Rows = processGstr1(g1, fy, fyShift(fy, 1), warns).rows;
+  const rows1 = g1Rows.map(row);
   return {
-    parsed: { bookRows, rows1 },
+    parsed: { bookRows, rows1, g1: g1Rows, threeB, customerList, glBooks: glBooks.length ? glBooks : undefined },
     problems,
     warnings: warns.map(w => (typeof w === 'string' ? w : String((w as { msg?: string }).msg ?? JSON.stringify(w)))),
   };

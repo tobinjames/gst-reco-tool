@@ -31,6 +31,10 @@ export interface SectionDef<Inp, R extends { items: { key: string; month: string
   downloads?: (c: Case, r: R) => Download[];
   /** files the person can drop in to get something out of them (the Annual return makes its upload JSON from the workbook saved in Excel) */
   tools?: { id: string; label: string; accept: string }[];
+  /** more of the screen below the items (a section's own panels: supplier names, unregistered suppliers...) */
+  panels?: (c: Case, r: R) => string;
+  /** documents the person can pair by hand: the statuses of the books side and of the other side (2B or GSTR-1) */
+  pairing?: { books: string[]; other: string[] };
 }
 export interface Download {
   label: string;
@@ -98,7 +102,17 @@ export function sectionHtml<Inp, R extends { items: { key: string; month: string
     const act = !def.actions.length
       ? ''
       : `<td>${mark ? `<span class="tag">${esc(mark)}</span> ` : ''}<select data-act="${esc(x.key)}"><option value="">Decide…</option>${def.actions.map(a => `<option value="${a.kind}">${esc(a.label)}</option>`).join('')}</select></td>`;
-    return `<tr>${x.cells.map((v, i) => cell(v, tbl.columns[i].kind)).join('')}${act}</tr>`;
+    const side = def.pairing
+      ? def.pairing.books.includes(x.status)
+        ? 'books'
+        : def.pairing.other.includes(x.status)
+          ? 'other'
+          : ''
+      : '';
+    const pick = def.pairing
+      ? `<td>${side ? `<input type="checkbox" data-pair="${esc(x.key)}" data-side="${side}" title="Select to match by hand">` : ''}</td>`
+      : '';
+    return `<tr>${pick}${x.cells.map((v, i) => cell(v, tbl.columns[i].kind)).join('')}${act}</tr>`;
   });
   const decList = dec.length
     ? `<h3>Your decisions</h3><table class="cs-list">${dec.map(d => `<tr class="${keyKinds.has(d.kind) && !keys.has(d.key) ? 'orphan' : ''}"><td>${esc(d.kind)}</td><td>${esc(d.key)}${keyKinds.has(d.kind) && !keys.has(d.key) ? ' <span class="muted">no longer applies</span>' : ''}</td><td>${esc(d.by)}</td><td><button class="link" data-undo="${esc(d.id)}">undo</button></td></tr>`).join('')}</table>`
@@ -112,7 +126,7 @@ export function sectionHtml<Inp, R extends { items: { key: string; month: string
     .join('');
   return `${head}${dls ? `<p>${dls}</p>` : ''}${tools ? `<div class="cs-drop">${tools}<div id="csToolOut"></div></div>` : ''}<div class="cs-tiles">${tiles}</div>${excHtml}
   <h3>Items ${filt}</h3><input id="pcSearch" placeholder="Search supplier, invoice no…" value="${esc(ui.search)}">
-  <table class="cs-list"><tr>${tbl.columns.map(c => `<th>${esc(c.label)}</th>`).join('')}${def.actions.length ? '<th>Decision</th>' : ''}</tr>${rows.join('') || `<tr><td colspan="${tbl.columns.length + 1}" class="muted">No items.</td></tr>`}</table>
-  ${shown.length > ui.limit ? `<button id="pcMore" class="ghost">Show more (${shown.length - ui.limit} left)</button>` : ''}${decList}`;
+  <table class="cs-list" id="csItems"><tr>${def.pairing ? '<th></th>' : ''}${tbl.columns.map(c => `<th>${esc(c.label)}</th>`).join('')}${def.actions.length ? '<th>Decision</th>' : ''}</tr>${rows.join('') || `<tr><td colspan="${tbl.columns.length + 2}" class="muted">No items.</td></tr>`}</table>
+  ${def.pairing ? `<p><button id="pcPair" class="ghost" disabled>Match the selected rows</button> <span id="pcPairHint" class="muted">Tick at least one row on each side (in the books, and on the other side) that are the same document.</span></p>` : ''}${shown.length > ui.limit ? `<button id="pcMore" class="ghost">Show more (${shown.length - ui.limit} left)</button>` : ''}${decList}${def.panels?.(c, r) ?? ''}`;
 }
 export type { ItemFilter };

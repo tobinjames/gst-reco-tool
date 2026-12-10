@@ -90,7 +90,7 @@ test('purchases: summary, exceptions, a decision, undo, review, saved in the cas
   await expect(page.locator('.cs-status')).toContainText('need a look');
   // an exception drills to its items
   await tile('In books, not in 2B').click();
-  await expect(page.locator('.cs-list').last().locator('tr')).toHaveCount(2); // header + the one item
+  await expect(page.locator('#csItems tr')).toHaveCount(2); // header + the one item
   // a decision through the case: it shows in the list of decisions and the row says so; undo takes it out
   await page.locator('select[data-act]').first().selectOption('ineligible');
   await expect(page.locator('[data-undo]')).toHaveCount(1);
@@ -127,7 +127,10 @@ test('sales: the sales register against GSTR-1, a decision, saved in the case fi
   await expect(tile('Matched').first().locator('b')).toHaveText('26');
   await expect(page.locator('.cs-status')).toContainText('need a look');
   await tile('In books, not in GSTR-1').click();
-  await expect(page.locator('.cs-list').last().locator('tr')).toHaveCount(3); // header + the two items
+  await expect(page.locator('#csItems tr')).toHaveCount(3); // header + the two items
+  // the revenue statements are on the same screen: books to GSTR-1, and a reason can be picked for a difference
+  await expect(page.locator('h2', { hasText: 'Revenue statements' })).toBeVisible();
+  await expect(page.locator('h3', { hasText: 'Books to GSTR-1' })).toBeVisible();
   await page.locator('select[data-act]').first().selectOption('keep-apart');
   await expect(page.locator('[data-undo]')).toHaveCount(1);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csSave')]);
@@ -153,7 +156,7 @@ test('ledgers: portal ledgers against the books ledger from the flow demo files'
   await expect(tile('Reconciling items').locator('b')).toHaveText('14', { timeout: 30_000 });
   await expect(tile('Cross-checks failed').locator('b')).toBeVisible();
   await expect(page.locator('.cs-status')).toContainText('need a look');
-  await expect(page.locator('select[data-act]')).toHaveCount(0); // no row actions yet: line changes stay on the old page
+  await expect(page.locator('select[data-act]')).toHaveCount(0); // items have no actions: lines are moved in the lines panel
   await tile('Not explained').click();
   await expect(page.locator('.cs-list').last().locator('tr').nth(1)).toBeVisible();
 });
@@ -279,4 +282,163 @@ test('review & export: notes, review, decision log with undo, the ITC workbook f
   const saved = (await readCaseFile(new Uint8Array(readFileSync((await dl.path())!))))!.case;
   expect(saved.notes.map(n => [n.scope, n.text])).toEqual([['purchases', 'Supplier confirmed the credit note by phone.']]);
   expect(saved.reviews.at(-1)).toMatchObject({ section: 'purchases', reviewed: true });
+});
+
+test('purchases: two documents matched by hand, then separated', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  const tile = (label: string) => page.locator('.cs-tile', { hasText: label });
+  await expect(tile('Documents').locator('b')).toHaveText('25', { timeout: 30_000 });
+  const boxes = page.locator('input[data-pair]');
+  await expect(boxes).toHaveCount(2); // the one document only in the books and the one only in 2B
+  await expect(page.locator('#pcPair')).toBeDisabled();
+  await boxes.nth(0).check();
+  await expect(page.locator('#pcPair')).toBeDisabled(); // one side only
+  await boxes.nth(1).check();
+  await page.click('#pcPair');
+  await expect(page.locator('.cs-list tr', { hasText: 'M001' })).toBeVisible();
+  await expect(boxes).toHaveCount(0); // both are matched now
+  await page.locator('.cs-list tr', { hasText: 'M001' }).locator('[data-undo]').click();
+  await expect(boxes).toHaveCount(2);
+});
+
+test('purchases: GSTR-9 category set for an item and taken back; an unregistered supplier', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.locator('#catItem').selectOption({ index: 1 });
+  await page.locator('#catTreat').selectOption({ label: 'Not taken: No ITC taken (unregistered, no RCM)' });
+  await page.click('#catSet');
+  await expect(page.locator('#catItem option').nth(1)).toContainText('(yours)');
+  await page.locator('#catItem').selectOption({ index: 1 });
+  await page.click('#catClear');
+  await expect(page.locator('#catItem option').nth(1)).not.toContainText('(yours)');
+  // an unregistered supplier is a decision too
+  const urd = page.locator('select[data-dec*="urd"]').first();
+  await urd.selectOption('URDN');
+  await expect(page.locator('.cs-list tr', { hasText: 'urd' }).first()).toBeVisible();
+});
+
+test("ledgers: a books line moved to another bucket from the lines panel, taken back by choosing the tool's own", async ({
+  page,
+}) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const dir = new URL('../../src/app/demo/flow/', import.meta.url);
+  await page.setInputFiles(
+    '#csAdd',
+    readdirSync(dir)
+      .filter(f => /ledger\.csv|liability_register|tally_gl_dump/.test(f))
+      .map(f => new URL(f, dir).pathname),
+  );
+  const slot = page.locator('select[data-slot]').first();
+  await slot.waitFor({ timeout: 30_000 });
+  await slot.selectOption('gl-dump');
+  await page.click('[data-go=ledgers]');
+  await expect(page.locator('.cs-tile', { hasText: 'Reconciling items' }).locator('b')).toHaveText('14', { timeout: 30_000 });
+  const row = page.locator('tr[data-line]').first();
+  await expect(row).toBeVisible();
+  await row.locator('.lnBucket').selectOption({ index: 1 });
+  await expect(page.locator('tr[data-line]').first().locator('.tag', { hasText: 'changed' })).toBeVisible();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#csSave')]);
+  const saved = (await readCaseFile(new Uint8Array(readFileSync((await dl.path())!))))!.case;
+  const ch = saved.decisions.filter(d => d.kind === 'line-change');
+  expect(ch).toHaveLength(1);
+  expect(ch[0].key).not.toMatch(/^B:/); // keyed by the line, not its row
+  await page.locator('tr[data-line]').first().locator('.lnBucket').selectOption({ index: 0 });
+  await expect(page.locator('tr[data-line] .tag', { hasText: 'changed' })).toHaveCount(0);
+});
+
+test('review & export: the GST ledger flow workbook from the case', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const dir = new URL('../../src/app/demo/flow/', import.meta.url);
+  await page.setInputFiles(
+    '#csAdd',
+    readdirSync(dir)
+      .filter(f => /ledger\.csv|liability_register|tally_gl_dump/.test(f))
+      .map(f => new URL(f, dir).pathname),
+  );
+  const slot = page.locator('select[data-slot]').first();
+  await slot.waitFor({ timeout: 30_000 });
+  await slot.selectOption('gl-dump');
+  await page.click('[data-go=review]');
+  const [wb] = await Promise.all([page.waitForEvent('download'), page.click('#rvFlow')]);
+  expect(wb.suggestedFilename()).toMatch(/^GST_Flow_27AABCS1234F1Z5_2025-26\.xlsx$/);
+  expect(readFileSync((await wb.path())!).length).toBeGreaterThan(20_000);
+});
+
+test('review & export: the Revenue reconciliation workbook from the case, with a reason chosen on the Sales screen', async ({
+  page,
+}) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const dir = new URL('../../src/app/demo/revenue/', import.meta.url);
+  await page.setInputFiles(
+    '#csAdd',
+    readdirSync(dir)
+      .filter(f => /gstr1_/.test(f) || /sales_register/.test(f))
+      .map(f => new URL(f, dir).pathname),
+  );
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('sales-register');
+  await page.click('[data-go=sales]');
+  await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('30', { timeout: 30_000 });
+  const reason = page.locator('select[data-dec*="\\"kind\\":\\"reason\\""]').first();
+  await reason.selectOption('CANCELLED');
+  await expect(page.locator('#csItems').locator('..').locator('.cs-list', { hasText: 'reason' }).first()).toBeVisible();
+  await page.click('[data-go=review]');
+  await expect(page.locator('.cs-list tr', { hasText: 'reason' }).first()).toContainText('in force');
+  const [wb] = await Promise.all([page.waitForEvent('download'), page.click('#rvRev')]);
+  expect(wb.suggestedFilename()).toMatch(/^Revenue_Reco_27AABCS1234F1Z5_2025-26\.xlsx$/);
+  expect(readFileSync((await wb.path())!).length).toBeGreaterThan(10_000);
+});
+
+test('purchases: an ITC reversal typed in, listed, and removed', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.click('#rvAddLine');
+  await expect(page.locator('#rvLineErr')).toContainText('needs a month');
+  await page.locator('#rvMonth').selectOption({ index: 4 });
+  await page.locator('#rvRule').selectOption({ index: 1 });
+  await page.fill('#rvNarr', 'Rule 38 reversal');
+  await page.fill('#rvAmt0', '250');
+  await page.click('#rvAddLine');
+  await expect(page.locator('.cs-list tr', { hasText: 'Rule 38 reversal' })).toBeVisible();
+  await page.locator('.cs-list tr', { hasText: 'Rule 38 reversal' }).locator('button', { hasText: 'remove' }).click();
+  await expect(page.locator('.cs-list tr', { hasText: 'Rule 38 reversal' })).toHaveCount(0);
+});
+
+test('sales: no sales register, the sales are read from a ledger dump and its revenue ledgers can be classed', async ({
+  page,
+}) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  const dir = new URL('../fixtures/revenue/', import.meta.url);
+  await page.setInputFiles(
+    '#csAdd',
+    readdirSync(dir)
+      .filter(f => /gstr1_/.test(f) || /gl_dump/.test(f))
+      .map(f => new URL(f, dir).pathname),
+  );
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('gl-dump');
+  await page.click('[data-go=sales]');
+  await expect(page.locator('h3', { hasText: 'Revenue ledgers' })).toBeVisible({ timeout: 30_000 });
+  const cls = page.locator('select[data-dec*="revenue-class"]').first();
+  await cls.selectOption('nongst');
+  await expect(page.locator('.cs-list tr', { hasText: 'revenue-class' }).first()).toBeVisible();
 });

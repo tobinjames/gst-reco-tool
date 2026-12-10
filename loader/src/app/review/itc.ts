@@ -1,5 +1,6 @@
 // The ITC reconciliation workbook built from the case: the same builder the Input Reco tab uses, fed by the case's files,
 // purchase register, matching settings and decisions. (Reversals typed on the old page have no screen in the new shell yet.)
+import { reversalsFor } from '../purchases/reversals';
 import { toEngineDecisions } from '../../case/decisions';
 import type { Case } from '../../case/types';
 import { buildItc, type ItcResult } from '../../engine/annual/build/itc';
@@ -24,6 +25,7 @@ export async function buildItcFromCase(c: Case, inp: ItcInputs, template: Uint8A
       match: (c.setup.matching.itc as MatchOptions | undefined) ?? DEFAULT_MATCH,
       keywords: DEFAULT_KW,
       decisions: { purchases: toEngineDecisions(c, 'purchases') },
+      reversals: reversalsFor(c),
     },
   );
 }
