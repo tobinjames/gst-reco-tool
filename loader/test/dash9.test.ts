@@ -185,3 +185,50 @@ console.log('dash9 ok');
   assert.deepEqual(d2.answers, { [id]: { s: 'Explained', r: 'Booked in Jan' } });
   assert.deepEqual(d.answers, {}, 'an old workbook without the sheet has no answers');
 }
+
+// findings from the Workpapers sheet: coverage, differences, figures that should be nil
+{
+  const { findingsFromWorkpapers } = await import('../src/engine/review/findings');
+  const { allFindings } = await import('../src/engine/annual/dash9');
+  const W = (await import('../src/engine/annual/wprows.json')).default as Record<string, number>;
+  const wpRows: C[][] = [];
+  put(wpRows, 'F' + W.itc, 'ITC_Recon_x.xlsx · saved 2026-12-01');
+  put(wpRows, 'F' + W.rev, 'Not loaded');
+  put(wpRows, 'F' + W.flow, 'Flow_x.xlsx');
+  put(wpRows, 'B' + W.itc_avail, 1000);
+  put(wpRows, 'D' + W.itc_avail, -250);
+  put(wpRows, 'H' + W.itc_avail, 'Look at');
+  put(wpRows, 'B' + W.itc_books, 500);
+  put(wpRows, 'H' + W.itc_books, 'OK');
+  put(wpRows, 'B' + W.flow_liab_unx, 4200);
+  put(wpRows, 'B' + W.flow_fix, 2);
+  put(wpRows, 'B' + W.flow_cash_unx, 0);
+  put(wpRows, 'B' + W.liab_3b, 90000);
+  put(wpRows, 'B' + W.liab_books, 95000);
+  put(wpRows, 'D' + W.liab_books, -5000);
+  put(wpRows, 'H' + W.liab_books, 'Look at');
+  const b3 = await writeBook([
+    { name: 'Basic', rows: basic },
+    { name: M['4A'][0], rows: out },
+    { name: M['6J'][0], rows: itc },
+    { name: 'Checks', rows: checks },
+    { name: 'Workpapers', rows: wpRows },
+  ]);
+  const d3 = await readDash9(b3);
+  const f = findingsFromWorkpapers(d3.workpapers!);
+  const by = (id: string) => f.find(x => x.id === id);
+  assert.ok(
+    by('X-COV-rev') && !by('X-COV-itc') && !by('X-COV-flow'),
+    'only the workpaper that is not loaded is a coverage finding',
+  );
+  assert.equal(by('X-COV-rev')!.severity, 'info');
+  assert.equal(by('W-itc_avail')!.amount, -250);
+  assert.ok(!by('W-itc_books'), 'a line marked OK is not a finding');
+  assert.equal(by('W-flow_liab_unx')!.amount, 4200);
+  assert.equal(by('W-flow_fix')!.severity, 'must');
+  assert.ok(!by('W-flow_cash_unx'), 'nil is not a finding');
+  assert.equal(by('F-LIAB')!.amount, -5000, 'output tax in books vs 3B');
+  assert.equal(by('F-LIAB')!.target.sheet, 'Workpapers');
+  assert.ok(allFindings(d3).length > f.length, 'Checks lines and workpaper findings are one list');
+  assert.equal(d.workpapers, null, 'a workbook without the sheet has no workpaper findings');
+}

@@ -2284,6 +2284,156 @@
       }
     ],
     "answers": {},
+    "workpapers": {
+      "loaded": {
+        "itc": {
+          "loaded": false,
+          "row": 6
+        },
+        "rev": {
+          "loaded": false,
+          "row": 13
+        },
+        "flow": {
+          "loaded": false,
+          "row": 21
+        }
+      },
+      "lines": {
+        "itc_avail": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 7
+        },
+        "itc_books": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 8
+        },
+        "itc_claim": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 9
+        },
+        "itc_booksonly": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 10
+        },
+        "itc_2bonly": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 11
+        },
+        "rev_books": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 14
+        },
+        "rev_g1": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 15
+        },
+        "rev_g1tax": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 16
+        },
+        "rev_3b": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 17
+        },
+        "rev_unx1": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 18
+        },
+        "rev_unx2": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 19
+        },
+        "flow_itc_books": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 22
+        },
+        "flow_itc_portal": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 23
+        },
+        "flow_itc_unx": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 24
+        },
+        "flow_liab_unx": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 25
+        },
+        "flow_cash_unx": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 26
+        },
+        "flow_fix": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 27
+        },
+        "flow_checks": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 28
+        },
+        "flow_journals": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 29
+        },
+        "liab_3b": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 32
+        },
+        "liab_books": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 33
+        },
+        "liab_portal": {
+          "b": null,
+          "d": null,
+          "status": "",
+          "row": 34
+        }
+      }
+    },
     "ok": 16,
     "fromFormulas": true,
     "unavailable": 45

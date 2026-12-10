@@ -2,11 +2,12 @@
 // exist as values after Excel has saved the file) and shows how GSTR-9 will be reported for Revenue (Tables 4-5) and ITC (Tables
 // 6-8), plus every row of the Checks sheet as a warning. Nothing here blocks the JSON; it is a read-only view.
 import ROWMAP from './rowmap.json';
+import WPROWS from './wprows.json';
 import { Reader } from '../../io/xlsx';
 import { Evaluator, Unsupported } from '../../lib/miniformula';
 import { esc, inr, r2 } from '../../lib/util';
 import { tile } from '../../app/dash';
-import { findingsFromIssues, type Dispositions } from '../review/findings';
+import { findingsFromIssues, findingsFromWorkpapers, type Dispositions, type WpData } from '../review/findings';
 import { reviewerHtml, wireReviewer } from '../review/view';
 
 const COLS = {
@@ -49,6 +50,8 @@ export interface Dash9 {
   issues: D9Issue[];
   /** answers typed on the workbook's Reviewer sheet (yellow cells), by finding id */
   answers: Dispositions;
+  /** the Workpapers sheet: figures of the Input Reco, Revenue reco and ledger flow workpapers (null in a workbook that has none) */
+  workpapers: WpData | null;
   ok: number;
   /** the workbook was not saved in Excel: figures were worked out by the tool from the workbook's own formulas */
   fromFormulas: boolean;
@@ -204,8 +207,24 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
       });
   }
   const answers: Dispositions = {};
+  let workpapers: WpData | null = null;
+  if (rd.has('Workpapers')) {
+    const W = WPROWS as Record<string, number>;
+    const sec = async (k: 'itc' | 'rev' | 'flow') => ({
+      loaded: !!(await text('Workpapers', 'F' + W[k])) && (await text('Workpapers', 'F' + W[k])) !== 'Not loaded',
+      row: W[k],
+    });
+    const lines: WpData['lines'] = {};
+    for (const [k, row] of Object.entries(W)) {
+      if (['itc', 'rev', 'flow', 'liab'].includes(k)) continue;
+      const b = await cell('Workpapers', 'B' + row);
+      lines[k] = { b, d: await cell('Workpapers', 'D' + row), status: await text('Workpapers', 'H' + row), row };
+    }
+    workpapers = { loaded: { itc: await sec('itc'), rev: await sec('rev'), flow: await sec('flow') }, lines };
+  }
   if (rd.has('Reviewer'))
-    for (let r = 6; r < 400 && ch.has('B' + r); r++) {
+    for (let r = 6; r < 400; r++) {
+      if (!(await text('Reviewer', 'J' + r))) continue;
       const id = await text('Reviewer', 'J' + r);
       const st = await text('Reviewer', 'H' + r);
       const rem = await text('Reviewer', 'I' + r);
@@ -219,6 +238,7 @@ export async function readDash9(bytes: Uint8Array): Promise<Dash9> {
     rows,
     issues,
     answers,
+    workpapers,
     ok,
     fromFormulas: ev.evaluated,
     unavailable,
@@ -250,6 +270,12 @@ function tableHtml(rows: D9Row[], withTaxable: boolean) {
   return `<div style="overflow-x:auto"><table class="d9"><tr><th>Row</th><th>Description</th>${used.map(s => `<th class="r">${SRC_LABEL[s]}</th>`).join('')}<th class="r">To be filed − ${rows.some(r => r.vals.books) ? 'books / returns' : 'returns'}</th></tr>${body}</table></div>`;
 }
 
+/** every finding a reviewer should see: the Checks lines and what the three prior workpapers raise */
+export const allFindings = (d: Dash9) => [
+  ...findingsFromIssues(d.issues),
+  ...(d.workpapers ? findingsFromWorkpapers(d.workpapers) : []),
+];
+
 export function dash9Html(d: Dash9, kept: Dispositions = {}) {
   // answers typed in the workbook win over the ones kept in the browser (`kept`)
   const disp: Dispositions = { ...kept, ...d.answers };
@@ -280,7 +306,7 @@ export function dash9Html(d: Dash9, kept: Dispositions = {}) {
     `<button type="button" class="d9tab" data-d9="${id}">${name}${n ? ` <span class="d9n">${n}</span>` : ''}</button>`;
   const byArea = (a: D9Issue['area']) => d.issues.filter(i => i.area === a);
   return `<div class="d9wrap" data-gstin="${esc(d.gstin)}" data-fy="${esc(d.fy)}"><h3 class="eyebrow" style="margin:6px 0 0">GSTR-9 summary · ${esc(d.gstin)} · FY ${esc(d.fy)}</h3>${calc}
-    <div class="d9tabs">${tab('ov', 'Overview')}${tab('rev', 'Revenue (Tables 4, 5)', byArea('Revenue').length)}${tab('itc', 'ITC (Tables 6, 7, 8)', byArea('ITC').length)}${tab('iss', 'Reviewer summary', d.issues.length)}</div>
+    <div class="d9tabs">${tab('ov', 'Overview')}${tab('rev', 'Revenue (Tables 4, 5)', byArea('Revenue').length)}${tab('itc', 'ITC (Tables 6, 7, 8)', byArea('ITC').length)}${tab('iss', 'Reviewer summary', allFindings(d).filter(f => f.severity !== 'info').length)}</div>
     <div class="d9view" data-d9v="ov"><div class="kpis">
       ${tile('Fix', String(fix.length), 'checks that fail', fix.length ? 'bad' : 'ok')}${tile('To explain', String(rev.length), 'review lines', rev.length ? 'warn' : 'ok')}${tile('Passed', String(d.ok), 'checks', 'ok')}
       ${tile('Taxable, tax payable (4N)', t('4N', false), `tax ${t('4N', true)}`, 'tot')}${tile('ITC availed (6A) / net available (7J)', t('6A', true), `net ${t('7J', true)}`, 'tot')}${tile('6J: classified ITC vs 3B', t('6J', true), 'should be nil', Math.abs(row('6J')?.vals.final?.tax ?? 0) >= 1 ? 'bad' : 'ok')}
@@ -293,7 +319,7 @@ export function dash9Html(d: Dash9, kept: Dispositions = {}) {
       d.rows.filter(r => /^[678]/.test(r.key)),
       false,
     )}<h4>ITC issues</h4>${issueList(byArea('ITC'))}</div>
-    <div class="d9view" data-d9v="iss" hidden>${reviewerHtml(findingsFromIssues(d.issues), disp, d.ok)}</div></div>`;
+    <div class="d9view" data-d9v="iss" hidden>${reviewerHtml(allFindings(d), disp, d.ok)}</div></div>`;
 }
 
 /** switch between the views of a rendered dashboard */

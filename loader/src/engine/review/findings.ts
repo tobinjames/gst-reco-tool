@@ -3,6 +3,7 @@
 // 9C), the tables it touches, an amount and where it lives. Findings are derived from what the workbooks already hold, so old
 // workpapers need nothing new; only the reviewer's own answers (see Disposition) are extra state, and they are optional.
 import type { D9Issue } from '../annual/dash9';
+import RULES from './wprules.json';
 
 export type Severity = 'must' | 'explain' | 'info';
 export type Form = '9' | '9C';
@@ -106,4 +107,67 @@ export function tally(fs: Finding[], d: Dispositions, form?: Form): Tally {
     else t[f.severity]++;
   }
   return t;
+}
+
+/** what the Workpapers sheet of the annual workbook holds: the three prior workpapers' figures against this workbook */
+export interface WpLine {
+  /** the workpaper's own figure (column B), null when it was not loaded */
+  b: number | null;
+  /** difference (column D), null when either side is missing */
+  d: number | null;
+  /** column H: OK / Look at / '' */
+  status: string;
+  row: number;
+}
+export interface WpData {
+  /** section rows (itc, rev, flow): whether the workpaper was loaded */
+  loaded: Record<'itc' | 'rev' | 'flow', { loaded: boolean; row: number }>;
+  lines: Record<string, WpLine>;
+}
+const WP_SRC: Record<string, Source> = { ITC: 'ITC', Revenue: 'Revenue', Flow: 'Flow' };
+const SEV: Record<string, Severity> = { must: 'must', explain: 'explain', info: 'info' };
+
+/** findings from the three prior workpapers (rules in wprules.json, written by workbook/build_workbook.py, which also writes the same rows on the Reviewer sheet) */
+export function findingsFromWorkpapers(wp: WpData): Finding[] {
+  const out: Finding[] = [];
+  for (const c of RULES.coverage) {
+    const sec = wp.loaded[c.key as 'itc' | 'rev' | 'flow'];
+    if (sec && !sec.loaded)
+      out.push({
+        id: c.code,
+        code: c.code,
+        form: '9',
+        severity: 'info',
+        source: c.key === 'itc' ? 'ITC' : c.key === 'rev' ? 'Revenue' : 'Flow',
+        tables: [],
+        title: c.title,
+        amount: 0,
+        action: 'Drop the saved workpaper into the Annual return tab and build again, so its findings are included',
+        target: { sheet: 'Workpapers', row: sec.row },
+      });
+  }
+  for (const r of RULES.rules) {
+    const l = wp.lines[r.key];
+    if (!l) continue;
+    const hit = r.kind === 'diff' ? l.status === 'Look at' : l.b !== null && Math.abs(l.b) >= 1;
+    if (!hit) continue;
+    out.push({
+      id: r.code,
+      code: r.code,
+      form: '9',
+      severity: SEV[r.severity],
+      source: WP_SRC[r.source],
+      tables: [],
+      title: r.title,
+      amount:
+        r.kind === 'diff'
+          ? (l.d ?? 0)
+          : r.key === 'flow_fix' || r.key === 'flow_checks' || r.key === 'flow_journals'
+            ? 0
+            : (l.b ?? 0),
+      action: r.todo,
+      target: { sheet: 'Workpapers', row: l.row },
+    });
+  }
+  return out;
 }

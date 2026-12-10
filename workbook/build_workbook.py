@@ -846,48 +846,6 @@ ws.conditional_formatting.add(f'D6:D{nchk}', FormulaRule(formula=['D6="Review"']
 ws.conditional_formatting.add(f'D6:D{nchk}', FormulaRule(formula=['D6="OK"'], fill=PatternFill('solid', fgColor='C6EFCE')))
 
 
-# ================================================================= REVIEWER (Dec 2026): every Checks line for the reviewer to answer
-def finding_id(label):
-    """same hash as loader/src/engine/review/findings.ts hashOf, so the loader reads the answers back by id"""
-    import re
-    h = 5381
-    for ch in re.sub(r'[^a-z0-9]+', ' ', label.lower()).strip():
-        h = (h * 33 + ord(ch)) & 0xFFFFFFFF
-    out = ''
-    while h:
-        out = '0123456789abcdefghijklmnopqrstuvwxyz'[h % 36] + out; h //= 36
-    return out or '0'
-ws = wb.create_sheet('Reviewer')
-title(ws, 'Reviewer summary', 'One line for every check on the Checks sheet. Severity, amount and what to do are read from Checks (nothing to type there); the reviewer answers in the yellow cells. Filter Severity to see only what is open.')
-for j, h in enumerate(['#', 'Severity', 'Form', 'Finding', 'Amount', 'What to do', 'Where', 'Answer', 'Reviewer remark', 'Id']):
-    cell(ws, f'{CL(j + 1)}5', h, f_hdr, fill_hdr, align=center)
-for col, w in zip('ABCDEFGHIJ', [5, 12, 10, 58, 16, 52, 14, 12, 40, 10]):
-    ws.column_dimensions[col].width = w
-dvr_ = DataValidation(type='list', formula1='"Open,Explained,Accepted"', allow_blank=True); ws.add_data_validation(dvr_)
-for i, (t, f, kind, todo) in enumerate(checks):
-    r = 6 + i
-    cell(ws, f'A{r}', f'=Checks!A{r}', align=center)
-    cell(ws, f'B{r}', f'=IF(Checks!D{r}="Check","Must fix",IF(Checks!D{r}="Review","To explain","OK"))', f_bold, align=center)
-    cell(ws, f'C{r}', f'=IF(LEFT(Checks!B{r},2)="9C","GSTR-9C","GSTR-9")', align=center)
-    cell(ws, f'D{r}', f'=Checks!B{r}', align=wrap)
-    cell(ws, f'E{r}', f'=Checks!C{r}', fmt=NUM)
-    cell(ws, f'F{r}', f'=Checks!E{r}', f_sub, align=wrap)
-    cell(ws, f'G{r}', f'=HYPERLINK("#\'Checks\'!B{r}","Checks row {r}")', Font(name=F, size=9, color='0563C1', underline='single'), align=center)
-    cell(ws, f'H{r}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{r}')
-    cell(ws, f'I{r}', None, f_input, fill_input, align=wrap)
-    cell(ws, f'J{r}', ('C9-' if t.startswith('9C') else 'A-') + finding_id(t), f_sub)
-ws.column_dimensions['J'].hidden = True
-ws.auto_filter.ref = f'A5:J{nchk}'
-ws.freeze_panes = 'E6'
-ws.conditional_formatting.add(f'B6:B{nchk}', FormulaRule(formula=['B6="Must fix"'], fill=PatternFill('solid', fgColor='F8CBAD'), font=Font(name=F, size=9, bold=True, color='C00000')))
-ws.conditional_formatting.add(f'B6:B{nchk}', FormulaRule(formula=['B6="To explain"'], fill=PatternFill('solid', fgColor='FFE699')))
-ws.conditional_formatting.add(f'B6:B{nchk}', FormulaRule(formula=['B6="OK"'], fill=PatternFill('solid', fgColor='C6EFCE')))
-ws.conditional_formatting.add(f'A6:G{nchk}', FormulaRule(formula=['OR($H6="Explained",$H6="Accepted")'], font=Font(name=F, size=9, color='808080')))
-cell(ws, f'A{nchk + 2}', 'Open must-fix lines', f_bold, border=False)
-cell(ws, f'E{nchk + 2}', f'=COUNTIFS($B$6:$B${nchk},"Must fix",$H$6:$H${nchk},"Open")', f_bold, fmt='#,##0', border=False)
-cell(ws, f'A{nchk + 3}', 'Open lines to explain', f_bold, border=False)
-cell(ws, f'E{nchk + 3}', f'=COUNTIFS($B$6:$B${nchk},"To explain",$H$6:$H${nchk},"Open")', f_bold, fmt='#,##0', border=False)
-
 # ================================================================= RAW & BOOKS sheets
 def data_sheet(name, sub, headers, widths, example=None, input_cols='', formulas=None, nform=0):
     ws = wb.create_sheet(name)
@@ -1272,10 +1230,117 @@ wrow('flow_cash_unx', 'Electronic cash ledger: not explained', None, '', 'Should
 wrow('flow_fix', 'Set-up issues to fix first', None, '', 'Fix them in the GST ledger flow workpaper.')
 wrow('flow_checks', 'Cross-checks that do not agree', None, '', '')
 wrow('flow_journals', 'Suggested journals', None, '', 'Post them in the books before finalising the accounts used for GSTR-9C.')
+r += 1
+wsec('liab', 'Output tax: books and portal vs GSTR-3B (Revenue reco and GST ledger flow workpapers)')
+wrow('liab_3b', 'Tax as per GSTR-3B (Table 3.1 and 3.1.1(ii))', None, '', 'From the Revenue reco workpaper. Table 3.1(d), reverse charge, is not in this figure.')
+wrow('liab_books', 'Output tax as per books GST ledgers, net of credit notes', f'=B{WP["liab_3b"]}', 'Compared with the row above (GSTR-3B)', 'Should agree with GSTR-3B for the year. A difference is output tax booked but not paid in 3B (or the reverse): see Year_Compare in the GST ledger flow workpaper and the month-wise 3B in the Revenue reco workpaper.')
+wrow('liab_portal', 'Output tax as per portal liability register, net of credit notes', f'=B{WP["liab_3b"]}', 'Compared with the row above (GSTR-3B)', 'Should agree with GSTR-3B: the register is built from the returns filed.')
 ws.conditional_formatting.add(f'H6:H{r}', FormulaRule(formula=['H6="Look at"'], fill=PatternFill('solid', fgColor='FFE699')))
 ws.conditional_formatting.add(f'H6:H{r}', FormulaRule(formula=['H6="OK"'], fill=PatternFill('solid', fgColor='C6EFCE')))
 ws.freeze_panes = 'B6'
 json.dump(WP, open(os.path.join(LOADER, 'src', 'wprows.json'), 'w'), indent=0)
+
+WPRULES = [  # (code, key, kind, severity, source, title, what to do); kind diff = Workpapers status "Look at", nil = figure is not nil
+    ('W-itc_avail', 'itc_avail', 'diff', 'explain', 'ITC', 'Input Reco workpaper: ITC available per 2B differs from 8A in this workbook', 'Missing 2B months in one of the two, or 8A not yet loaded from the portal'),
+    ('W-itc_books', 'itc_books', 'diff', 'explain', 'ITC', 'Input Reco workpaper: ITC as per books differs from this workbook', 'Same register and 2B matched again here: find which invoices differ'),
+    ('W-itc_claim', 'itc_claim', 'diff', 'explain', 'ITC', 'Input Reco workpaper: claimable ITC (matched invoices) differs from this workbook', 'Compare with 6B; availed above this needs reversal or an explanation'),
+    ('W-rev_g1', 'rev_g1', 'diff', 'explain', 'Revenue', 'Revenue reco workpaper: GSTR-1 turnover differs from 5N in this workbook', 'Usually a basis set to Books in Tables 4-5, or GSTR-1 amendments read differently'),
+    ('W-rev_g1tax', 'rev_g1tax', 'diff', 'explain', 'Revenue', 'Revenue reco workpaper: GSTR-1 tax differs from 4N in this workbook', 'Same as above, for tax'),
+    ('W-rev_unx1', 'rev_unx1', 'nil', 'explain', 'Revenue', 'Revenue reco workpaper: books to GSTR-1 difference not explained', 'Explain it in the Revenue reco workpaper first'),
+    ('W-rev_unx2', 'rev_unx2', 'nil', 'explain', 'Revenue', 'Revenue reco workpaper: GSTR-1 to GSTR-3B difference not explained', 'Explain it in the Revenue reco workpaper first'),
+    ('F-LIAB', 'liab_books', 'diff', 'explain', 'Flow', 'Output tax as per books differs from GSTR-3B', 'Output tax booked but not paid in 3B (or the reverse): check Year_Compare in the flow workpaper and the 3B months in the Revenue reco workpaper'),
+    ('F-LIAB-PORTAL', 'liab_portal', 'diff', 'explain', 'Flow', 'Output tax per portal liability register differs from GSTR-3B', 'The register is built from the returns filed: check the months in the flow workpaper'),
+    ('W-flow_itc_unx', 'flow_itc_unx', 'nil', 'explain', 'Flow', 'GST ledger flow: credit ledger difference not explained', 'Explain it in the GST ledger flow workpaper'),
+    ('W-flow_liab_unx', 'flow_liab_unx', 'nil', 'explain', 'Flow', 'GST ledger flow: tax liability difference not explained', 'Explain it in the GST ledger flow workpaper'),
+    ('W-flow_cash_unx', 'flow_cash_unx', 'nil', 'explain', 'Flow', 'GST ledger flow: cash ledger difference not explained', 'Explain it in the GST ledger flow workpaper'),
+    ('W-flow_fix', 'flow_fix', 'nil', 'must', 'Flow', 'GST ledger flow: set-up issues still to fix', 'A missing ledger, opening balance or flow row shows up as a difference everywhere else'),
+    ('W-flow_checks', 'flow_checks', 'nil', 'explain', 'Flow', 'GST ledger flow: cross-checks that do not agree', 'See Cross_Checks in the flow workpaper (credit ledger vs 3B 4C, liability register vs 3B 6.1)'),
+    ('W-flow_journals', 'flow_journals', 'nil', 'info', 'Flow', 'GST ledger flow: suggested journals not yet posted', 'Post them in the books before finalising the accounts used for GSTR-9C'),
+]
+WPCOV = [('X-COV-itc', 'itc', 'Input Reco workpaper is not loaded: ITC findings from it are not included'),
+         ('X-COV-rev', 'rev', 'Revenue reco workpaper is not loaded: revenue findings from it are not included'),
+         ('X-COV-flow', 'flow', 'GST ledger flow workpaper is not loaded: ledger findings from it are not included')]
+json.dump({'rules': [dict(zip(('code', 'key', 'kind', 'severity', 'source', 'title', 'todo'), x)) for x in WPRULES],
+           'coverage': [dict(zip(('code', 'key', 'title'), x)) for x in WPCOV]},
+          open(os.path.join(LOADER, 'src', 'engine', 'review', 'wprules.json'), 'w'), indent=1)
+
+# ================================================================= REVIEWER (Dec 2026): every Checks line for the reviewer to answer
+def finding_id(label):
+    """same hash as loader/src/engine/review/findings.ts hashOf, so the loader reads the answers back by id"""
+    import re
+    h = 5381
+    for ch in re.sub(r'[^a-z0-9]+', ' ', label.lower()).strip():
+        h = (h * 33 + ord(ch)) & 0xFFFFFFFF
+    out = ''
+    while h:
+        out = '0123456789abcdefghijklmnopqrstuvwxyz'[h % 36] + out; h //= 36
+    return out or '0'
+ws = wb.create_sheet('Reviewer')
+title(ws, 'Reviewer summary', 'One line for every check on the Checks sheet and for what the three prior workpapers raise. Severity, amount and what to do are read from Checks (nothing to type there); the reviewer answers in the yellow cells. Filter Severity to see only what is open.')
+for j, h in enumerate(['#', 'Severity', 'Form', 'Finding', 'Amount', 'What to do', 'Where', 'Answer', 'Reviewer remark', 'Id']):
+    cell(ws, f'{CL(j + 1)}5', h, f_hdr, fill_hdr, align=center)
+for col, w in zip('ABCDEFGHIJ', [5, 12, 10, 58, 16, 52, 14, 12, 40, 10]):
+    ws.column_dimensions[col].width = w
+dvr_ = DataValidation(type='list', formula1='"Open,Explained,Accepted"', allow_blank=True); ws.add_data_validation(dvr_)
+for i, (t, f, kind, todo) in enumerate(checks):
+    r = 6 + i
+    cell(ws, f'A{r}', f'=Checks!A{r}', align=center)
+    cell(ws, f'B{r}', f'=IF(Checks!D{r}="Check","Must fix",IF(Checks!D{r}="Review","To explain","OK"))', f_bold, align=center)
+    cell(ws, f'C{r}', f'=IF(LEFT(Checks!B{r},2)="9C","GSTR-9C","GSTR-9")', align=center)
+    cell(ws, f'D{r}', f'=Checks!B{r}', align=wrap)
+    cell(ws, f'E{r}', f'=Checks!C{r}', fmt=NUM)
+    cell(ws, f'F{r}', f'=Checks!E{r}', f_sub, align=wrap)
+    cell(ws, f'G{r}', f'=HYPERLINK("#\'Checks\'!B{r}","Checks row {r}")', Font(name=F, size=9, color='0563C1', underline='single'), align=center)
+    cell(ws, f'H{r}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{r}')
+    cell(ws, f'I{r}', None, f_input, fill_input, align=wrap)
+    cell(ws, f'J{r}', ('C9-' if t.startswith('9C') else 'A-') + finding_id(t), f_sub)
+SEV = {'must': 'Must fix', 'explain': 'To explain', 'info': 'For information'}
+rr = nchk
+for code, key, kind, sev, src_, ttl, todo in WPRULES:
+    rr += 1
+    wr = WP[key]
+    cell(ws, f'A{rr}', None, align=center)
+    if kind == 'diff':
+        sevf = f'=IF(Workpapers!H{wr}="Look at","{SEV[sev]}",IF(Workpapers!H{wr}="","Not loaded","OK"))'
+        amt = f'=IF(Workpapers!H{wr}="Look at",Workpapers!D{wr},"")'
+    else:
+        sevf = f'=IF(Workpapers!B{wr}="","Not loaded",IF(ABS(Workpapers!B{wr})>=1,"{SEV[sev]}","OK"))'
+        amt = f'=IF(Workpapers!B{wr}="","",Workpapers!B{wr})'
+    cell(ws, f'B{rr}', sevf, f_bold, align=center)
+    cell(ws, f'C{rr}', 'GSTR-9', align=center)
+    cell(ws, f'D{rr}', ttl, align=wrap)
+    cell(ws, f'E{rr}', amt, fmt=NUM)
+    cell(ws, f'F{rr}', todo, f_sub, align=wrap)
+    cell(ws, f'G{rr}', f'=HYPERLINK("#\'Workpapers\'!A{wr}","Workpapers row {wr}")', Font(name=F, size=9, color='0563C1', underline='single'), align=center)
+    cell(ws, f'H{rr}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{rr}')
+    cell(ws, f'I{rr}', None, f_input, fill_input, align=wrap)
+    cell(ws, f'J{rr}', code, f_sub)
+for code, key, ttl in WPCOV:
+    rr += 1
+    wr = WP[key]
+    cell(ws, f'A{rr}', None, align=center)
+    cell(ws, f'B{rr}', f'=IF(Workpapers!F{wr}="Not loaded","For information","OK")', f_bold, align=center)
+    cell(ws, f'C{rr}', 'GSTR-9', align=center)
+    cell(ws, f'D{rr}', ttl, align=wrap)
+    cell(ws, f'E{rr}', None, fmt=NUM)
+    cell(ws, f'F{rr}', 'Drop the saved workpaper into the Annual return tab and build again, so its findings are included', f_sub, align=wrap)
+    cell(ws, f'G{rr}', f'=HYPERLINK("#\'Workpapers\'!A{wr}","Workpapers row {wr}")', Font(name=F, size=9, color='0563C1', underline='single'), align=center)
+    cell(ws, f'H{rr}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{rr}')
+    cell(ws, f'I{rr}', None, f_input, fill_input, align=wrap)
+    cell(ws, f'J{rr}', code, f_sub)
+nrev = rr
+ws.column_dimensions['J'].hidden = True
+ws.auto_filter.ref = f'A5:J{nrev}'
+ws.freeze_panes = 'E6'
+ws.conditional_formatting.add(f'B6:B{nrev}', FormulaRule(formula=['B6="Must fix"'], fill=PatternFill('solid', fgColor='F8CBAD'), font=Font(name=F, size=9, bold=True, color='C00000')))
+ws.conditional_formatting.add(f'B6:B{nrev}', FormulaRule(formula=['B6="To explain"'], fill=PatternFill('solid', fgColor='FFE699')))
+ws.conditional_formatting.add(f'B6:B{nrev}', FormulaRule(formula=['B6="OK"'], fill=PatternFill('solid', fgColor='C6EFCE')))
+ws.conditional_formatting.add(f'A6:G{nrev}', FormulaRule(formula=['OR($H6="Explained",$H6="Accepted")'], font=Font(name=F, size=9, color='808080')))
+cell(ws, f'A{nrev + 2}', 'Open must-fix lines', f_bold, border=False)
+cell(ws, f'E{nrev + 2}', f'=COUNTIFS($B$6:$B${nrev},"Must fix",$H$6:$H${nrev},"Open")', f_bold, fmt='#,##0', border=False)
+cell(ws, f'A{nrev + 3}', 'Open lines to explain', f_bold, border=False)
+cell(ws, f'E{nrev + 3}', f'=COUNTIFS($B$6:$B${nrev},"To explain",$H$6:$H${nrev},"Open")', f_bold, fmt='#,##0', border=False)
+
 
 # ================================================================= INSTRUCTIONS (one sheet; was Read Me)
 ws = wb.create_sheet('Instructions', 0)
