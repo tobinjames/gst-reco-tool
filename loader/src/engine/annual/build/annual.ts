@@ -275,6 +275,12 @@ export async function buildWorkbook(
       file: f.name,
       msg: `GSTR-9C of ${f.fy || 'an unknown year'} is not last year's (${py}); ignored`,
     });
+  if ((p9py.length || c9py.length) && !wb.has('PY_GSTR9'))
+    warns.push({
+      level: 'warn',
+      file: [...p9py, ...c9py].map(f => f.name).join(', '),
+      msg: `Last year's GSTR-9 / 9C JSON not used: ${base?.name ?? 'this workbook'} was made before the Reviewer sheet existed (v0.26) and has no PY_GSTR9 or Reviewer sheet. Build a fresh annual workbook (drop your saved workpapers without the old GSTR-9 workbook) to get them`,
+    });
   if ((p9py.length || c9py.length) && wb.has('PY_GSTR9')) {
     if (p9py.length > 1) warns.push({ level: 'warn', file: '', msg: `More than one GSTR-9 JSON of ${py}; using the first` });
     if (c9py.length > 1) warns.push({ level: 'warn', file: '', msg: `More than one GSTR-9C JSON of ${py}; using the first` });
