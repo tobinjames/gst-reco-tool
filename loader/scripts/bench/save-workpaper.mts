@@ -1,6 +1,6 @@
 import fs from 'fs';
-import { addStateSheets } from '../../src/case/state.ts';
-import { simpleXlsx } from '../../src/io/xlsxbook.ts';
+import { addStateSheets } from '../../src/case/state';
+import { simpleXlsx } from '../../src/io/xlsxbook';
 const f = process.argv[2]; const t0 = Date.now(); let peak=0;
 const iv=setInterval(()=>{peak=Math.max(peak,process.memoryUsage().rss)},100);
 try {
