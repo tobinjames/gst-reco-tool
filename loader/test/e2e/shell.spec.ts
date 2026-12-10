@@ -572,13 +572,47 @@ test('purchases: filter as you type, sort, select all and one action for the sel
   // select all, then one action for all of them
   await page.locator('#selAll').check();
   await expect(page.locator('#bulkBar')).toContainText(`${all} selected`);
-  await page.selectOption('#bulkAct', 'keep-apart');
+  await page.selectOption('#bulkAct', { label: 'Keep apart (never match)' });
   await page.click('#bulkGo');
   await expect(page.locator('.cs-list [data-undo]')).toHaveCount(all);
   await expect(page.locator('#bulkBar')).toBeHidden();
   // take them all back in one go
   await page.locator('#selAll').check();
   await page.selectOption('#bulkAct', '__take-back');
+  await page.click('#bulkGo');
+  await expect(page.locator('.cs-list [data-undo]')).toHaveCount(0);
+});
+
+test('purchases: invoice filters, then the GSTR-9 category set for all selected rows at once, and cleared', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.click('[data-tab=invoices]');
+  const rows = page.locator('#csItems tr');
+  const all = (await rows.count()) - 1;
+  // filters: needs a look (not matched) leaves fewer rows; clear brings them back
+  await page.locator('input[data-xf=look]').click();
+  expect((await rows.count()) - 1).toBeLessThan(all);
+  expect((await rows.count()) - 1).toBeGreaterThan(0);
+  await page.click('#xfClear');
+  await expect(rows).toHaveCount(all + 1);
+  await page.locator('input[data-xf=diffOnly]').click();
+  expect((await rows.count()) - 1).toBeLessThan(all);
+  await page.click('#xfClear');
+  // a category for all selected rows
+  await page.locator('#selAll').check();
+  await page.selectOption('#bulkAct', { label: 'Set GSTR-9 category…' });
+  await expect(page.locator('#bulkCat')).toBeVisible();
+  await page.selectOption('#bulkTreat', { label: 'No ITC taken (unregistered, no RCM)' });
+  await page.click('#bulkGo');
+  await expect(page.locator('.cs-list [data-undo]')).toHaveCount(all);
+  // and cleared again for all of them
+  await page.locator('#selAll').check();
+  await page.selectOption('#bulkAct', { label: 'Clear GSTR-9 category' });
   await page.click('#bulkGo');
   await expect(page.locator('.cs-list [data-undo]')).toHaveCount(0);
 });

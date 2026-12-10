@@ -495,6 +495,17 @@ function wireSection(el: HTMLElement, id: SectionKey) {
       again();
     };
   });
+  el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-xf]').forEach(i => {
+    i.onchange = () => {
+      const v = i instanceof HTMLInputElement && i.type === 'checkbox' ? (i.checked ? '1' : '') : i.value;
+      if (v) ui.xf[i.dataset.xf!] = v;
+      else delete ui.xf[i.dataset.xf!];
+      ui.limit = 200;
+      again();
+    };
+  });
+  const xfClear = document.getElementById('xfClear');
+  if (xfClear) xfClear.onclick = () => ((ui.xf = {}), again());
   wireBulk(el, id, ui, again);
   wireMatchCard();
   const more = document.getElementById('pcMore');
@@ -670,6 +681,8 @@ function wireBulk(el: HTMLElement, id: SectionKey, ui: SectionUi, again: () => v
   const act = document.getElementById('bulkAct') as HTMLSelectElement | null;
   const sync = () => {
     if (go && act) go.disabled = !act.value || !ui.sel.size;
+    const cat = document.getElementById('bulkCat');
+    if (cat) cat.hidden = purchasesDef.actions[+act!.value]?.value !== 'choose';
     if (bar) bar.hidden = !ui.sel.size;
     const n = bar?.querySelector('b');
     if (n) n.textContent = `${ui.sel.size} selected`;
@@ -706,10 +719,20 @@ function wireBulk(el: HTMLElement, id: SectionKey, ui: SectionUi, again: () => v
   if (act) act.onchange = sync;
   if (go && act)
     go.onclick = () => {
-      const kind = act.value;
+      const takeBack = act.value === '__take-back';
+      const def = purchasesDef.actions[+act.value];
       const keys = [...ui.sel];
-      if (!kind || !keys.length) return;
-      const takeBack = kind === '__take-back';
+      if (!act.value || !keys.length || (!takeBack && !def)) return;
+      let value: unknown = def && 'value' in def ? def.value : true;
+      if (value === 'choose') {
+        // the category chosen in the bulk bar (only the parts that were picked)
+        const g = (i: string) => (document.getElementById(i) as HTMLSelectElement).value;
+        const choice = Object.fromEntries(
+          Object.entries({ nature: g('bulkNature'), treatment: g('bulkTreat'), position: g('bulkPos') }).filter(([, x]) => x),
+        );
+        if (!Object.keys(choice).length) return;
+        value = choice;
+      }
       ui.sel.clear(); // before the screen is drawn again
       change(x => {
         if (takeBack) {
@@ -723,8 +746,8 @@ function wireBulk(el: HTMLElement, id: SectionKey, ui: SectionUi, again: () => v
         }
         return bulkDecide(
           x,
-          keys.map(key => ({ section: id, kind: kind as DecisionKind, key })),
-          true,
+          keys.map(key => ({ section: id, kind: def.kind as DecisionKind, key })),
+          value,
           BY,
           now(),
         );
