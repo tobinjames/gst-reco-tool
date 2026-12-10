@@ -71,7 +71,15 @@ import { storeSettings } from '../matching';
 import { readMatchForm } from '../purchases/matchui';
 import { CSS, filesHtml, menuHtml, overviewHtml, setupHtml, startHtml, topBarHtml, type SaveState, type Screen } from './views';
 
-const PORTAL_KINDS: Kind[] = ['GSTR-1', 'GSTR-2B', 'GSTR-3B', 'GSTR-9 (portal)', 'GSTR-9 8A (portal)', 'Portal ledger'];
+const PORTAL_KINDS: Kind[] = [
+  'GSTR-1',
+  'GSTR-2B',
+  'GSTR-3B',
+  'GSTR-9 (portal)',
+  'GSTR-9 8A (portal)',
+  'GSTR-9C (filed)',
+  'Portal ledger',
+];
 const BY = 'user';
 
 /** what a section's load gives back (the purchases load adds what the mapping screen shows) */

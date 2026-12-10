@@ -369,6 +369,7 @@ function render() {
     'Customer list',
     'GSTR-9 (portal)',
     'GSTR-9 8A (portal)',
+    'GSTR-9C (filed)',
     'GSTR-3B',
     'GSTR-1',
     'GSTR-2B',

@@ -1353,14 +1353,21 @@ for code, key, ttl in WPCOV:
     cell(ws, f'I{rr}', None, f_input, fill_input, align=wrap)
     cell(ws, f'J{rr}', code, f_sub)
 PY13 = '+'.join(f"SUMIFS('PY_GSTR9'!${c}:${c},'PY_GSTR9'!$A:$A,\"13\")" for c in 'CDEF')
-NEEDS_PY = "COUNTIF('PY_GSTR9'!$A$6:$A$300,\"?*\")=0"
+PY12C = "SUMIFS('PY_GSTR9'!$B:$B,'PY_GSTR9'!$A:$A,\"9C-12C\")"
+HAS_PY9C = "COUNTIF('PY_GSTR9'!$A$6:$A$300,\"9C-12C\")>0"
+HAS_PY13 = "COUNTIF('PY_GSTR9'!$A$6:$A$300,\"13\")>0"
+NEEDS_PY = f"NOT({HAS_PY13})"
 XRULES += [
     ('N-PY-6A1', '9', 'explain', 'ITC', 'rupees', 'formula', f'=({sum4("6A1")})-({PY13})', 'ITC of earlier years claimed this year (6A1) differs from Table 13 of last year\'s GSTR-9',
      'Last year\'s Table 13 declared the credit of last year claimed this year (April to October). The two should agree; explain a difference (late claims, time-barred credit, a different basis)', "'6-8 ITC'!A1"),
-    ('N-PY-12B', '9C', 'explain', '9C', 'rupees', 'formula', f"='GSTR-9C'!C{R9C['12B']}-({PY13})", 'GSTR-9C 12B (ITC booked in earlier years, claimed this year) differs from Table 13 of last year\'s GSTR-9',
-     'By the ICAI guide 12B should equal last year\'s 12C, which equals last year\'s GSTR-9 Table 13', f"'GSTR-9C'!A{R9C['12B']}"),
+    ('N-PY-12B', '9C', 'explain', '9C', 'rupees', 'formula', f"='GSTR-9C'!C{R9C['12B']}-IF({HAS_PY9C},{PY12C},{PY13})",
+     'GSTR-9C 12B (ITC booked in earlier years, claimed this year) differs from last year\'s 12C',
+     'Compared with last year\'s 9C 12C when its JSON is loaded, otherwise with last year\'s GSTR-9 Table 13 (the ICAI guide says they are equal)', f"'GSTR-9C'!A{R9C['12B']}"),
+    ('N-PY-12C-13', '9C', 'explain', '9C', 'rupees', 'formula', f'={PY12C}-({PY13})',
+     'Last year\'s 9C 12C differs from last year\'s GSTR-9 Table 13',
+     'The two filed returns of last year should agree on ITC booked last year and claimed this year; a difference carries into this year\'s 12B', "'PY_GSTR9'!A5"),
 ]
-NEEDS = {'N-PY-6A1': NEEDS_PY, 'N-PY-12B': NEEDS_PY}
+NEEDS = {'N-PY-6A1': NEEDS_PY, 'N-PY-12B': f"AND(NOT({HAS_PY13}),NOT({HAS_PY9C}))", 'N-PY-12C-13': f"NOT(AND({HAS_PY13},{HAS_PY9C}))"}
 XROW = {}
 for code, form, sev, src_, unit, kind, fml, ttl, todo, link in XRULES:
     rr += 1

@@ -3,9 +3,10 @@ import { step } from '../../../ui/progress';
 import { G1File, processGstr1 } from '../../parse/gstr1';
 import { process2b } from '../../parse/gstr2b';
 import { processPortal9 } from '../../parse/portal9';
+import { processGstr9c } from '../../parse/portal9c';
 import { CHECK_8A, compare8A, processPortal8A } from '../../parse/check8a';
 import { Warn, fyOfPeriod, fyShift, r2 } from '../../../lib/util';
-import { Reader, Workbook } from '../../../io/xlsx';
+import { Reader, Workbook, type V } from '../../../io/xlsx';
 import { RAW_SHEETS, fingerprint, seal, sealLines, readRows } from '../../../io/integrity';
 import {
   LEGACY,
@@ -259,15 +260,45 @@ export async function buildWorkbook(
       warns.push({ level: 'error', file: p9[0].name, msg: `Portal GSTR-9 is for FY ${p.fy}, workbook FY is ${fy}` });
     await wb.writeRows('RAW_Portal9', 6, p.rows.map(row));
   }
-  if (p9py.length && wb.has('PY_GSTR9')) {
-    if (p9py.length > 1) warns.push({ level: 'warn', file: '', msg: `More than one GSTR-9 JSON of ${py}; using the first` });
-    const q = processPortal9(p9py[0].json);
-    await wb.writeRows('PY_GSTR9', 6, q.rows.map(row));
+  // last year's filed returns (GSTR-9 JSON and GSTR-9C JSON) on PY_GSTR9; one of the two may come later, so the other's rows stay
+  const c9py = files.filter(f => f.kind === 'GSTR-9C (filed)' && f.fy === py);
+  const c9other = files.filter(f => f.kind === 'GSTR-9C (filed)' && f.fy !== py);
+  for (const f of c9other)
     warns.push({
-      level: 'info',
-      file: p9py[0].name,
-      msg: `GSTR-9 of ${py} read (filed return): used for the Reviewer checks on 6A1 and 9C 12B`,
+      level: 'warn',
+      file: f.name,
+      msg: `GSTR-9C of ${f.fy || 'an unknown year'} is not last year's (${py}); ignored`,
     });
+  if ((p9py.length || c9py.length) && wb.has('PY_GSTR9')) {
+    if (p9py.length > 1) warns.push({ level: 'warn', file: '', msg: `More than one GSTR-9 JSON of ${py}; using the first` });
+    if (c9py.length > 1) warns.push({ level: 'warn', file: '', msg: `More than one GSTR-9C JSON of ${py}; using the first` });
+    const kept: V[][] = [];
+    if (base) {
+      const old = await readRows(await Reader.open(base.bytes!), 'PY_GSTR9', 6).catch(() => [] as V[][]);
+      for (const r of old) {
+        const k = String(r[0] ?? '');
+        if (!k) continue;
+        const is9c = k.startsWith('9C-');
+        if ((is9c && !c9py.length) || (!is9c && !p9py.length)) kept.push(r);
+      }
+    }
+    const fresh = [
+      ...(p9py.length ? processPortal9(p9py[0].json).rows.map(row) : []),
+      ...(c9py.length ? processGstr9c(c9py[0].json).rows.map(row) : []),
+    ];
+    await wb.writeRows('PY_GSTR9', 6, [...kept, ...fresh]);
+    if (p9py.length)
+      warns.push({
+        level: 'info',
+        file: p9py[0].name,
+        msg: `GSTR-9 of ${py} read (filed return): used for the Reviewer checks on 6A1 and 9C 12B`,
+      });
+    if (c9py.length)
+      warns.push({
+        level: 'info',
+        file: c9py[0].name,
+        msg: `GSTR-9C of ${py} read (filed return): its 12C is compared with 12B of this year`,
+      });
   }
 
   // ---- Basic
