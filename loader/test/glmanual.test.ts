@@ -29,7 +29,10 @@ const amt: any[][] = [
   ['01-04-2025', 'Input CGST', 'Journal', -900, 'purchase', 'Kerala Supplier'],
   ['01-04-2025', 'Kerala Supplier', 'Journal', 1000, 'purchase', 'Kerala Supplier'],
 ];
-const ab = parseBooks('y.xlsx', amt, undefined, { header: 0, col: { date: 0, account: 1, vchType: 2, amount: 3, narration: 4, party: 5 } });
+const ab = parseBooks('y.xlsx', amt, undefined, {
+  header: 0,
+  col: { date: 0, account: 1, vchType: 2, amount: 3, narration: 4, party: 5 },
+});
 assert.equal(ab.lines.length, 2);
 assert.equal(ab.lines[0].account, 'Input CGST');
 assert.equal(ab.lines[0].dr, 900);

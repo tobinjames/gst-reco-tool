@@ -135,7 +135,20 @@ export function layoutOf(rows: any[][]): Layout | null {
 export const looksLikeBooks = (rows: any[][]) => !!layoutOf(rows);
 
 /** the fields a person can point at a column when the automatic reading is wrong or the export has unusual headers */
-export const MANUAL_FIELDS = ['date', 'account', 'debit', 'credit', 'amount', 'vchType', 'vchNo', 'party', 'narration', 'ref', 'vkey', 'group'] as const;
+export const MANUAL_FIELDS = [
+  'date',
+  'account',
+  'debit',
+  'credit',
+  'amount',
+  'vchType',
+  'vchNo',
+  'party',
+  'narration',
+  'ref',
+  'vkey',
+  'group',
+] as const;
 export type ManualField = (typeof MANUAL_FIELDS)[number];
 /** a column mapping chosen by the person: the heading row (0-based) and the column index (0-based) of each field; amounts are either one Amount column or Debit and Credit */
 export interface ManualLayout {
