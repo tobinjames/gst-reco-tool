@@ -886,6 +886,8 @@ data_sheet('RAW_2B', 'Filled by the loader from GSTR-2B JSONs (this FY + next FY
            ['Key'] + AH + ['Source (2B/2A)', '2B FY', '2B period', 'Section', 'Supplier GSTIN', 'Supplier name', 'Doc type', 'Doc number', 'Doc date', 'Doc FY', 'ITC available', 'RCM', 'Match with books'],
            [8, 14, 13, 13, 13, 11, 9, 9, 10, 9, 17, 28, 8, 16, 11, 9, 9, 6, 16])
 
+data_sheet('PY_GSTR9', 'Filled by the loader from last year\'s filed GSTR-9 JSON (dropped in the Annual return tab together with this year\'s files). Key = the same GSTR-9 row keys as RAW_Portal9, for the previous financial year. Used by the Reviewer checks: this year\'s 6A1 and 9C 12B against last year\'s Table 13.',
+           ['Key'] + AH + ['JSON path', 'Note'], [8, 14, 13, 13, 13, 11, 28, 30])
 data_sheet('Check_8A', 'Filled by the loader when the portal GSTR-9 Table 8A download (Get 8A Details JSON) is dropped: the ITC the portal counts per document against what this tool counts in 8A (RAW_2B keys 8A / 8A+8C). Credit notes are compared by absolute value.',
            ['Section', 'Supplier GSTIN', 'Supplier name', 'Doc type', 'Doc number', 'Doc date', 'Portal IGST', 'Portal CGST', 'Portal SGST', 'Portal Cess', 'Tool IGST', 'Tool CGST', 'Tool SGST', 'Tool Cess', 'Tool - Portal', 'Status', 'Note'],
            [9, 18, 28, 8, 16, 11, 12, 12, 12, 10, 12, 12, 12, 10, 12, 18, 40])
@@ -1350,13 +1352,22 @@ for code, key, ttl in WPCOV:
     cell(ws, f'H{rr}', 'Open', f_input, fill_input, align=center); dvr_.add(f'H{rr}')
     cell(ws, f'I{rr}', None, f_input, fill_input, align=wrap)
     cell(ws, f'J{rr}', code, f_sub)
+PY13 = '+'.join(f"SUMIFS('PY_GSTR9'!${c}:${c},'PY_GSTR9'!$A:$A,\"13\")" for c in 'CDEF')
+NEEDS_PY = "COUNTIF('PY_GSTR9'!$A$6:$A$300,\"?*\")=0"
+XRULES += [
+    ('N-PY-6A1', '9', 'explain', 'ITC', 'rupees', 'formula', f'=({sum4("6A1")})-({PY13})', 'ITC of earlier years claimed this year (6A1) differs from Table 13 of last year\'s GSTR-9',
+     'Last year\'s Table 13 declared the credit of last year claimed this year (April to October). The two should agree; explain a difference (late claims, time-barred credit, a different basis)', "'6-8 ITC'!A1"),
+    ('N-PY-12B', '9C', 'explain', '9C', 'rupees', 'formula', f"='GSTR-9C'!C{R9C['12B']}-({PY13})", 'GSTR-9C 12B (ITC booked in earlier years, claimed this year) differs from Table 13 of last year\'s GSTR-9',
+     'By the ICAI guide 12B should equal last year\'s 12C, which equals last year\'s GSTR-9 Table 13', f"'GSTR-9C'!A{R9C['12B']}"),
+]
+NEEDS = {'N-PY-6A1': NEEDS_PY, 'N-PY-12B': NEEDS_PY}
 XROW = {}
 for code, form, sev, src_, unit, kind, fml, ttl, todo, link in XRULES:
     rr += 1
     XROW[code] = rr
     cell(ws, f'A{rr}', None, align=center)
     if kind == 'formula':
-        cell(ws, f'B{rr}', f'=IF(ABS(E{rr})>=1,"{SEV[sev]}","OK")', f_bold, align=center)
+        cell(ws, f'B{rr}', (f'=IF({NEEDS[code]},"Not computed",' if code in NEEDS else '=(') + f'IF(ABS(E{rr})>=1,"{SEV[sev]}","OK"))', f_bold, align=center)
         cell(ws, f'E{rr}', fml, fmt=NUM)
     else:
         cell(ws, f'B{rr}', f'=IF(E{rr}="","Not computed",IF(ABS(E{rr})>=1,"{SEV[sev]}","OK"))', f_bold, align=center)
@@ -1455,7 +1466,7 @@ for rr in range(5, 5 + len(rows)):
 
 # sheet order & tab colours
 order = ['Instructions', 'Summary', 'Workpapers', 'Basic', '4-5 Outward', '6-8 ITC', '9 & 14 Tax Paid', '10-13 Next FY', '15-16 Other', '17 HSN Outward', '18 HSN Inward',
-         'GSTR-9C', 'Checks', 'Reviewer', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Check_8A', 'Revenue_Compare', 'Map', 'Masters']
+         'GSTR-9C', 'Checks', 'Reviewer', 'Books_Sales', 'Books_Purchase', 'Recon_Purchases', 'Recon_Suppliers', 'Recon_Sales', 'Recon_Sales_Monthly', 'RAW_Portal9', 'RAW_GSTR1', 'RAW_GSTR1_HSN', 'RAW_3B', 'RAW_3B_PAY', 'RAW_2B', 'Check_8A', 'PY_GSTR9', 'Revenue_Compare', 'Map', 'Masters']
 wb._sheets = [wb[n] for n in order]
 for n in order:
     wb[n].sheet_properties.tabColor = ('2C388E' if n in ('Instructions', 'Summary', 'Workpapers', 'Basic') else '7030A0' if n[0].isdigit() or n == 'GSTR-9C' else
@@ -1549,6 +1560,7 @@ jjfront.add_index(wb, 'GST annual return: GSTR-9 and GSTR-9C',
                    ('RAW_3B_PAY', 'Source data', 'GSTR-3B Table 6.1 payment of tax.'),
                    ('RAW_2B', 'Source data', 'GSTR-2B documents with their GSTR-9 key.'),
                    ('Check_8A', 'Working', 'Portal Table 8A download vs the ITC this tool counts in 8A, document by document.'),
+                   ('PY_GSTR9', 'Source data', 'Last year\'s filed GSTR-9 JSON (Table 13 and the other rows), for the Reviewer checks.'),
                    ('Revenue_Compare', 'Working', 'Sales invoice comparison (books vs GSTR-1) from Compare sales, with the reason for each difference.'),
                    ('Map', 'Reference', 'Supply type / document type → GSTR-9 key.'),
                    ('Masters', 'Reference', 'HSN, UQC and rate masters (GSTN offline tool).')],

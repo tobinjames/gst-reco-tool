@@ -28,7 +28,7 @@ import { keepEditedTypes, reconStateFor } from './readstate';
 import type { ReconExtra } from '../../../types/build';
 import { LOADER_VERSION } from '../../../lib/version';
 
-const p9Present = (fs: InFile[]) => fs.some(f => f.kind === 'GSTR-9 (portal)');
+const p9Present = (fs: InFile[], py: string) => fs.some(f => f.kind === 'GSTR-9 (portal)' && f.fy !== py);
 export interface BuildResult {
   bytes: Uint8Array;
   warns: Warn[];
@@ -245,17 +245,29 @@ export async function buildWorkbook(
   const missing1Ny = nyMonths.filter(m => !g1cov.has(m));
   if (missing1Ny.length)
     warns.push({ level: 'warn', file: '', msg: `GSTR-1 ${ny} (Apr–Oct, for Tables 10/11) missing for: ${fmtM(missing1Ny)}` });
-  if (!p9Present(files))
+  if (!p9Present(files, py))
     warns.push({ level: 'warn', file: '', msg: 'Portal GSTR-9 JSON not loaded - Pre-filled (Portal) columns will be blank' });
 
-  // ---- Portal GSTR-9
-  const p9 = files.filter(f => f.kind === 'GSTR-9 (portal)');
+  // ---- Portal GSTR-9: this year's auto-drafted JSON, and last year's filed JSON (for the Reviewer checks on 6A1 and 9C 12B)
+  const p9all = files.filter(f => f.kind === 'GSTR-9 (portal)');
+  const p9py = p9all.filter(f => f.fy === py);
+  const p9 = p9all.filter(f => f.fy !== py);
   if (p9.length > 1) warns.push({ level: 'warn', file: '', msg: 'More than one portal GSTR-9 JSON; using the first' });
   if (p9.length) {
     const p = processPortal9(p9[0].json);
     if (p.fy && p.fy !== fy)
       warns.push({ level: 'error', file: p9[0].name, msg: `Portal GSTR-9 is for FY ${p.fy}, workbook FY is ${fy}` });
     await wb.writeRows('RAW_Portal9', 6, p.rows.map(row));
+  }
+  if (p9py.length && wb.has('PY_GSTR9')) {
+    if (p9py.length > 1) warns.push({ level: 'warn', file: '', msg: `More than one GSTR-9 JSON of ${py}; using the first` });
+    const q = processPortal9(p9py[0].json);
+    await wb.writeRows('PY_GSTR9', 6, q.rows.map(row));
+    warns.push({
+      level: 'info',
+      file: p9py[0].name,
+      msg: `GSTR-9 of ${py} read (filed return): used for the Reviewer checks on 6A1 and 9C 12B`,
+    });
   }
 
   // ---- Basic

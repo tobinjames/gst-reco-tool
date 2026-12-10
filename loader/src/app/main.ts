@@ -451,9 +451,15 @@ function render() {
     );
   // FY options: from 3B / 2B / portal; default = most frequent 3B FY
   const counts: Record<string, number> = {};
+  // a GSTR-9 JSON decides the year, but of several (this year's and last year's filed one) the latest year wins
+  const latest9 = files
+    .filter(f => f.kind === 'GSTR-9 (portal)' && f.fy)
+    .map(f => f.fy!)
+    .sort()
+    .pop();
   for (const f of files)
     if (f.fy && (f.kind === 'GSTR-3B' || f.kind === 'GSTR-9 (portal)'))
-      counts[f.fy] = (counts[f.fy] || 0) + (f.kind === 'GSTR-9 (portal)' ? 100 : 1);
+      counts[f.fy] = (counts[f.fy] || 0) + (f.kind === 'GSTR-9 (portal)' && f.fy === latest9 ? 100 : 1);
   if (!Object.keys(counts).length) for (const f of files) if (f.fy) counts[f.fy] = (counts[f.fy] || 0) + 1;
   const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
   const sel = $('fy') as HTMLSelectElement,
@@ -618,7 +624,7 @@ function renderCoverage() {
       return `<tr><th class="cvl">${r.label}<span>${r.sub}</span></th>${cells}<td class="cvc ${got === r.window ? 'full' : r.optional ? '' : 'part'}">${got}/${r.window}</td></tr>`;
     })
     .join('');
-  const p9 = files.some(f => f.kind === 'GSTR-9 (portal)');
+  const p9 = files.some(f => f.kind === 'GSTR-9 (portal)' && f.fy !== py);
   const wbk = files.some(f => f.kind === 'Workbook');
   const outside = files.filter(f => f.fy && ![fy, ny, py].includes(f.fy) && f.kind !== 'GSTR-9 (portal)');
   el.innerHTML = `${workpaperPanel()}<table class="cov"><tr><th class="cvl">Return</th>${MONTHS.map(m => `<th class="cvh">${m}</th>`).join('')}<th class="cvh">Loaded</th></tr>${body}
