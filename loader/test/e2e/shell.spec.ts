@@ -649,3 +649,18 @@ test('purchases: the Suppliers tab lists every supplier, opens its invoices, and
   await page.click('#supGo');
   await expect(page.locator('.cs-list [data-undo]')).toHaveCount(n);
 });
+
+test('purchases: shift-click ticks a range of rows', async ({ page }) => {
+  await newCase(page);
+  await page.click('[data-go=files]');
+  await page.setInputFiles('#csAdd', demoFiles());
+  await page.locator('select[data-slot]').first().waitFor({ timeout: 30_000 });
+  await page.locator('select[data-slot]').first().selectOption('purchase-register');
+  await page.click('[data-go=purchases]');
+  await expect(page.locator('.cs-tile', { hasText: 'Documents' }).locator('b')).toHaveText('25', { timeout: 30_000 });
+  await page.click('[data-tab=invoices]');
+  const boxes = page.locator('#csItems input[data-sel]');
+  await boxes.nth(1).click();
+  await boxes.nth(5).click({ modifiers: ['Shift'] });
+  await expect(page.locator('#bulkBar')).toContainText('5 selected');
+});
