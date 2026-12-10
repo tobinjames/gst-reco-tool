@@ -249,6 +249,18 @@ books files (sales / purchase register, GL dump, customer list) may be replaced.
    shell the default and remove the classic page and its per-tab storage keys) waits for a full month of real use; **WP13** (dead code, once the
    classic page goes) comes after it. `docs/refactor/` and `docs/architecture/target-structure.md` live on branch `claude/project-thread-uxidgn`.
 
+## Purchases screen redesign (case shell, Dec 2026, asked by Tobin)
+
+Built in packages P0-P7 (PRs #122-#129, stacked, unmerged until Tobin says). Case shell only; the classic page is untouched.
+
+- **Design system**: the "Workpaper App" design system (tokens, `wp-*` components, Inter, comfortable/compact density, large text) in `src/app/shell/wp.ts`; the old `cs-*` classes are restyled, ids unchanged. Amounts follow its rules in `src/lib/amount.ts` (Indian grouping, brackets, en dash for zero). Display settings are on Set-up (`src/app/shell/prefs.ts`).
+- **Match settings** (`src/app/matching.ts`, `purchases/matchui.ts`): `setup.matching.itc` holds the full options (rules, tolerance, days, compare), supplier-name similarity and vendor-name keywords. `matchSettings(c, tab)` resolves the three stored shapes (old workpaper Settings, the first shell's `{preset}`, new). Before this, the preset never reached the engine. Shown on Set-up and on the Purchases "Match settings" tab; `annual` (Sales and Annual) reads through the same function.
+- **Data & mapping tab** (`purchases/mapping.ts`, `engine/parse/regrows.ts` `registerPreview`/`RegSetup`): sheet, heading row, column per field (multi-column fields summed), ITC type/status defaults. Stored in `setup.mapping` by the register's signature (kind + heading texts). GSTR-2B is read-only (portal JSON has fixed fields). Not ported: Zoho Bills prefill (the new shell never had it).
+- **No purchase register** (`purchases/ledger.ts`, `engine/parse/chart.ts`): source is chosen on Data & mapping (default follows the files). The ledger route reuses `purchasesFromGl`; a chart of accounts (slot `chart-of-accounts`) is mapped like a register (account, category, GSTIN); each category is mapped once to a role (decision `category-role`), accounts can be changed (`ledger-role`), vouchers included/left out (`voucher`). All recorded as decisions, not browser storage. Limits stated on screen: invoice no. only if the export has a reference, voucher date, no rate/HSN.
+- **Summary tab** (`engine/purchases/summary.ts`): totals of books and 2B before matching, by supplier and (ledger route) by ledger account.
+- **Tabs and bulk**: `SectionDef.tabs/tabPanel/filters`; Purchases has Overview, Summary, Suppliers, Invoices, Data & mapping, Match settings. Rows are ticked (shift-click selects a range) and one action applies to all (`bulkDecide` in `case/commands.ts`: one decision per item, each with its own undo). Invoice filters in `purchases/filters.ts`; Suppliers tab in `purchases/suppliers-tab.ts`.
+- **Known limits**: the other sections still show one page; the Annual return does not read `setup.mapping`; the tab choice and filters are not saved in the case; "Select all that match" is capped at 5000 rows.
+
 ## Ignore a file in a tab (v0.21)
 Every file row has "ignore in this tab" (Input Reco, GST ledger flow, Revenue reco; not Annual return). The file stays loaded; `activeFiles(tab)` in main.ts leaves it out of that tab only. The names are kept in store key `jjign:<tab>` (listed in `tabKeys`, so it is saved in that tab's workpaper and restored; older workpapers simply have none). Zoho Bills / Expenses files are always read as purchase registers (`initReg`, `pickRegister`).
 

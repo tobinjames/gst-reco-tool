@@ -63,7 +63,11 @@ let r = run();
 const b = r.items.find(i => i.status === 'In books, not in 2B')!;
 const o = r.items.find(i => i.status === 'In 2B, not in books' && i.gstin === '27AABCS1234F1Z5')!;
 assert.ok(b && o, 'one on each side to start with');
-assert.match(sectionHtml(purchasesDef, c, r, initialUi(), [], []), /data-pair=/, 'the rows can be ticked');
+assert.match(
+  sectionHtml(purchasesDef, c, r, { ...initialUi(), tab: 'invoices' }, [], []),
+  /data-pair=/,
+  'the rows can be ticked',
+);
 
 assert.equal(nextMatchCode(c, 'purchases'), 'M001');
 c = matchByHand(c, 'purchases', [b.key], [o.key], 'tobin', T);

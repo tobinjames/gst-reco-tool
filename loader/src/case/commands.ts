@@ -56,7 +56,12 @@ export function replaceFile(c: Case, fileId: string, next: Omit<FileRef, 'id' | 
   return addFiles(old, [next], by, at);
 }
 
-export function setSetup(c: Case, part: Partial<Pick<Case['setup'], 'matching' | 'ignored'>>, by: string, at: string): Case {
+export function setSetup(
+  c: Case,
+  part: Partial<Pick<Case['setup'], 'matching' | 'ignored' | 'mapping' | 'purchases'>>,
+  by: string,
+  at: string,
+): Case {
   return log({ ...c, setup: { ...c.setup, ...part } }, { at, by, what: 'set-up changed', detail: Object.keys(part).join(', ') });
 }
 
@@ -78,6 +83,17 @@ export function setDecision(c: Case, d: Omit<NewDecision, 'value'>, value: unkno
   if (value === null) return cur ? undo(c, cur.id, by, at) : c;
   if (cur && JSON.stringify(cur.value) === JSON.stringify(value)) return c;
   return decide(c, { ...d, value }, by, at);
+}
+/** the same decision for many items at once (a bulk action): one setDecision per item, so each keeps its own undo line and an item that
+ *  already has the value is left alone. `value` null takes the decisions of that kind back. */
+export function bulkDecide(
+  c: Case,
+  items: { section: SectionId; kind: DecisionKind; key: string }[],
+  value: unknown,
+  by: string,
+  at: string,
+): Case {
+  return items.reduce((x, d) => setDecision(x, d, value, by, at), c);
 }
 /** reverse a decision (or an earlier undo, which brings the decision back) */
 export function undo(c: Case, decisionId: string, by: string, at: string): Case {

@@ -1,11 +1,11 @@
 // The Annual return bound to the section contract. It reads the other sections' inputs and decisions from the same case:
 // the purchase and sales registers, the GSTN files, and the decisions made in Purchases and Sales.
+import { matchSettings } from '../matching';
 import { isReviewed } from '../../case/commands';
 import { decisionsOf, toEngineDecisions } from '../../case/decisions';
 import type { Case } from '../../case/types';
 import type { Section } from '../../case/section';
 import { DEFAULT_KW } from '../../engine/purchases/gstr9cat';
-import { DEFAULT_MATCH, type MatchOptions } from '../../engine/purchases/recon';
 import {
   annualExceptions,
   annualHash,
@@ -71,7 +71,7 @@ export const annualSection: Section<AnnualInputs, AnnualResult> = {
   inputs(c, parsed) {
     const p = parsed as AnnualParsed;
     const decisions = { purchases: toEngineDecisions(c, 'purchases'), sales: toEngineDecisions(c, 'sales') };
-    const match = (c.setup.matching.annual as MatchOptions | undefined) ?? DEFAULT_MATCH;
+    const match = matchSettings(c, 'annual').match;
     const extra = { match, keywords: DEFAULT_KW, decisions, wpTol: defaults('annual').wpTol, reversals: reversalsFor(c) };
     return {
       // what the result depends on: the files and registers by content, the decisions that count, the settings
@@ -88,7 +88,7 @@ export const annualSection: Section<AnnualInputs, AnnualResult> = {
       revenue: p.g1
         ? {
             fy: c.client.fy,
-            match: (c.setup.matching.annual as MatchOptions | undefined) ?? DEFAULT_MATCH,
+            match: matchSettings(c, 'annual').match,
             decisions: decisions.sales,
             revenue: {
               rows: p.sales as never,
