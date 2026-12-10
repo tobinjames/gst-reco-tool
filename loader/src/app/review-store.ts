@@ -7,8 +7,8 @@ const key = (gstin: string, fy: string) => `jjrev:${gstin}:${fy}`;
 export const reviewStore: ReviewStore = {
   load(gstin, fy) {
     try {
-      const v = JSON.parse(localStorage.getItem(key(gstin, fy)) || '{}');
-      return v && typeof v === 'object' ? v : {};
+      const v: unknown = JSON.parse(localStorage.getItem(key(gstin, fy)) || '{}');
+      return v && typeof v === 'object' ? (v as Dispositions) : {};
     } catch {
       return {};
     }

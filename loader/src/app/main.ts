@@ -20,6 +20,7 @@ import { step, withProgress } from '../ui/progress';
 import { generate9 } from '../engine/annual/gen9';
 import { readDash9, dash9Html, wireDash9 } from '../engine/annual/dash9';
 import { mergedAnswers, reviewStore } from './review-store';
+import type { Dispositions } from '../engine/review/findings';
 import { Review } from './review';
 import { meter, statusLine, tile } from './dash';
 import { workpaperCells, wpTabOf } from '../engine/annual/annualwp';
@@ -255,9 +256,7 @@ const detectNote = (f: InFile) => {
 };
 /** apply a type the user confirmed earlier (saved in the workpapers) to a file just loaded */
 /** the summary of a saved annual workbook with the reviewer's answers (those typed in the workbook are kept from here on) */
-async function dash9For(
-  bytes: Uint8Array,
-): Promise<[Awaited<ReturnType<typeof readDash9>>, Record<string, { s: any; r: string }>]> {
+async function dash9For(bytes: Uint8Array): Promise<[Awaited<ReturnType<typeof readDash9>>, Dispositions]> {
   const d = await readDash9(bytes);
   return [d, mergedAnswers(d.gstin, d.fy, d.answers)];
 }
