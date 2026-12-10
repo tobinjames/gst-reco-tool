@@ -6,6 +6,7 @@ import { decisionsOf } from '../src/case/decisions';
 import { purchasesDef } from '../src/app/purchases/def';
 import { initialUi, sectionHtml } from '../src/app/section-view';
 import { purchasesSection } from '../src/app/purchases/section';
+import { invoiceKeep } from '../src/app/purchases/filters';
 import { process2b } from '../src/engine/parse/gstr2b';
 import { purchaseRows } from '../src/engine/parse/regrows';
 import { row } from '../src/engine/annual/build/shared';
@@ -68,3 +69,35 @@ assert.ok(sorted.includes('▼'));
 const filtered = html('invoices', { status: ['In books, not in 2B'] });
 assert.ok((filtered.match(/<tr>/g) ?? []).length < (inv.match(/<tr>/g) ?? []).length, 'a status filter shows fewer rows');
 console.log('bulk-decide: one decision per item, tabs, select-all, bulk bar, sort and status filter OK');
+
+// the filters of the Invoices tab
+{
+  const keep = (xf: Record<string, string>) => {
+    const k = invoiceKeep(r, { ...initialUi(), xf });
+    return r.items.filter(i => k(i.key)).length;
+  };
+  const all = r.items.length;
+  assert.equal(keep({}), all);
+  assert.ok(keep({ look: '1' }) < all && keep({ look: '1' }) > 0, 'needs a look: the unmatched ones');
+  assert.ok(keep({ diffOnly: '1' }) < all);
+  assert.equal(keep({ minDiff: '99999999' }), 0);
+  assert.equal(keep({ from: '2099-01-01' }), 0, 'a date range after every invoice');
+  assert.equal(keep({ to: '2099-01-01' }), all - r.items.filter(i => !/^\d{2}-\d{2}-\d{4}$/.test(i.date)).length);
+  const nature = r.items.find(i => i.category)!.category!.nature;
+  assert.ok(keep({ nature }) > 0 && keep({ nature }) <= all);
+  assert.equal(keep({ nature: 'no such nature' }), 0);
+  const bar = html('invoices');
+  assert.ok(
+    bar.includes('id="xfBar"') &&
+      bar.includes('data-xf="from"') &&
+      bar.includes('data-xf="minDiff"') &&
+      bar.includes('id="bulkCat"'),
+  );
+  assert.ok(html('invoices', { xf: { look: '1' } }).includes('id="xfClear"'));
+  assert.ok(
+    !html('invoices').includes('Release (allow matching again)</option>') === false,
+    'bulk-only actions are in the bulk bar',
+  );
+  assert.ok(!/data-act=[^>]*>.*Release/.test(html('invoices').replace(/\n/g, ' ')), 'and not on a row');
+  console.log('bulk-decide: invoice filters OK');
+}

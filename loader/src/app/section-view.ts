@@ -21,6 +21,8 @@ export interface SectionUi {
   sel: Set<string>;
   /** sort by this column of the items table */
   sort: { col: number; dir: 1 | -1 } | null;
+  /** the section's own filters of the items (a control's id and its value) */
+  xf: Record<string, string>;
 }
 export const initialUi = (): SectionUi => ({
   month: '',
@@ -31,6 +33,7 @@ export const initialUi = (): SectionUi => ({
   tab: '',
   sel: new Set(),
   sort: null,
+  xf: {},
 });
 const monthName = (m: string) => `${MON3[+m.slice(5) - 1]} ${m.slice(2, 4)}`;
 /** what one section needs to be drawn and read by the shell */
@@ -39,7 +42,18 @@ export interface SectionDef<Inp, R extends { items: { key: string; month: string
   section: Section<Inp, R>;
   subtitle: string;
   /** the actions offered on one item: a kind of decision and what it says */
-  actions: { kind: string; label: string }[];
+  actions: {
+    kind: string;
+    label: string;
+    /** only in the bulk bar, not on a row */ bulkOnly?: boolean;
+    /** what the decision says: default true; null takes the kind back */ value?: unknown;
+  }[];
+  /** the section's own filters of the items, and the extra controls of the bulk bar */
+  filters?: {
+    html: (c: Case, r: R, ui: SectionUi) => string;
+    keep: (r: R, ui: SectionUi) => (key: string) => boolean;
+    bulk?: () => string;
+  };
   /** decision kinds whose key is an item key (so a missing item means "no longer applies") */
   keyKinds: string[];
   /** files the person can download from the results (for example the workbook that was built) */
@@ -114,7 +128,8 @@ export function sectionHtml<Inp, R extends { items: { key: string; month: string
     : '<p class="ok-text">Nothing needs a look.</p>';
   const tbl = sec.items(r, month);
   const q = ui.search.toLowerCase();
-  let shown = applyFilter(tbl.rows, ui).filter(x => !q || x.cells.join(' ').toLowerCase().includes(q));
+  const keep = def.filters?.keep(r, ui) ?? (() => true);
+  let shown = applyFilter(tbl.rows, ui).filter(x => keep(x.key) && (!q || x.cells.join(' ').toLowerCase().includes(q)));
   if (ui.sort) {
     const { col, dir } = ui.sort;
     const numeric = tbl.columns[col]?.kind === 'amount';
@@ -135,7 +150,10 @@ export function sectionHtml<Inp, R extends { items: { key: string; month: string
       .join(', ');
     const act = !def.actions.length
       ? ''
-      : `<td>${mark ? `<span class="tag">${esc(mark)}</span> ` : ''}<select data-act="${esc(x.key)}"><option value="">Decide…</option>${def.actions.map(a => `<option value="${a.kind}">${esc(a.label)}</option>`).join('')}</select></td>`;
+      : `<td>${mark ? `<span class="tag">${esc(mark)}</span> ` : ''}<select data-act="${esc(x.key)}"><option value="">Decide…</option>${def.actions
+          .filter(a => !a.bulkOnly)
+          .map(a => `<option value="${a.kind}">${esc(a.label)}</option>`)
+          .join('')}</select></td>`;
     const side = def.pairing
       ? def.pairing.books.includes(x.status)
         ? 'books'
@@ -168,14 +186,14 @@ export function sectionHtml<Inp, R extends { items: { key: string; month: string
   const bulk = ticks
     ? `<div class="wp-card" id="bulkBar" ${nSel ? '' : 'hidden'} data-all='${esc(JSON.stringify(shown.length <= 5000 ? shown.map(x => x.key) : []))}'>
     <b>${nSel} selected</b> <span class="muted">of ${shown.length} shown by the filters</span>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><select id="bulkAct" class="wp-select"><option value="">Do this to the selected rows…</option>${def.actions.map(a => `<option value="${a.kind}">${esc(a.label)}</option>`).join('')}<option value="__take-back">Take back their decisions</option></select>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><select id="bulkAct" class="wp-select"><option value="">Do this to the selected rows…</option>${def.actions.map((a, i) => `<option value="${i}">${esc(a.label)}</option>`).join('')}<option value="__take-back">Take back their decisions</option></select>${def.filters?.bulk?.() ?? ''}
     <button id="bulkGo" class="wp-btn wp-btn--primary" disabled>Apply</button> <button class="link" id="selAllFiltered">Select all ${shown.length} that match the filters</button> <button class="link" id="selNone">Clear selection</button></div></div>`
     : '';
   const th = (cl: { label: string }, i: number) =>
     def.tabs
       ? `<th><button class="link" data-sort="${i}" style="text-decoration:none;color:inherit;min-height:0">${esc(cl.label)}${ui.sort?.col === i ? (ui.sort.dir === 1 ? ' ▲' : ' ▼') : ''}</button></th>`
       : `<th>${esc(cl.label)}</th>`;
-  const items = `<h3>Items ${filt}</h3><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="pcSearch" placeholder="Search supplier, invoice no…" value="${esc(ui.search)}">${statusSel}</div>${bulk}
+  const items = `${def.filters?.html(c, r, ui) ?? ''}<h3>Items ${filt}</h3><div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><input id="pcSearch" placeholder="Search supplier, invoice no…" value="${esc(ui.search)}">${statusSel}</div>${bulk}
   <table class="cs-list" id="csItems"><tr>${def.pairing || ticks ? '<th><input type="checkbox" id="selAll" aria-label="Select all rows shown"></th>' : ''}${tbl.columns.map(th).join('')}${def.actions.length ? '<th>Decision</th>' : ''}</tr>${rows.join('') || `<tr><td colspan="${tbl.columns.length + 2}" class="muted">No items.</td></tr>`}</table>
   ${def.pairing ? `<p><button id="pcPair" class="ghost" disabled>Match the selected rows</button> <span id="pcPairHint" class="muted">Tick at least one row on each side (in the books, and on the other side) that are the same document.</span></p>` : ''}${shown.length > ui.limit ? `<button id="pcMore" class="ghost">Show more (${shown.length - ui.limit} left)</button>` : ''}`;
   const overview = `<div class="cs-tiles">${tiles}</div>${excHtml}`;

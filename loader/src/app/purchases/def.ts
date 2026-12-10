@@ -3,6 +3,7 @@ import type { PurchasesInputs, PurchasesResult } from '../../engine/purchases/se
 import { suppliersPanel } from './panels';
 import { ledgerPanel } from './ledger';
 import { summaryPanel } from './summary';
+import { bulkCategoryHtml, invoiceFiltersHtml, invoiceKeep } from './filters';
 import { purchasesSection } from './section';
 
 export const purchasesDef: SectionDef<PurchasesInputs, PurchasesResult> = {
@@ -14,7 +15,11 @@ export const purchasesDef: SectionDef<PurchasesInputs, PurchasesResult> = {
     { kind: 'ineligible', label: 'Mark ITC ineligible' },
     { kind: 'blocked', label: 'Mark ITC blocked u/s 17(5)' },
     { kind: 'rcm', label: 'Mark as reverse charge' },
+    { kind: 'keep-apart', label: 'Release (allow matching again)', bulkOnly: true, value: null },
+    { kind: 'category', label: 'Set GSTR-9 category…', bulkOnly: true, value: 'choose' },
+    { kind: 'category', label: 'Clear GSTR-9 category', bulkOnly: true, value: null },
   ],
+  filters: { html: invoiceFiltersHtml, keep: invoiceKeep, bulk: bulkCategoryHtml },
   tabs: [
     { id: 'overview', label: 'Overview' },
     { id: 'summary', label: 'Summary' },
