@@ -42,8 +42,7 @@ import {
 import { ACC_TYPE_LABEL, AccType } from '../../engine/ledgers/types';
 import { accountsOf } from '../../engine/parse/flowbooks';
 import { AccMap, effectiveAccMap } from '../../engine/books/glpurchases';
-import { mountGlControl } from '../glctl-ui';
-import { glApi, glVm, readCtl } from '../../engine/books/glshared';
+import { readCtl } from '../../engine/books/glshared';
 import { GlResult, REV_CLASSES, REV_CLASS_LABEL, RevClass, glDocs } from '../../engine/books/revledgers';
 import { ITEMS_SHEET, RevAudit, readItemsSheet, revenueWorkbook } from '../../reports/revworkbook';
 import { REV_GUIDE } from './guide';
@@ -501,7 +500,7 @@ export class RevenueTab {
       html +=
         '<p class="muted">Add the sales register (preferred), or a day book / GL dump if there is no proper sales register.</p>';
     if (this.gl)
-      html += `<details class="gaps" open style="margin-top:8px"><summary><b>Check the GL dump</b> <span class="muted">(which ledgers and vouchers become sales: the same choices as on Input Reco, so a change here changes both tabs)</span></summary><div id="glctl"></div></details>`;
+      html += `<div class="gaps" style="margin-top:8px"><button type="button" class="small" data-godump>Check how the dump is read: open the Ledger dump step</button> <span class="muted">(the same choices as on Input Reco)</span></div>`;
     if (this.gl) {
       const ls = this.gl.ledgers.filter(l => this.showAllLedgers || l.guess || this.cls[l.name]);
       const opts = (cur: string) =>
@@ -572,24 +571,9 @@ export class RevenueTab {
     html += this.guide(['tally', 'zoho', 'other'], 'How to export the sales register, day book or ledgers');
     const box = $('rvBooks');
     box.innerHTML = html;
-    const glHost = box.querySelector('#glctl') as HTMLElement | null;
-    if (glHost && this.gl) {
-      const src = {
-        gstin: c.gstin || '',
-        fy: c.fy,
-        books: c.files.filter(f => f.kind === 'Books ledger' && f.books).map(f => f.books!),
-        master: c.files.flatMap(f => f.master ?? []),
-      };
-      mountGlControl(
-        glHost,
-        'gl',
-        glVm(src, 'sales', { cls: this.cls }),
-        glApi(src, () => {
-          this.reload();
-          this.refresh();
-        }),
-      );
-    }
+    box
+      .querySelector('button[data-godump]')
+      ?.addEventListener('click', () => document.dispatchEvent(new CustomEvent('wiz-show', { detail: 'c-dump' })));
     const setCls = (name: string, v: RevClass) => {
       const old = this.cls[name];
       this.cls[name] = v;

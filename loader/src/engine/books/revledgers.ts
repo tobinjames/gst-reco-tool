@@ -1,9 +1,10 @@
 // Revenue reconciliation, books side without a sales register: revenue ledgers picked from a day book / GL dump / detailed
 // ledgers (read by flow/books.ts), classified by the user, and turned into invoice-level rows in the Books_Sales layout
 // (the layout register.ts normalise() writes and recon.ts reconSales() reads).
-import type { BookFile, BookLine } from '../ledgers/types';
-import { guessAccount, headOfName, isGstName } from '../parse/flowbooks';
+import type { BookFile, BookLine, Head } from '../ledgers/types';
+import { headOfName, isGstName } from '../parse/flowbooks';
 import { AccMap, GlCtl, LedgerInfo, effectiveAccMap, ledgerMasterMap, voucherKey } from './glpurchases';
+import { isOutputTax, kindOf, mirrorLines, sideOf } from './moves';
 import { serial } from '../../io/xlsxbook';
 import { alnumKey, fyOfDate, r2 } from '../../lib/util';
 
@@ -38,12 +39,6 @@ export function guessRevenue(name: string, group = ''): RevClass | null {
   if (/\bnon[- ]?gst\b/i.test(name)) return 'nongst';
   return 'taxable';
 }
-
-const isOutputTax = (n: string) => {
-  if (!isGstName(n)) return false;
-  const g = guessAccount(n);
-  return g.type === 'output' && !!headOfName(n);
-};
 
 export interface GlDoc {
   /** Books_Sales layout row + [16] ledgers, [17] class, [18] voucher type, [19] file/rows, [20] review flag */
@@ -205,7 +200,18 @@ export function glDocs(
       .replace(/[^a-z0-9]/gi, '')
       .toLowerCase()
       .replace(/^0+/, '');
-  for (const [, vl] of byV) {
+  for (const [, vl0] of byV) {
+    // a voucher the user made a sale of, that the automatic rules read as a purchase: seen from this side (debit and credit swapped)
+    let vl = vl0;
+    const asK = kindOf(ctl.vouchers?.[voucherKey(vl0[0])]);
+    if (asK && sideOf(asK) === 'sales' && !vl0.some(l => outHead(l.account))) {
+      const inHead = (a: string) =>
+        am[a]?.type === 'input' ? ((am[a].head && am[a].head !== 'ALL' ? am[a].head : headOfName(a)) as Head | null) : null;
+      if (vl0.some(l => inHead(l.account))) {
+        vl = mirrorLines(vl0, inHead, 'output', am).lines;
+        out.dumpOutput = r2(out.dumpOutput + vl.filter(l => outHead(l.account)).reduce((a, l) => a + l.cr - l.dr, 0));
+      }
+    }
     const tax = vl.filter(l => outHead(l.account));
     let rev = vl.filter(l => clsOf(l.account));
     // the customer: a ledger of a debtor group (ledger master), else the party on the voucher, else the largest other debit
@@ -235,10 +241,18 @@ export function glDocs(
       sv.outcome = 'skip';
       sv.reason = reason;
     };
-    if (dec === 'exclude') {
+    const kind = kindOf(dec);
+    if (dec === 'exclude' || kind === 'exclude') {
       skipV('Excluded by you');
       continue;
     }
+    if (kind && sideOf(kind) === 'purchase') {
+      skipV('Moved to the purchase register by you');
+      continue;
+    }
+    // the class the user chose for the whole voucher (export, exempt, non-GST); a sale or credit note is taxable
+    const forcedCls: RevClass | null =
+      kind === 'export' || kind === 'exempt' || kind === 'nongst' ? kind : kind ? 'taxable' : null;
     if (tOver === 'out' && !dec) {
       skipV(`Voucher type "${f.vchType}" is excluded`);
       continue;
@@ -299,9 +313,9 @@ export function glDocs(
       ? `Ledger not classed as revenue: counted as taxable (${[...new Set(rev.map(l => l.account))].join(', ')})`
       : 'Sales invoice';
     const vt = f.vchType.toLowerCase();
-    const classes2: RevClass[] = [...new Set(rev.map(l => clsOf(l.account) ?? ('taxable' as RevClass)))];
+    const classes2: RevClass[] = [...new Set(rev.map(l => forcedCls ?? clsOf(l.account) ?? ('taxable' as RevClass)))];
     classes2.forEach((c, ci) => {
-      const ls = rev.filter(l => (clsOf(l.account) ?? 'taxable') === c);
+      const ls = rev.filter(l => (forcedCls ?? clsOf(l.account) ?? 'taxable') === c);
       const tx = r2(ls.reduce((s, l) => s + l.cr - l.dr, 0));
       // tax goes with the taxable (or export) part of the voucher
       const taxHere =
@@ -310,7 +324,16 @@ export function glDocs(
       const h = { CGST: 0, SGST: 0, IGST: 0, CESS: 0 } as Record<string, number>;
       if (taxHere) for (const t of tax) h[outHead(t.account)!] = r2(h[outHead(t.account)!] + t.cr - t.dr);
       const tot = tx + h.CGST + h.SGST + h.IGST + h.CESS;
-      const dt = /credit note|sales return|rejection/.test(vt) || tot < 0 ? 'CN' : /debit note/.test(vt) ? 'DN' : 'INV';
+      const dt =
+        kind === 'credit_note'
+          ? 'CN'
+          : kind
+            ? 'INV'
+            : /credit note|sales return|rejection/.test(vt) || tot < 0
+              ? 'CN'
+              : /debit note/.test(vt)
+                ? 'DN'
+                : 'INV';
       const taxSum = h.CGST + h.SGST + h.IGST + h.CESS;
       const type =
         c === 'export'

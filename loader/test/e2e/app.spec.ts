@@ -64,7 +64,9 @@ for (const tab of Object.keys(TAB) as TabId[]) {
     await page.click(`button.home-card[data-t="${tab}"]`);
     await addDemoFiles(page);
 
-    const steps = STEPS[tab];
+    // a step with a `when` (the Ledger dump step) is on the page only when its condition holds: take the steps the page shows
+    const shown = await page.locator('.wiz-steps .wt').allTextContents();
+    const steps = STEPS[tab].filter(s => shown.includes(s.title));
     let bytes: Uint8Array | undefined;
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i];

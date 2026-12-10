@@ -12,6 +12,8 @@ export interface Ctx {
   nFiles: number;
   /** how many files of each kind are loaded */
   count?: Record<string, number>;
+  /** a GL / voucher dump is loaded: the Ledger dump step is shown */
+  hasDump?: boolean;
 }
 export interface Step {
   id: string;
@@ -24,6 +26,8 @@ export interface Step {
   sub?: string[];
   /** the manual's section for this step */
   help?: string;
+  /** the step is shown only when this is true (default: always) */
+  when?: (c: Ctx) => boolean;
   /** null when the step is complete, else the reason in plain words */
   missing?: (c: Ctx) => string | null;
 }
@@ -35,6 +39,14 @@ const need = (c: Ctx, ...groups: string[][]) => {
 };
 const client = (c: Ctx) => (c.gstin ? null : 'Enter the client GSTIN (it is filled in when a GSTR file is added)');
 
+/** the Ledger dump stage: shared by Input Reco, GST ledger flow and Revenue reco; warns but never blocks */
+const DUMP: Step = {
+  id: 'dump',
+  title: 'Ledger dump',
+  hint: 'Check how the books dump was read: heading row and columns, what each ledger is, which voucher types count. One set-up for all tabs.',
+  cards: ['c-dump'],
+  when: c => !!c.hasDump,
+};
 const SETTINGS: Step = {
   id: 'settings',
   title: 'Settings',
@@ -74,6 +86,7 @@ export const STEPS: Record<TabId, Step[]> = {
       cards: ['c-client', 'regcard'],
       missing: client,
     },
+    DUMP,
     SETTINGS,
     {
       id: 'review',
@@ -148,6 +161,7 @@ export const STEPS: Record<TabId, Step[]> = {
       cards: ['c-client'],
       missing: client,
     },
+    DUMP,
     {
       id: 'books',
       title: 'Ledgers & balances',
@@ -179,6 +193,7 @@ export const STEPS: Record<TabId, Step[]> = {
       cards: ['c-client'],
       missing: client,
     },
+    DUMP,
     {
       id: 'books',
       title: 'Books',
@@ -280,6 +295,8 @@ export interface Hooks {
   openTab: (t: TabId) => void;
   /** status line for the Results step of a tab, if there is a result */
   summary?: (t: TabId) => { level: 'ok' | 'warn' | 'bad'; text: string } | null;
+  /** the Ledger dump step is on show: draw it */
+  onDump?: () => void;
   /** load the demo files of a tab */
   demo: (t: TabId) => void;
 }
@@ -309,7 +326,8 @@ export class Wizard {
   }
 
   get steps() {
-    return STEPS[this.tab];
+    const c = this.h.ctx();
+    return STEPS[this.tab].filter(s => !s.when || s.when(c));
   }
   get current() {
     return this.idx[this.tab] || 0;
@@ -446,7 +464,8 @@ export class Wizard {
     const sub = st.sub || [];
     const subSel = Math.min(this.subIdx[subKey] || 0, Math.max(0, sub.length - 1));
     const show = new Set([...st.cards, ...(sub.length ? [sub[subSel]] : [])]);
-    const all = new Set(steps.flatMap(s => [...s.cards, ...(s.sub || [])]));
+    if (st.id === 'dump') this.h.onDump?.();
+    const all = new Set(STEPS[this.tab].flatMap(s => [...s.cards, ...(s.sub || [])]));
     document.querySelectorAll('main > section.card').forEach((e: any) => {
       e.classList.toggle('offstep', all.has(e.id) && !show.has(e.id));
     });

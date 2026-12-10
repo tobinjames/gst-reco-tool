@@ -29,6 +29,8 @@ export interface VmVoucher {
   reason: string;
   candidates: string[];
   narration: string;
+  /** the type the user gave this voucher ("change type"), if any */
+  as?: string;
 }
 export interface VmType {
   type: string;
@@ -52,11 +54,24 @@ export interface Vm {
   recon: { label: string; value: number | string; strong?: boolean; ok?: boolean; note?: string }[];
   /** extra explanatory line for the voucher panel */
   note?: string;
+  /** the types a voucher can be given on the registers */
+  docKinds?: { id: string; label: string; side: string }[];
+  /** every line that hits a GST account in the dump, for the GST ledger register */
+  gstLines?: {
+    key: string;
+    date: string;
+    vchType: string;
+    vchNo: string;
+    account: string;
+    use: string;
+    dr: number;
+    cr: number;
+  }[];
 }
 export interface Api {
   setRole(names: string[], role: string | null): void;
   setType(type: string, use: 'in' | 'out' | null): void;
-  setVoucher(keys: string[], decision: string | { supplier: string } | null): void;
+  setVoucher(keys: string[], decision: string | { supplier: string } | { as: string } | null): void;
   /** the period filter, dd-mm-yyyy; '' = none */
   period: { from: string; to: string };
   setPeriod(from: string, to: string): void;
@@ -113,9 +128,11 @@ const monLabel = (k: string) => `${MON3[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
 /** the ledgers the "Review needed" view lists: unmapped, several-role or odd ones, and ones the user changed */
 const needsReview = (l: VmLedger) => l.overridden || l.role === 'unmapped' || (l.gst !== 0 && l.role === 'ignore');
 
-export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api) {
+/** `only` shows one part without the panel's own tab bar (the Ledger dump stage has its own sub-tabs); 'sum' = reconcile + vouchers */
+export type GlOnly = 'ledgers' | 'types' | 'sum' | 'reg' | 'gst';
+export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api, only?: GlOnly) {
   const st = states.get(id) || states.set(id, fresh()).get(id)!;
-  const rerender = () => mountGlControl(host, id, vm, api);
+  const rerender = () => mountGlControl(host, id, vm, api, only);
   const outById = new Map(vm.outcomes.map(o => [o.id, o]));
   const roleLabel = (r: string) =>
     vm.roles.find(x => x.id === r)?.label ?? (r === 'unmapped' ? 'Not sure (treated as cost or party)' : r);
@@ -124,12 +141,17 @@ export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api) 
   const tab = (p: Part, label: string, n?: string) =>
     `<button class="gl-tab ${st.part === p ? 'on' : ''}" data-p="${p}">${label}${n ? ` <span class="gl-n">${n}</span>` : ''}</button>`;
   let body = '';
-  if (st.part === 'ledgers') body = ledgersHtml();
+  if (only === 'ledgers') body = ledgersHtml();
+  else if (only === 'types') body = typesHtml();
+  else if (only === 'reg') body = regHtml();
+  else if (only === 'gst') body = gstRegHtml();
+  else if (only === 'sum') body = reconHtml() + `<h3>Where every voucher went</h3>` + vouchersHtml();
+  else if (st.part === 'ledgers') body = ledgersHtml();
   else if (st.part === 'types') body = typesHtml();
   else if (st.part === 'vouchers') body = vouchersHtml();
   else body = reconHtml();
   host.innerHTML = `<div class="glc">
-    <div class="gl-tabs">${tab('ledgers', '1 Ledgers', String(vm.ledgers.length))}${tab('types', '2 Voucher types', String(vm.types.length))}${tab('vouchers', `3 ${vm.noun === 'sales' ? 'Sales' : 'Purchase'} vouchers`, exc ? `${exc} to look at` : String(vm.vouchers.length))}${tab('recon', '4 Reconcile')}</div>
+    <div class="gl-tabs" ${only ? 'hidden' : ''}>${tab('ledgers', '1 Ledgers', String(vm.ledgers.length))}${tab('types', '2 Voucher types', String(vm.types.length))}${tab('vouchers', `3 ${vm.noun === 'sales' ? 'Sales' : 'Purchase'} vouchers`, exc ? `${exc} to look at` : String(vm.vouchers.length))}${tab('recon', '4 Reconcile')}</div>
     <div class="gl-body">${body}</div></div>`;
   host.querySelectorAll<HTMLElement>('.gl-tab').forEach(b =>
     b.addEventListener('click', () => {
@@ -319,6 +341,61 @@ export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api) 
       <button class="small" data-vselall>Select all ${vs.length} listed</button></div></div>`;
   }
 
+  // ------------------------------------------------------------------ registers: the documents built from the dump
+  /** vouchers that became a document (invoice, debit/credit note, to-look-at invoice) */
+  function madeDoc(v: VmVoucher) {
+    // the documents of this register, and the vouchers the user moved out of it (so the move can be undone here)
+    return ['invoice', 'review', 'debit', 'credit'].includes(v.outcome) || !!v.as;
+  }
+  function kindOptions(cur?: string) {
+    return `<option value="">(as read by the tool)</option>${(vm.docKinds || []).map(k => `<option value="${esc(k.id)}" ${cur === k.id ? 'selected' : ''}>${esc(k.label)}</option>`).join('')}`;
+  }
+  function regRows() {
+    const q = st.vQ.trim().toLowerCase();
+    return vm.vouchers
+      .filter(madeDoc)
+      .filter(v => !q || `${v.vchType} ${v.vchNo} ${v.party} ${v.narration}`.toLowerCase().includes(q))
+      .sort((a, b) => ym(a.date).localeCompare(ym(b.date)) || a.date.localeCompare(b.date));
+  }
+  function regHtml() {
+    const rs = regRows();
+    const pages = Math.max(1, Math.ceil(rs.length / PAGE));
+    st.vPage = Math.min(st.vPage, pages - 1);
+    const doc = vm.noun === 'sales' ? 'Sales' : 'Purchase';
+    const dec = (v: VmVoucher) => `<select class="small" data-rdec="${esc(v.key)}">${kindOptions(v.as)}</select>`;
+    const rows = rs
+      .slice(st.vPage * PAGE, (st.vPage + 1) * PAGE)
+      .map(
+        v =>
+          `<tr><td style="white-space:nowrap">${esc(v.date)}</td><td>${esc(`${v.vchType} ${v.vchNo}`)}</td><td>${esc(v.party || '–')}</td>${num(v.taxable)}${num(v.tax)}<td><span class="pill ${outById.get(v.outcome)?.cls || 'grey'}">${esc(v.reason)}</span></td><td>${dec(v)}</td></tr>`,
+      )
+      .join('');
+    return `<div class="muted">The ${doc.toLowerCase()} register the tool built from the dump: one line per document. Change what a voucher is in the last column (purchase, debit note, sale, credit note, export…); it applies to that voucher only and is saved in the workpaper. Vouchers you moved to the other register stay listed here so you can put them back.</div>
+      <div class="gl-bar"><input data-vq placeholder="Search voucher, party, narration" value="${esc(st.vQ)}"> <span class="muted">${rs.length} documents</span> <button class="small" data-rxls>Download ${doc.toLowerCase()} register (Excel)</button></div>
+      <table class="glt"><tr><th>Date</th><th>Voucher</th><th>${vm.noun === 'sales' ? 'Customer' : 'Supplier'}</th><th class="gln">Value</th><th class="gln">GST</th><th>What it is</th><th>Change</th></tr>${rows || '<tr><td colspan="7" class="muted">No documents built from this dump.</td></tr>'}</table>
+      ${pager('v', rs.length, pages, st.vPage)}`;
+  }
+
+  // ------------------------------------------------------------------ GST ledger register: every line on a GST account
+  function gstRegHtml() {
+    const q = st.vQ.trim().toLowerCase();
+    const byKey = new Map(vm.vouchers.map(v => [v.key, v]));
+    const all = (vm.gstLines || []).filter(l => !q || `${l.vchType} ${l.vchNo} ${l.account}`.toLowerCase().includes(q));
+    const pages = Math.max(1, Math.ceil(all.length / PAGE));
+    st.vPage = Math.min(st.vPage, pages - 1);
+    const rows = all
+      .slice(st.vPage * PAGE, (st.vPage + 1) * PAGE)
+      .map(l => {
+        const v = byKey.get(l.key);
+        return `<tr><td style="white-space:nowrap">${esc(l.date)}</td><td>${esc(`${l.vchType} ${l.vchNo}`)}</td><td>${esc(l.account)}</td><td>${esc(l.use)}</td>${num(l.dr)}${num(l.cr)}<td>${v ? `<span class="pill ${outById.get(v.outcome)?.cls || 'grey'}">${esc(v.reason)}</span>` : '<span class="muted">–</span>'}</td><td><select class="small" data-gdec="${esc(l.key)}">${kindOptions(v?.as)}</select></td></tr>`;
+      })
+      .join('');
+    return `<div class="muted">Every line of the dump that hits a GST account, with what the tool made of its voucher. Changing the type changes the whole voucher, in the same way as on the purchase and sales registers.</div>
+      <div class="gl-bar"><input data-vq placeholder="Search voucher or GST ledger" value="${esc(st.vQ)}"> <span class="muted">${all.length} lines</span> <button class="small" data-gxls>Download GST ledger register (Excel)</button></div>
+      <table class="glt"><tr><th>Date</th><th>Voucher</th><th>GST ledger</th><th>Used as</th><th class="gln">Debit</th><th class="gln">Credit</th><th>What became of the voucher</th><th>Change</th></tr>${rows || '<tr><td colspan="8" class="muted">No GST ledger lines.</td></tr>'}</table>
+      ${pager('v', all.length, pages, st.vPage)}`;
+  }
+
   // ------------------------------------------------------------------ 4 reconcile
   function reconHtml() {
     const rows = vm.recon
@@ -329,7 +406,7 @@ export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api) 
       .join('');
     const saved = api.saved.roles + api.saved.types + api.saved.vouchers;
     return `<div class="muted">The tax in the dump, what was left out and why, and what is in the ${vm.doc}s. They must tie before you rely on the reco.</div>
-      <table class="glt"><tr><th>Line</th><th class="gln">₹</th></tr>${rows}</table>
+      <table class="glt recon"><tr><th>Line</th><th class="gln">₹</th></tr>${rows}</table>
       <div class="gl-bar muted">Your choices (${api.saved.roles} ledger role(s), ${api.saved.types} voucher type(s), ${api.saved.vouchers} voucher decision(s)) are saved in the workpaper and come back when it is loaded. ${saved ? '<button class="small" data-resetall>Back to all automatic</button>' : ''}</div>`;
   }
 
@@ -408,6 +485,35 @@ export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api) 
           l.why,
           l.overridden ? 'yes' : '',
         ]),
+      ]),
+    );
+    on('[data-rdec]', 'change', (_, el) => {
+      const sel2 = el as HTMLSelectElement;
+      api.setVoucher([sel2.dataset.rdec!], sel2.value ? { as: sel2.value } : null);
+    });
+    on('[data-gdec]', 'change', (_, el) => {
+      const sel3 = el as HTMLSelectElement;
+      api.setVoucher([sel3.dataset.gdec!], sel3.value ? { as: sel3.value } : null);
+    });
+    on('[data-rxls]', 'click', () =>
+      download(`${vm.noun === 'sales' ? 'Sales' : 'Purchase'}_register_from_GL.xlsx`, 'Register', [
+        [
+          'Date',
+          'Voucher type',
+          'Voucher no',
+          vm.noun === 'sales' ? 'Customer' : 'Supplier',
+          'Value',
+          'GST',
+          'What became of it',
+          'Narration',
+        ],
+        ...regRows().map(v => [v.date, v.vchType, v.vchNo, v.party, v.taxable, v.tax, v.reason, v.narration]),
+      ]),
+    );
+    on('[data-gxls]', 'click', () =>
+      download('GST_ledger_register_from_GL.xlsx', 'GST ledger', [
+        ['Date', 'Voucher type', 'Voucher no', 'GST ledger', 'Used as', 'Debit', 'Credit'],
+        ...(vm.gstLines || []).map(l => [l.date, l.vchType, l.vchNo, l.account, l.use, l.dr, l.cr]),
       ]),
     );
     // voucher types, period
