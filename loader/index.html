@@ -3278,6 +3278,64 @@
           opacity: 0.5;
         }
       }
+
+      /* small-screen fixes (CSS only) */
+      /* short laptop screens: the sticky page header and the Back/Next bar took a third of the height */
+      @media (max-height: 700px) {
+        .top-in {
+          padding-top: 6px;
+          padding-bottom: 6px;
+        }
+        .top svg.logo {
+          height: 32px;
+        }
+        button.tab {
+          padding-top: 6px;
+          padding-bottom: 5px;
+        }
+        button.tab span {
+          display: none;
+        }
+        body.wiz .wizfoot {
+          padding-top: 8px;
+          padding-bottom: 8px;
+        }
+        body.wiz .tablewrap {
+          max-height: max(260px, calc(100vh - 230px));
+        }
+      }
+      /* narrow windows: the top bar wraps instead of pushing the page sideways */
+      @media (max-width: 640px) {
+        .top-in {
+          flex-wrap: wrap;
+          row-gap: 8px;
+        }
+        .top .spacer {
+          display: none;
+        }
+        .top .pill {
+          margin-left: auto;
+        }
+      }
+      /* Revenue, Compare invoices, B2C and nil by month: the table now scrolls inside its card */
+      .b2c-two > *,
+      .b2c-grid > * {
+        min-width: 0;
+      }
+      .b2c-tally {
+        flex-wrap: wrap;
+        gap: 8px 22px;
+      }
+      .b2c-grid .tablewrap,
+      .b2c-two .tablewrap {
+        overflow-x: auto;
+      }
+      @media (max-width: 900px) {
+        .b2c-two,
+        .b2c-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
     </style>
   </head>
   <body>
