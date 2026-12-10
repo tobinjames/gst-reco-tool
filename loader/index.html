@@ -818,6 +818,102 @@
       .glc tr.gl-grp td {
         background: #f3f4fa;
       }
+      .glc .gl-body {
+        overflow-x: auto;
+      }
+      .glc .gl-tabs {
+        padding: 4px;
+        background: var(--tint);
+        border-radius: 12px;
+        width: fit-content;
+        max-width: 100%;
+      }
+      .glc .gl-tab {
+        border-color: transparent;
+        background: transparent;
+        font-weight: 600;
+      }
+      .glc .gl-tab .gl-n {
+        background: var(--brand-100);
+        color: var(--brand);
+        border-radius: 10px;
+        padding: 1px 7px;
+        opacity: 1;
+      }
+      .glc .gl-tab.on .gl-n {
+        background: rgba(255, 255, 255, 0.22);
+        color: #fff;
+      }
+      .glc .gl-bar input,
+      .glc .gl-bar select {
+        background: #fff;
+        min-height: 32px;
+      }
+      .glc table.glt {
+        width: 100%;
+        min-width: 760px;
+        margin-top: 8px;
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        overflow: hidden;
+      }
+      .glc table.glt th,
+      .glc table.glt td {
+        padding: 7px 10px;
+        vertical-align: middle;
+      }
+      .glc table.glt th {
+        background: var(--tint);
+        color: var(--brand);
+        white-space: nowrap;
+      }
+      .glc table.glt td {
+        overflow-wrap: anywhere;
+      }
+      .glc table.glt tr:hover td {
+        background: #fafbff;
+      }
+      .glc table.glt td.gln,
+      .glc table.glt th.gln {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .glc table.glt td select {
+        max-width: 320px;
+        min-width: 270px;
+      }
+      .glc .pill {
+        border-radius: 10px;
+        background: #e8e9f0;
+        color: var(--muted);
+      }
+      .glc .pill.ok {
+        background: var(--ok-bg);
+        color: var(--ok);
+      }
+      .glc table.glt input[type='checkbox'] {
+        width: 16px;
+        min-width: 0;
+        padding: 0;
+        margin: 0;
+      }
+      .glc table.glt th:first-child,
+      .glc table.glt td:first-child {
+        width: 34px;
+      }
+      .glc table.glt td .pill {
+        white-space: normal;
+        min-width: 150px;
+        line-height: 1.35;
+      }
+      .glc table.glt td:nth-child(2) {
+        min-width: 150px;
+      }
+      .glc tr.gl-tot td {
+        background: var(--tint);
+        border-top: 1px solid var(--line-2);
+      }
       .glc .gl-list {
         margin-top: 14px;
         padding: 10px;
@@ -1609,7 +1705,8 @@
       }
       .rv-sel .acts input {
         flex: 1 1 160px;
-        max-width: 260px;
+        max-width: 320px;
+        min-width: 270px;
       }
       .rv-sel button.link {
         color: #dfe3ff;
