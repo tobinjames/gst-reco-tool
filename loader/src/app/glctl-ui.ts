@@ -113,9 +113,11 @@ const monLabel = (k: string) => `${MON3[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
 /** the ledgers the "Review needed" view lists: unmapped, several-role or odd ones, and ones the user changed */
 const needsReview = (l: VmLedger) => l.overridden || l.role === 'unmapped' || (l.gst !== 0 && l.role === 'ignore');
 
-export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api) {
+/** `only` shows one part without the panel's own tab bar (the Ledger dump stage has its own sub-tabs); 'sum' = reconcile + vouchers */
+export type GlOnly = 'ledgers' | 'types' | 'sum';
+export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api, only?: GlOnly) {
   const st = states.get(id) || states.set(id, fresh()).get(id)!;
-  const rerender = () => mountGlControl(host, id, vm, api);
+  const rerender = () => mountGlControl(host, id, vm, api, only);
   const outById = new Map(vm.outcomes.map(o => [o.id, o]));
   const roleLabel = (r: string) =>
     vm.roles.find(x => x.id === r)?.label ?? (r === 'unmapped' ? 'Not sure (treated as cost or party)' : r);
@@ -124,12 +126,15 @@ export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api) 
   const tab = (p: Part, label: string, n?: string) =>
     `<button class="gl-tab ${st.part === p ? 'on' : ''}" data-p="${p}">${label}${n ? ` <span class="gl-n">${n}</span>` : ''}</button>`;
   let body = '';
-  if (st.part === 'ledgers') body = ledgersHtml();
+  if (only === 'ledgers') body = ledgersHtml();
+  else if (only === 'types') body = typesHtml();
+  else if (only === 'sum') body = reconHtml() + `<h3>Where every voucher went</h3>` + vouchersHtml();
+  else if (st.part === 'ledgers') body = ledgersHtml();
   else if (st.part === 'types') body = typesHtml();
   else if (st.part === 'vouchers') body = vouchersHtml();
   else body = reconHtml();
   host.innerHTML = `<div class="glc">
-    <div class="gl-tabs">${tab('ledgers', '1 Ledgers', String(vm.ledgers.length))}${tab('types', '2 Voucher types', String(vm.types.length))}${tab('vouchers', `3 ${vm.noun === 'sales' ? 'Sales' : 'Purchase'} vouchers`, exc ? `${exc} to look at` : String(vm.vouchers.length))}${tab('recon', '4 Reconcile')}</div>
+    <div class="gl-tabs" ${only ? 'hidden' : ''}>${tab('ledgers', '1 Ledgers', String(vm.ledgers.length))}${tab('types', '2 Voucher types', String(vm.types.length))}${tab('vouchers', `3 ${vm.noun === 'sales' ? 'Sales' : 'Purchase'} vouchers`, exc ? `${exc} to look at` : String(vm.vouchers.length))}${tab('recon', '4 Reconcile')}</div>
     <div class="gl-body">${body}</div></div>`;
   host.querySelectorAll<HTMLElement>('.gl-tab').forEach(b =>
     b.addEventListener('click', () => {
@@ -329,7 +334,7 @@ export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api) 
       .join('');
     const saved = api.saved.roles + api.saved.types + api.saved.vouchers;
     return `<div class="muted">The tax in the dump, what was left out and why, and what is in the ${vm.doc}s. They must tie before you rely on the reco.</div>
-      <table class="glt"><tr><th>Line</th><th class="gln">₹</th></tr>${rows}</table>
+      <table class="glt recon"><tr><th>Line</th><th class="gln">₹</th></tr>${rows}</table>
       <div class="gl-bar muted">Your choices (${api.saved.roles} ledger role(s), ${api.saved.types} voucher type(s), ${api.saved.vouchers} voucher decision(s)) are saved in the workpaper and come back when it is loaded. ${saved ? '<button class="small" data-resetall>Back to all automatic</button>' : ''}</div>`;
   }
 

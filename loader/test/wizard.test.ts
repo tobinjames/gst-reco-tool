@@ -25,8 +25,18 @@ assert.equal(itc[0].missing!(ctx({ hasWorkpaper: true, gstin: 'X', nFiles: 1 }))
 // flow needs both portal and books ledgers
 assert.match(STEPS.flow[0].missing!(ctx({ kinds: new Set(['Portal ledger']) }))!, /Books ledger/);
 // results with several views are sub-tabs; every tab lists what it needs
-assert.deepEqual(STEPS.revenue[4].sub, ['rv-dash', 'rv-st1', 'rv-st2']);
-assert.deepEqual(STEPS.revenue[5].sub, ['rv-b2c', 'rv-items', 'rv-catsum']);
-assert.equal(STEPS.flow[4].sub![0], 'dash-flow');
+assert.deepEqual(STEPS.revenue.find(s => s.id === 'review')!.sub, ['rv-dash', 'rv-st1', 'rv-st2']);
+assert.deepEqual(STEPS.revenue.find(s => s.id === 'compare')!.sub, ['rv-b2c', 'rv-items', 'rv-catsum']);
+assert.equal(STEPS.flow.find(s => s.id === 'review')!.sub![0], 'dash-flow');
 for (const t of Object.keys(STEPS) as (keyof typeof STEPS)[]) assert.ok(NEEDS[t].length >= 2, t);
 console.log('wizard ok');
+
+// the Ledger dump step: after Client & year on the three tabs that read a books dump, shown only when a dump is loaded
+for (const t of ['itc', 'flow', 'revenue'] as const) {
+  const i = STEPS[t].findIndex(s => s.id === 'dump');
+  assert.equal(i, 2, t);
+  assert.equal(STEPS[t][i].when!(ctx({ hasDump: false })), false, t);
+  assert.equal(STEPS[t][i].when!(ctx({ hasDump: true })), true, t);
+  assert.equal(STEPS[t][i].missing, undefined, `${t}: the step only warns, it never blocks`);
+}
+assert.ok(!STEPS.annual.some(s => s.id === 'dump'));

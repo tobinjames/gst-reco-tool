@@ -26,6 +26,7 @@ import WPROW from '../engine/annual/wprows.json';
 import { FlowTab } from './ledgers/ui';
 import { RevenueTab } from './sales/ui';
 import { Wizard, wizardOn } from './wizard';
+import { DumpStage } from './dump-stage';
 import { demoFiles } from './demo';
 import { initTableSearch } from '../ui/tablesearch';
 import { SettingsCard } from './settings';
@@ -273,9 +274,11 @@ const wiz = new Wizard({
       gstin: clientGstin(),
       nFiles: af.length,
       count,
+      hasDump: af.some(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger'),
     };
   },
   openTab: t => setTab(t),
+  onDump: () => dumpStage.render(),
   summary: t => (t === 'flow' ? flow.summary() : t === 'revenue' ? revenue.summary() : review.summary()),
   demo: async t => {
     const demo = demoFiles(t);
@@ -1715,6 +1718,20 @@ const flow = new FlowTab(
   }),
   () => render(),
 );
+
+// ---------- Ledger dump stage (shared by Input Reco, GST ledger flow and Revenue reco)
+const dumpStage = new DumpStage($('dumpHost'), {
+  files: () => activeFiles(),
+  fy: () => $('fy').value,
+  gstin: () => clientGstin(),
+  cls: () => undefined,
+  changed: () => {
+    flow.reload();
+    revenue.reload();
+    render();
+    review.refresh();
+  },
+});
 
 // ---------- revenue reconciliation tab
 const revenue = new RevenueTab(() => ({
