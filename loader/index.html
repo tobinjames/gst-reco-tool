@@ -3028,6 +3028,171 @@
           overflow-x: auto;
         }
       }
+      /* ledger flow, Results step: CSS only, same look as the purchases tab (PR 133) */
+      body:has(.tab.on[data-tab='flow']) .sectabs {
+        margin: 10px 0 0;
+        padding: 4px;
+        gap: 2px;
+        background: var(--tint);
+        border-radius: 12px;
+        width: fit-content;
+        max-width: 100%;
+        position: static;
+      }
+      body:has(.tab.on[data-tab='flow']) .sectabs button {
+        border: 0;
+        border-radius: 9px;
+        padding: 8px 16px;
+        background: transparent;
+        font-weight: 600;
+        color: var(--text);
+      }
+      body:has(.tab.on[data-tab='flow']) .sectabs button:hover {
+        background: var(--brand-100);
+        color: var(--brand);
+      }
+      body:has(.tab.on[data-tab='flow']) .sectabs button.on {
+        background: var(--brand);
+        color: #fff;
+        margin: 0;
+        padding: 8px 16px;
+        box-shadow: none;
+      }
+      body:has(.tab.on[data-tab='flow']) .sectabs + * {
+        margin-top: 14px;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) .tablewrap {
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        background: #fff;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) table.fl {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) table.fl th {
+        background: var(--tint);
+        color: var(--brand);
+        font-size: 12px;
+        letter-spacing: 0.03em;
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--line-2);
+        vertical-align: bottom;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) table.fl td {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) table.fl tr:last-child td {
+        border-bottom: 0;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) table.fl tr:not(.sec):not(.tot):hover td {
+        background: #fafbff;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) table.fl tr.sec td {
+        font-size: 13px;
+        padding: 9px 10px;
+        border-top: 1px solid var(--line-2);
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) table.fl tr.tot td {
+        background: #f7f8fc;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) table.fl td.neg {
+        color: var(--err);
+        font-weight: 600;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) p.grp {
+        margin: 22px 0 8px;
+        padding-left: 10px;
+        border-left: 3px solid var(--brand);
+        font-size: 15px;
+        color: var(--brand);
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) table.fl td button.link {
+        display: inline-block;
+        margin: 4px 0 0 8px;
+        padding: 2px 10px;
+        border-radius: 10px;
+        background: var(--brand-100);
+        color: var(--brand);
+        font-size: 12px;
+        font-weight: 600;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) table.fl td button.link:hover {
+        background: var(--brand);
+        color: #fff;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) .ok-text {
+        display: inline-block;
+        padding: 1px 9px;
+        border-radius: 10px;
+        background: var(--ok-bg);
+        color: var(--ok);
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) p.ok-text {
+        display: block;
+        padding: 8px 12px;
+        border-radius: var(--r-sm);
+        font-size: 13.5px;
+      }
+      :is(#dash-flow, #fl-flow, #fl-lines, #fl-reasons, #fl-tie, #fl-checks) .warn-error {
+        display: inline-block;
+        padding: 1px 9px;
+        border-radius: 10px;
+        background: var(--err-bg);
+        color: var(--err);
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      #fl-lines table.fl {
+        min-width: 980px;
+      }
+      #fl-lines .tablewrap {
+        overflow-x: auto;
+      }
+      #fl-lines table.fl td:nth-child(2) {
+        white-space: nowrap;
+        min-width: 96px;
+      }
+      #fl-lines table.fl td:nth-child(3) {
+        min-width: 110px;
+      }
+      #fl-lines table.fl td:nth-child(4) {
+        min-width: 170px;
+      }
+      #fl-lines table.fl td:first-child,
+      #fl-lines table.fl th:first-child {
+        min-width: 0;
+        width: 34px;
+        text-align: center;
+      }
+      #fl-lines table.fl td:nth-child(8),
+      #fl-lines table.fl td:nth-child(9) {
+        min-width: 150px;
+      }
+      #fl-lines table.fl td:nth-child(8) {
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      #fl-lines table.fl input[type='checkbox'] {
+        width: 16px;
+        min-width: 0;
+        padding: 0;
+        margin: 0;
+      }
+      #fl-lines table.fl .pill {
+        border-radius: 10px;
+        white-space: normal;
+        line-height: 1.35;
+      }
+      #fl-checks table.fl td:last-child {
+        min-width: 200px;
+      }
       /* progress bar for long steps (src/ui/progress.ts) */
       #progress {
         position: fixed;
