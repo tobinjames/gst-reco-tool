@@ -127,13 +127,17 @@ export class Workbook {
       const f = c.match(/<f\b[^>]*>([\s\S]*?)<\/f>/)?.[1];
       if (f !== undefined && col > nInput + col0) formulas.push({ col, style: c.match(/\bs="(\d+)"/)?.[1], text: unescXml(f) });
     }
-    const lastExisting = Math.max(startRow, ...[...byRow.keys()]);
+    const lastExisting = maxOf([...byRow.keys()], startRow);
     const last = Math.max(lastExisting, startRow + data.length - 1);
     for (let r = startRow; r <= last; r++) {
       const i = r - startRow,
         vals = data[i];
       if (!vals && !byRow.has(r)) continue;
-      const cur = cellsOf(byRow.get(r));
+      // a sheet formatted down to row 1,048,576 (a whole column selected in Excel) has a million empty rows: leave those alone
+      const had = byRow.get(r);
+      if (!vals && (!had || had.endsWith('/>'))) continue;
+      const cur = cellsOf(had);
+      if (!vals && ![...cur].some(([c, x]) => c > col0 && c <= nInput + col0 && /<(v|is|f)\b/.test(x))) continue;
       for (let j = 0; j < nInput; j++) {
         const old = cur.get(j + 1 + col0) ?? master.get(j + 1 + col0);
         const style = old?.match(/\bs="(\d+)"/)?.[1];
