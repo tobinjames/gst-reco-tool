@@ -58,7 +58,7 @@ export function replaceFile(c: Case, fileId: string, next: Omit<FileRef, 'id' | 
 
 export function setSetup(
   c: Case,
-  part: Partial<Pick<Case['setup'], 'matching' | 'ignored' | 'mapping'>>,
+  part: Partial<Pick<Case['setup'], 'matching' | 'ignored' | 'mapping' | 'purchases'>>,
   by: string,
   at: string,
 ): Case {

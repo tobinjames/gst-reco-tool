@@ -23,6 +23,8 @@ export type DecisionKind =
   | 'customer-match' //   customer name matched                             (was jjrev:cust)
   | 'books-account' //    type / head of a books account                    (was jjflow:acc)
   | 'line-change' //      a ledger line moved or changed                    (was jjflow ov)
+  | 'ledger-role' //      role of a ledger account when purchases are built from a ledger dump (supplier, expense, asset, blocked, ignore)
+  | 'category-role' //    role given to every account of one chart-of-accounts category
   | 'voucher'; //         a decision on a GL voucher                        (was jjgl vouchers)
 
 export interface Decision {
@@ -88,6 +90,8 @@ export interface Setup {
   legacy: Record<string, unknown>;
   /** how a register file's columns were mapped, by the register's signature (kind + header texts); absent = all automatic */
   mapping?: Record<string, RegSetup>;
+  /** where the purchase books come from: the purchase register, or a register built from a ledger dump. Absent = whatever files are there */
+  purchases?: { source?: 'register' | 'ledger' };
 }
 
 export interface Case {

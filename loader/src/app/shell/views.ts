@@ -27,6 +27,7 @@ export const SLOTS = [
   { id: 'purchase-register', label: 'Purchase register' },
   { id: 'sales-register', label: 'Sales register' },
   { id: 'gl-dump', label: 'Ledger / GL dump' },
+  { id: 'chart-of-accounts', label: 'Chart of accounts' },
   { id: 'customer-list', label: 'Customer list' },
 ];
 export const slotLabel = (id: string) => (id === 'portal' ? 'GST portal' : (SLOTS.find(s => s.id === id)?.label ?? id));
