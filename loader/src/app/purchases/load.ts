@@ -4,7 +4,8 @@ import type { Case } from '../../case/types';
 import { classify } from '../../engine/annual/build/classify';
 import { row } from '../../engine/annual/build/shared';
 import { process2b } from '../../engine/parse/gstr2b';
-import { purchaseRows } from '../../engine/parse/regrows';
+import { purchaseRows, registerPreview, registerSig, type RegPreview } from '../../engine/parse/regrows';
+import { readTable } from '../../engine/parse/register';
 import type { ReconRow } from '../../engine/purchases/recon';
 import { fyShift, type Warn } from '../../lib/util';
 import type { Gstn2bFile } from '../../types/gstn2b';
@@ -17,6 +18,10 @@ export interface Loaded<P = PurchasesParsed> {
   /** files that could not be read, in words */
   problems: string[];
   warnings: string[];
+  /** what the mapping screen shows about each register file, even when the section could not run */
+  registers?: RegPreview[];
+  /** what was read from the GSTR-2B files */
+  twoB?: { files: number; rows: number; months: number };
 }
 export async function loadPurchases(
   c: Case,
@@ -39,6 +44,7 @@ export async function loadPurchases(
   };
   const twoB: { name: string; json: Gstn2bFile }[] = [];
   let bookRows: ReconRow[] = [];
+  const previews: RegPreview[] = [];
   for (const f of c.files.filter(x => x.status === 'confirmed')) {
     if (f.source === 'portal' && f.kind === 'GSTR-2B') {
       const y = await inFile(f.name, f.hash);
@@ -49,17 +55,23 @@ export async function loadPurchases(
         problems.push(`${f.name}: the file is not loaded in this session. Add it again on the Files screen.`);
         continue;
       }
-      const r = await purchaseRows(f.name, b, c.client.fy);
+      const over = c.setup.mapping?.[registerSig('purchases', await readTable(f.name, b))];
+      previews.push(await registerPreview(f.name, b, c.client.fy, 'purchases', over));
+      const r = await purchaseRows(f.name, b, c.client.fy, over);
       if (r.problem) problems.push(`${f.name}: ${r.problem}`);
       else bookRows = bookRows.concat(r.rows);
     }
   }
-  if (!twoB.length || !bookRows.length) return { parsed: null, problems, warnings: [] };
+  // a register that cannot be read still gets its mapping screen: the person fixes the columns there
+  if (!twoB.length || !bookRows.length) return { parsed: null, problems, warnings: [], registers: previews };
+
   const warns: Warn[] = [];
   const fy = c.client.fy;
   const rows2b = process2b(twoB, fy, fyShift(fy, -1), fyShift(fy, 1), warns).rows.map(row);
   return {
-    parsed: { bookRows, rows2b },
+    parsed: { bookRows, rows2b, registers: previews, twoBFiles: twoB.length },
+    registers: previews,
+    twoB: { files: twoB.length, rows: rows2b.length, months: new Set(rows2b.map(r => String(r[2] ?? ''))).size },
     problems,
     warnings: warns.map(w => (typeof w === 'string' ? w : String((w as { msg?: string }).msg ?? JSON.stringify(w)))),
   };

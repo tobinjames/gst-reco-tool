@@ -56,7 +56,12 @@ export function replaceFile(c: Case, fileId: string, next: Omit<FileRef, 'id' | 
   return addFiles(old, [next], by, at);
 }
 
-export function setSetup(c: Case, part: Partial<Pick<Case['setup'], 'matching' | 'ignored'>>, by: string, at: string): Case {
+export function setSetup(
+  c: Case,
+  part: Partial<Pick<Case['setup'], 'matching' | 'ignored' | 'mapping'>>,
+  by: string,
+  at: string,
+): Case {
   return log({ ...c, setup: { ...c.setup, ...part } }, { at, by, what: 'set-up changed', detail: Object.keys(part).join(', ') });
 }
 

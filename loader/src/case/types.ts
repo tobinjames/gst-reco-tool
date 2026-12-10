@@ -1,6 +1,8 @@
 // The Case: everything about one client and one year that a person decided or set up (docs/architecture/target-structure.md, section 4).
 // Pure data. Nothing in src/case/ reads the clock, random numbers, the DOM or browser storage: commands take `by` and `at`.
 
+import type { RegSetup } from '../engine/parse/regrows';
+
 export type SectionId = 'purchases' | 'sales' | 'ledgers' | 'annual';
 
 /** the kinds of decision a person can make; each replaces one of today's shapes (see docs/architecture/case-decisions.md) */
@@ -84,6 +86,8 @@ export interface Setup {
   /** old browser-storage values not yet given a typed home, kept exactly as they were, keyed by their old store key.
    *  Each section takes its keys over (and removes them from here) as it is built. */
   legacy: Record<string, unknown>;
+  /** how a register file's columns were mapped, by the register's signature (kind + header texts); absent = all automatic */
+  mapping?: Record<string, RegSetup>;
 }
 
 export interface Case {
