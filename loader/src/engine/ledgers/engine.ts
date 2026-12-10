@@ -23,7 +23,7 @@ import {
   r2,
 } from './types';
 import type { ThreeB } from '../parse/gstr3b';
-import { inr } from '../../lib/util';
+import { inr, pushAll } from '../../lib/util';
 import { isQuarterly, quarterLabel } from '../../lib/quarters';
 
 const shiftYm = (ym: string, d: number): string => {
@@ -869,11 +869,11 @@ export function run(inp: Inputs): Result {
           it.amt[h] = r2(it.amt[h] + t);
           x = r2(x - t);
           const rf = refs(k, h, months[i]);
-          it.books.push(...rf.b);
-          it.portal.push(...rf.p);
+          pushAll(it.books, rf.b);
+          pushAll(it.portal, rf.p);
           it.months.push(months[i]);
         }
-        it.months.push(...o.months);
+        pushAll(it.months, o.months);
       }
   // 6. interest / late fee paid in cash but debited to the tax ledger in books
   for (const h of RULE.fee ? HEAD_KEYS : [])
@@ -966,9 +966,9 @@ export function run(inp: Inputs): Result {
       t.amt[h] = r2(t.amt[h] + it.amt[h]);
       t.shift[h] = r2(t.shift[h] + it.shift[h]);
     }
-    t.months.push(...it.months);
-    t.books.push(...it.books);
-    t.portal.push(...it.portal);
+    pushAll(t.months, it.months);
+    pushAll(t.books, it.books);
+    pushAll(t.portal, it.portal);
   }
   const kept = [...merged.values()].filter(it =>
     HEAD_KEYS.some(h => Math.abs(it.amt[h]) > 0.004 || Math.abs(it.shift[h]) > 0.004),

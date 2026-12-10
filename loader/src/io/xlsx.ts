@@ -1,6 +1,6 @@
 // Minimal, style-preserving writer for the workbook template (edits sheet XML inside the .xlsx zip)
 import JSZip from 'jszip';
-import { xmlEsc } from '../lib/util';
+import { maxOf, xmlEsc } from '../lib/util';
 
 /** a value, or { f } for a formula (written without a cached value; the workbook recalculates on open) */
 export type V = string | number | null | undefined | { f: string };
@@ -101,7 +101,12 @@ export class Workbook {
     const last = startRow + data.length - 1;
     xml = xml.replace(
       /<dimension ref="[^"]*"\/>/,
-      `<dimension ref="A1:${colLetter(Math.max(...data.map(d => d.length), 1) + col0)}${Math.max(last, 5)}"/>`,
+      `<dimension ref="A1:${colLetter(
+        maxOf(
+          data.map(d => d.length),
+          1,
+        ) + col0,
+      )}${Math.max(last, 5)}"/>`,
     );
     this.xml.set(p, xml);
   }
