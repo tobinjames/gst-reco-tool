@@ -381,18 +381,22 @@ export function purchasesFromGl(
     ]);
     const several =
       !picked && v.candidates.length > 1 && !(cand && cand.rank >= 3 && cands.filter(x => x.rank >= 3).length === 1);
-    v.outcome = several ? 'review' : !picked && !cand ? 'review' : sign * fl > 0 ? 'invoice' : 'debit';
-    v.reason = several
-      ? 'Several parties on the credit side: largest used'
-      : !picked && !cand
-        ? 'No party ledger: the voucher party is used as supplier'
-        : rcm
-          ? 'Reverse charge: tax paid by you, not in 2B'
-          : blocked
-            ? 'Blocked credit (17(5)): not claimable'
-            : sign * fl > 0
-              ? 'Purchase invoice'
-              : 'Debit note';
+    // "Make it an invoice" (or a type chosen on the registers) is the user's confirmation: a voucher that needed a look is then a plain document
+    const confirmed = dec === 'include' || (!!kind && sideOf(kind) === 'purchase');
+    const look = (several || (!picked && !cand)) && !confirmed;
+    v.outcome = look ? 'review' : sign * fl > 0 ? 'invoice' : 'debit';
+    v.reason = look
+      ? several
+        ? 'Several parties on the credit side: largest used'
+        : 'No party ledger: the voucher party is used as supplier'
+      : rcm
+        ? 'Reverse charge: tax paid by you, not in 2B'
+        : blocked
+          ? 'Blocked credit (17(5)): not claimable'
+          : sign * fl > 0
+            ? 'Purchase invoice'
+            : 'Debit note';
+    if (confirmed && (several || (!picked && !cand))) v.reason += ' (confirmed by you)';
   }
   out.ledgers = [...ledgers.values()].sort((a, b) => Math.abs(b.gst) - Math.abs(a.gst) || b.vouchers - a.vouchers);
   out.types = [...typeStat.values()].map(t => ({

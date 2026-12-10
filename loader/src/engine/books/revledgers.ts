@@ -308,10 +308,16 @@ export function glDocs(
       '';
     const gstin = mm.get(alnumKey(party))?.gstin ?? '';
     sv.party = party;
+    // "Count it as a sale" (or a type chosen on the registers) is the user's confirmation of a voucher that needed a look
+    const confirmed = dec === 'include' || (!!kind && sideOf(kind) === 'sales');
+    const wasReview = !!review;
+    if (confirmed) review = '';
     sv.outcome = review ? 'review' : 'invoice';
     sv.reason = review
       ? `Ledger not classed as revenue: counted as taxable (${[...new Set(rev.map(l => l.account))].join(', ')})`
-      : 'Sales invoice';
+      : wasReview
+        ? 'Sales invoice (confirmed by you)'
+        : 'Sales invoice';
     const vt = f.vchType.toLowerCase();
     const classes2: RevClass[] = [...new Set(rev.map(l => forcedCls ?? clsOf(l.account) ?? ('taxable' as RevClass)))];
     classes2.forEach((c, ci) => {
