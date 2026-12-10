@@ -43,6 +43,7 @@ import { accountsOf, guessAccount } from '../engine/parse/flowbooks';
 import { ACC_TYPE_LABEL, AccType, BookFile } from '../engine/ledgers/types';
 import { applyAliases, nameKey, supplierSuggestions, suppliersFrom2B } from '../engine/purchases/suppliers';
 import { ReversalsCard } from './reversalsui';
+import { LOADER_VERSION as APP_VERSION } from '../lib/version';
 import {
   FieldDef,
   Mapping,
@@ -1822,3 +1823,6 @@ $('helpBtn').addEventListener('click', closeChecklist);
 window.addEventListener('jj-help-closed', () =>
   document.querySelectorAll('button.tab').forEach((b: any) => b.classList.toggle('on', b.dataset.tab === tab)),
 );
+
+// the header shows the version this build really is (it used to be typed into index.html and went stale)
+document.querySelectorAll('.pill.v').forEach(e => (e.textContent = `v${APP_VERSION}`));
