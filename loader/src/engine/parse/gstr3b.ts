@@ -9,13 +9,34 @@ export interface Line {
 }
 
 /** group pdf.js text items into lines (ignores rotated watermark text) */
-export function linesFromItems(pages: { items: { str: string; transform: number[] }[] }[]): Line[] {
+export function linesFromItems(pages: { items: { str: string; transform: number[]; width?: number }[] }[]): Line[] {
   const out: Line[] = [];
   pages.forEach((pg, pi) => {
     const items = pg.items.filter(
       it => it.str && it.str.trim() && Math.abs(it.transform[1]) < 0.01 && Math.abs(it.transform[2]) < 0.01,
     );
     items.sort((a, b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4]);
+    // Narrow table cells (6.1 payment of tax) wrap a long amount onto a second line, right-aligned:
+    // "1237428." over "00", "818652.0" over "0". Glue the tail back on, matching on the right edge.
+    const right = (it: (typeof items)[number]) => it.transform[4] + (it.width || 0);
+    const gone = new Set<(typeof items)[number]>();
+    for (const it of items) {
+      if (!it.width || !/^-?[\d,]+\.\d?$/.test(it.str.trim())) continue;
+      const tail = items.find(
+        o =>
+          !gone.has(o) &&
+          o.width &&
+          /^\d{1,2}$/.test(o.str.trim()) &&
+          it.transform[5] - o.transform[5] > 5 &&
+          it.transform[5] - o.transform[5] < 16 &&
+          Math.abs(right(o) - right(it)) < 1.5,
+      );
+      if (tail) {
+        it.str = it.str.trim() + tail.str.trim();
+        gone.add(tail);
+      }
+    }
+    for (let i = items.length - 1; i >= 0; i--) if (gone.has(items[i])) items.splice(i, 1);
     const lines: { y: number; parts: { x: number; s: string }[] }[] = [];
     for (const it of items) {
       const y = it.transform[5],
