@@ -1,5 +1,6 @@
 // GSTR-1 / IFF / GSTR-1A JSON (portal "download JSON" of filed return) → RAW_GSTR1 rows
 import { Amt, RawRow, Warn, add, amtOf, fyOfDate, fyOfPeriod, isZero, n, neg, pushAll, r2, zero } from '../../lib/util';
+import { SPEC_BY_ID, checkSummary, type OneASummary } from './gstr1a';
 import type { G1Advance, G1HsnLine, G1Item, Gstr1Json } from '../../types/gstn1';
 
 export interface G1File {
@@ -12,7 +13,9 @@ export interface G1File {
 /** GSTR-1A is the optional amendment return of the same period (filed after GSTR-1, before GSTR-3B). Its JSON has the same
  * keys as GSTR-1 (gstin, fp, b2b, b2ba, ...), so the only sign is the file name: "GSTR1A", "GSTR-1A", "R1A" */
 export const is1AName = (name: string | undefined) => /(^|[^a-z0-9])(gstr|r)[\s_.-]*1[\s_.-]*a(?![a-z0-9])/i.test(name ?? '');
-const is1A = (f: G1File) => f.is1A ?? is1AName(f.name);
+const is1A = (f: G1File) => f.is1A ?? (!!f.json.gstr1a_summary || is1AName(f.name));
+/** a file the tool holds as a GSTR-1A: by its content (a summary read from the PDF / typed) or, for JSON, by its name */
+export const is1AFile = (f: { name: string; json?: Gstr1Json | null }) => !!f.json?.gstr1a_summary || is1AName(f.name);
 
 /** an HSN line as read from the return, with where it came from */
 export interface G1Hsn extends G1HsnLine {
@@ -42,6 +45,8 @@ interface Doc {
   orig?: string;
   omon?: string;
   r1a?: boolean; // read from a GSTR-1A file
+  diff?: boolean; // amendment already given as a net differential (GSTR-1A table summary): not compared with an original
+  count?: number; // records the portal counts for a summary line
 }
 
 const sumItms = (itms: G1Item[] | undefined, nested = true): Amt =>
@@ -57,9 +62,23 @@ export function isGstr1(j: Gstr1Json | null | undefined) {
     typeof j === 'object' &&
     j.fp &&
     j.gstin &&
-    ['b2b', 'b2cl', 'b2cs', 'exp', 'cdnr', 'cdnur', 'hsn', 'nil', 'at', 'txpd', 'doc_issue', 'b2ba', 'cdnra', 'supeco'].some(
-      k => k in j,
-    )
+    [
+      'b2b',
+      'b2cl',
+      'b2cs',
+      'exp',
+      'cdnr',
+      'cdnur',
+      'hsn',
+      'nil',
+      'at',
+      'txpd',
+      'doc_issue',
+      'b2ba',
+      'cdnra',
+      'supeco',
+      'gstr1a_summary',
+    ].some(k => k in j)
   );
 }
 
@@ -91,6 +110,7 @@ function extract(f: G1File): { docs: Doc[]; hsn: G1Hsn[] } {
       ...d,
     } as Doc);
 
+  if (j.gstr1a_summary) docs.push(...summaryDocs(j.gstr1a_summary, base));
   for (const [sec, amended] of [
     ['b2b', false],
     ['b2ba', true],
@@ -352,6 +372,9 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
       sig.forEach(k => prev.add(k));
     } else seen.set(fp, sig);
     pushAll(all, docs);
+    if (f.json.gstr1a_summary)
+      for (const c of checkSummary(f.json.gstr1a_summary))
+        if (c.level !== 'info') warns.push({ level: 'warn', file: f.name, msg: `GSTR-1A: ${c.msg}` });
     if (is1A(f)) {
       const j = f.json,
         left = [
@@ -408,8 +431,10 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
           : d.family === 'AT' || d.family === 'TXP'
             ? `${d.family}|${d.omon}|${d.num}`
             : `${d.family}|${d.party}|${d.orig}`;
-      const o = orig.get(ok);
-      if (o) {
+      const o = d.diff ? undefined : orig.get(ok);
+      if (d.diff) {
+        note = 'net differential of the amended table (GSTR-1A summary)';
+      } else if (o) {
         amt = add(d.amt, o.amt, -1);
         note = `diff vs original in ${o.period}`;
       } else {
@@ -423,9 +448,15 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
             : `${d.section} ${d.orig || d.num}: original document not found in loaded GSTR-1 files; excluded from 4K/4L`,
         });
       }
-      orig.set(ok, { ...d, amt: d.amt }); // chain further amendments
+      if (!d.diff) orig.set(ok, { ...d, amt: d.amt }); // chain further amendments
       // a later amendment names the document by its new number when the amendment changed it
-      if (d.num && d.num !== d.orig && !['B2CS', 'AT', 'TXP'].includes(d.family) && !orig.has(`${d.family}|${d.party}|${d.num}`))
+      if (
+        !d.diff &&
+        d.num &&
+        d.num !== d.orig &&
+        !['B2CS', 'AT', 'TXP'].includes(d.family) &&
+        !orig.has(`${d.family}|${d.party}|${d.num}`)
+      )
         orig.set(`${d.family}|${d.party}|${d.num}`, { ...d, amt: d.amt });
       if (key && isZero(amt)) key = '';
       if (key && d.rfy === cy) {
@@ -487,4 +518,42 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
       msg: `${rev.length} credit note(s) in next-FY GSTR-1 (Apr–Oct) totalling taxable ${r2(rev.reduce((a, r) => a + r.amt[0], 0)).toLocaleString('en-IN')} are tagged 11-REVIEW in RAW_GSTR1. If they relate to this FY's supplies, add them to Table 11 (adjustment column).`,
     });
   return { rows, hsn: hsnRows, docs: all };
+}
+
+/** the lines of a GSTR-1A read as table totals, as documents: new-record lines add; amendment lines are net differentials */
+function summaryDocs(sm: OneASummary, base: { file: string; rfy: string; period: string }): Doc[] {
+  const out: Doc[] = [];
+  for (const l of sm.lines) {
+    const sp = SPEC_BY_ID.get(l.id);
+    if (!sp) continue;
+    let amt: Amt = [l.v, l.i, l.c, l.s, l.cs];
+    let dtype = 'SUM';
+    if (sp.fam === 'CDN' || sp.fam === 'CDNUR') {
+      // net of debit notes minus credit notes: a net credit is a credit note of the same size
+      const net = amt.reduce((a, b) => a + b, 0);
+      dtype = net < 0 ? 'CN' : 'DN';
+      if (net < 0) amt = neg(amt);
+    }
+    out.push({
+      ...base,
+      section: `1A-${sp.table}`,
+      dtype,
+      num: `GSTR-1A table ${l.id}`,
+      date: '',
+      dfy: base.rfy,
+      party: '',
+      pos: '',
+      rate: '',
+      rcm: sp.rcm ?? 'N',
+      amt,
+      family: sp.fam,
+      invTyp: sp.invTyp,
+      ntty: dtype === 'CN' ? 'C' : dtype === 'DN' ? 'D' : undefined,
+      amended: sp.group === 'diff',
+      diff: sp.group === 'diff',
+      count: l.n,
+      r1a: true,
+    });
+  }
+  return out;
 }
