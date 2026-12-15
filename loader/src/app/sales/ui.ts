@@ -4,7 +4,7 @@ import { rememberWorkbook } from '../../io/pack';
 import type { InFile } from '../../engine/annual/build';
 import { addStateSheets, packState } from '../../case/state';
 import { withProgress } from '../../ui/progress';
-import { is1AName, processGstr1 } from '../../engine/parse/gstr1';
+import { is1AFile, processGstr1 } from '../../engine/parse/gstr1';
 import type { MatchOptions } from '../../engine/purchases/recon';
 import { Reader } from '../../io/xlsx';
 import { readRows } from '../../io/integrity';
@@ -223,7 +223,7 @@ export class RevenueTab {
     const ms = monthsOf(fy);
     const g1 = c.files.filter(f => f.kind === 'GSTR-1');
     const per = (f: InFile) =>
-      f.period && !(f.kind === 'GSTR-1' && is1AName(f.name)) ? `${f.period.slice(2)}-${f.period.slice(0, 2)}` : '';
+      f.period && !(f.kind === 'GSTR-1' && is1AFile(f)) ? `${f.period.slice(2)}-${f.period.slice(0, 2)}` : '';
     const covered = (f: InFile): string[] => {
       const p = per(f);
       if (!p) return [];

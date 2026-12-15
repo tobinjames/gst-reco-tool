@@ -63,7 +63,7 @@ import { caseFileName, readCaseFile, writeCaseFile } from '../../io/casefile';
 import { caseId, clearDraft, listDrafts, readDraft, writeDraft } from '../../io/draft';
 import { takeCaseLock } from '../../io/lock';
 import { parsePdf } from '../../io/pdf';
-import { is1AName } from '../../engine/parse/gstr1';
+import { is1AFile } from '../../engine/parse/gstr1';
 import { createSaver, type Saver } from '../../io/savefile';
 import { Reader } from '../../io/xlsx';
 import type { InFile, Kind } from '../../types/files';
@@ -279,7 +279,7 @@ function refOf(f: InFile): Parameters<typeof addFiles>[1][number] {
     name: f.name,
     kind: f.kind,
     source: portal ? 'portal' : '',
-    periods: f.period && !(f.kind === 'GSTR-1' && is1AName(f.name)) ? [f.period] : [], // a GSTR-1A is not the month's return
+    periods: f.period && !(f.kind === 'GSTR-1' && is1AFile(f)) ? [f.period] : [], // a GSTR-1A is not the month's return
     hash: f.hash ?? '',
     where: 'embedded',
     status: portal ? 'confirmed' : 'needs-confirmation',
