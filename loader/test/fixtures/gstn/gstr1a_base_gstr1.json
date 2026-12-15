@@ -1,0 +1,23 @@
+{
+  "gstin": "29AABCT1332L1ZD",
+  "fp": "082025",
+  "b2b": [
+    {
+      "ctin": "27AAACR5055K1Z7",
+      "inv": [
+        {
+          "inum": "INV-100",
+          "idt": "05-08-2025",
+          "val": 11800,
+          "pos": "27",
+          "rchrg": "N",
+          "inv_typ": "R",
+          "itms": [{ "num": 1, "itm_det": { "rt": 18, "txval": 10000, "iamt": 1800, "csamt": 0 } }]
+        }
+      ]
+    }
+  ],
+  "b2cs": [{ "sply_ty": "INTRA", "rt": 18, "typ": "OE", "pos": "29", "txval": 1000, "camt": 90, "samt": 90, "csamt": 0 }],
+  "nil": { "inv": [{ "sply_ty": "INTRB2B", "nil_amt": 300, "expt_amt": 0, "ngsup_amt": 0 }] },
+  "hsn": { "data": [{ "num": 1, "hsn_sc": "9983", "uqc": "NA", "qty": 0, "rt": 18, "txval": 11000, "iamt": 1800, "camt": 0, "samt": 0, "csamt": 0 }] }
+}

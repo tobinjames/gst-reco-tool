@@ -2,7 +2,7 @@
 // (Moved out of build.ts, which re-exports everything here.)
 import { NewerWorkpaperError, readState } from '../../../case/state';
 import JSZip from 'jszip';
-import { isGstr1 } from '../../parse/gstr1';
+import { is1AName, isGstr1 } from '../../parse/gstr1';
 import { is2b } from '../../parse/gstr2b';
 import { ThreeB } from '../../parse/gstr3b';
 import { readTable } from '../../parse/register';
@@ -303,7 +303,17 @@ async function classifyInner(
       return [{ name, kind: 'GSTR-9 8A (portal)', json: j, gstin: p.gstin, fy: p.fy }];
     }
     if (isGstr1(j))
-      return [{ name, kind: 'GSTR-1', json: j, gstin: j.gstin, period: String(j.fp), fy: fyOfPeriod(String(j.fp)) }];
+      return [
+        {
+          name,
+          kind: 'GSTR-1',
+          json: j,
+          gstin: j.gstin,
+          period: String(j.fp),
+          fy: fyOfPeriod(String(j.fp)),
+          ...(is1AName(name) ? { note: 'GSTR-1A' } : {}),
+        },
+      ];
     return [
       {
         name,

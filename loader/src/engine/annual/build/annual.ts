@@ -1,6 +1,6 @@
 // The Annual return (GSTR-9) workbook build. (Moved out of build.ts, which re-exports everything here.)
 import { step } from '../../../ui/progress';
-import { G1File, processGstr1 } from '../../parse/gstr1';
+import { G1File, is1AName, processGstr1 } from '../../parse/gstr1';
 import { process2b } from '../../parse/gstr2b';
 import { processPortal9 } from '../../parse/portal9';
 import { processGstr9c } from '../../parse/portal9c';
@@ -240,7 +240,7 @@ export async function buildWorkbook(
     warns.push({ level: 'warn', file: '', msg: `GSTR-2B ${ny} (Apr–Oct, for 8A/8C/13) missing for: ${fmtM(missing2bNy)}` });
   // GSTR-1: quarterly returns cover their whole quarter
   const g1cov = new Set<string>();
-  for (const f of files.filter(x => x.kind === 'GSTR-1')) {
+  for (const f of files.filter(x => x.kind === 'GSTR-1' && !is1AName(x.name))) {
     const p = String(f.json.fp);
     if (f.json.filing_typ === 'Q') {
       const m = +p.slice(0, 2);
