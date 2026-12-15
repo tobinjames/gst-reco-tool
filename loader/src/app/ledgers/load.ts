@@ -1,7 +1,7 @@
 // Gather what the GST ledgers section reads from the files of a case: portal ledgers, the books ledgers, and GSTR-3B files.
 import type { Case } from '../../case/types';
+import type { PdfParsed } from '../../engine/parse/gstr1a';
 import { classify } from '../../engine/annual/build/classify';
-import type { ThreeB } from '../../engine/parse/gstr3b';
 import type { InFile } from '../../types/files';
 import type { Loaded } from '../purchases/load';
 import { BOOKS_SLOT, type LedgersParsed } from './section';
@@ -10,7 +10,7 @@ export async function loadLedgers(
   c: Case,
   bytes: Map<string, Uint8Array>,
   cache: Map<string, InFile>,
-  parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
+  parsePdf: (b: Uint8Array, name: string) => Promise<PdfParsed>,
 ): Promise<Loaded<LedgersParsed>> {
   const problems: string[] = [];
   const out: LedgersParsed = { books: [], portal: [], threeB: [] };
