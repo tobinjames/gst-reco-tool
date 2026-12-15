@@ -89,6 +89,8 @@ export interface G1HsnLine {
 export interface Gstr1Json {
   gstin?: string;
   fp?: string; // return period, MMYYYY
+  /** a GSTR-1A read as table totals (from the portal PDF, or typed / pasted): see engine/parse/gstr1a.ts */
+  gstr1a_summary?: import('../engine/parse/gstr1a').OneASummary;
   b2b?: G1Party[];
   b2ba?: G1Party[];
   b2cl?: G1Party[];

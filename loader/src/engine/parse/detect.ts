@@ -56,6 +56,12 @@ export function assess(f: InFile, reg?: RegInfo): Assessment {
   const fnl = f.name.toLowerCase();
   switch (f.kind) {
     case 'GSTR-1':
+      if (f.json?.gstr1a_summary)
+        return A('GSTR-1A', f.json.gstr1a_summary.source === 'pdf' ? 'high' : 'medium', [
+          f.json.gstr1a_summary.source === 'pdf'
+            ? 'the PDF says "FORM GSTR-1A" on its first page. The portal PDF only has the total of each table (not the invoices), so the totals are added to / amend the GSTR-1 of the same month'
+            : 'entered by you as table totals; they are added to / amend the GSTR-1 of the same month',
+        ]);
       if (f.note === 'GSTR-1A')
         return A('GSTR-1A', 'medium', [
           'the contents are a GSTR-1 style JSON and the file name says GSTR-1A: it adds to / amends the GSTR-1 of the same month and does not replace it. Nothing inside the file tells GSTR-1A from GSTR-1, so check the name',

@@ -1,5 +1,6 @@
 // Gather what the Sales section reads from the files of a case: the GSTR-1 files and the sales register.
 import type { Case } from '../../case/types';
+import type { PdfParsed } from '../../engine/parse/gstr1a';
 import { classify } from '../../engine/annual/build/classify';
 import { row } from '../../engine/annual/build/shared';
 import { processGstr1, type G1File } from '../../engine/parse/gstr1';
@@ -16,7 +17,7 @@ export async function loadSales(
   c: Case,
   bytes: Map<string, Uint8Array>,
   cache: Map<string, InFile>,
-  parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
+  parsePdf: (b: Uint8Array, name: string) => Promise<PdfParsed>,
 ): Promise<Loaded<SalesParsed>> {
   const problems: string[] = [];
   const g1: G1File[] = [];

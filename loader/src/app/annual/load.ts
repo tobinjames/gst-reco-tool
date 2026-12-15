@@ -1,5 +1,6 @@
 // Gather what the Annual return reads: every GSTN file of the case classified, and the two registers read to rows.
 import type { Case } from '../../case/types';
+import type { PdfParsed } from '../../engine/parse/gstr1a';
 import { classify } from '../../engine/annual/build/classify';
 import type { ThreeB } from '../../engine/parse/gstr3b';
 import { purchaseRows, salesRows } from '../../engine/parse/regrows';
@@ -25,7 +26,7 @@ export async function gather(
   c: Case,
   bytes: Map<string, Uint8Array>,
   cache: Map<string, InFile>,
-  parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
+  parsePdf: (b: Uint8Array, name: string) => Promise<PdfParsed>,
 ): Promise<Gathered> {
   const problems: string[] = [];
   const files: InFile[] = [];
@@ -77,7 +78,7 @@ export async function loadAnnual(
   c: Case,
   bytes: Map<string, Uint8Array>,
   cache: Map<string, InFile>,
-  parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
+  parsePdf: (b: Uint8Array, name: string) => Promise<PdfParsed>,
   template: () => Promise<Uint8Array>,
 ): Promise<Loaded<AnnualParsed>> {
   const { files, purchases, sales, problems, g1, threeB, customerList } = await gather(c, bytes, cache, parsePdf);

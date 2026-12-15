@@ -15,7 +15,8 @@ import {
   convertFile,
   typeChoosable,
 } from '../engine/annual/build';
-import { is1AName } from '../engine/parse/gstr1';
+import { is1AFile } from '../engine/parse/gstr1';
+import { openOneAEntry } from './gstr1a-entry';
 import { esc, fyShift, inr, nowTxt, pushAll, store } from '../lib/util';
 import { step, withProgress } from '../ui/progress';
 import { generate9 } from '../engine/annual/gen9';
@@ -492,7 +493,7 @@ const periodsOf = (fy: string) =>
 /** periods a file covers (quarterly GSTR-1 covers the 3 months of its quarter) */
 function covered(f: InFile): string[] {
   if (!f.period) return [];
-  if (f.kind === 'GSTR-1' && is1AName(f.name)) return []; // a GSTR-1A only adds to a GSTR-1: it is not the return
+  if (f.kind === 'GSTR-1' && is1AFile(f)) return []; // a GSTR-1A only adds to a GSTR-1: it is not the return
   if (f.kind === 'GSTR-1' && f.json?.filing_typ === 'Q') {
     const m = +f.period.slice(0, 2),
       y = f.period.slice(2);
@@ -931,6 +932,10 @@ function undoRestore() {
   render();
 }
 
+$('add1a').onclick = () => {
+  const g1 = files.find(f => f.kind === 'GSTR-1' && f.gstin);
+  openOneAEntry({ gstin: g1?.gstin, add: async f => void (await addFiles([f])) });
+};
 const drop = $('drop');
 drop.onclick = () => $('pick').click();
 $('pick').onchange = (e: any) => {

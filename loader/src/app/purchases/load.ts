@@ -1,6 +1,7 @@
 // Gather what the Purchases section reads from the files of a case: the GSTR-2B files and the purchase register.
 // File contents are not in the case, only references; the caller supplies the bytes by content hash.
 import type { Case } from '../../case/types';
+import type { PdfParsed } from '../../engine/parse/gstr1a';
 import { classify } from '../../engine/annual/build/classify';
 import { row } from '../../engine/annual/build/shared';
 import { process2b } from '../../engine/parse/gstr2b';
@@ -10,7 +11,6 @@ import type { ReconRow } from '../../engine/purchases/recon';
 import { fyShift, type Warn } from '../../lib/util';
 import type { Gstn2bFile } from '../../types/gstn2b';
 import type { InFile } from '../../types/files';
-import type { ThreeB } from '../../engine/parse/gstr3b';
 import { BOOKS_SLOT, type PurchasesParsed } from './section';
 import { CHART_SLOT, GL_SLOT, sourceOf } from './ledger';
 import { chartLedgers, chartPreview } from '../../engine/parse/chart';
@@ -31,7 +31,7 @@ export async function loadPurchases(
   c: Case,
   bytes: Map<string, Uint8Array>,
   cache: Map<string, InFile>,
-  parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
+  parsePdf: (b: Uint8Array, name: string) => Promise<PdfParsed>,
 ): Promise<Loaded> {
   const problems: string[] = [];
   const inFile = async (name: string, hash: string): Promise<InFile | null> => {

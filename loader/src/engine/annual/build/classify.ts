@@ -1,10 +1,11 @@
 // Reading what the user added: unzip, parse, detect what each file is, and convert a table file to the type the user chose.
 // (Moved out of build.ts, which re-exports everything here.)
 import { NewerWorkpaperError, readState } from '../../../case/state';
+import type { PdfParsed } from '../../../engine/parse/gstr1a';
 import JSZip from 'jszip';
 import { is1AName, isGstr1 } from '../../parse/gstr1';
+import { checkSummary, isOneAPdf, toJson } from '../../parse/gstr1a';
 import { is2b } from '../../parse/gstr2b';
-import { ThreeB } from '../../parse/gstr3b';
 import { readTable } from '../../parse/register';
 import { previewOf } from '../../parse/detect';
 import { LedgerInfo, parseLedgerMaster } from '../../books/glpurchases';
@@ -126,7 +127,7 @@ export const WORKBOOK_KINDS: Kind[] = ['Workbook', 'Revenue workbook', 'Flow wor
 export async function classify(
   name: string,
   bytes: Uint8Array,
-  parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
+  parsePdf: (b: Uint8Array, name: string) => Promise<PdfParsed>,
 ): Promise<InFile[]> {
   // hash and copy first: pdf.js may take over (detach) the buffer it is given, and every PDF would then hash as empty
   const isZip = realName(name).toLowerCase().endsWith('.zip');
@@ -153,7 +154,7 @@ export const realName = (name: string) => (/\.[a-z0-9]{2,5}\s\([^()]*\)$/i.test(
 async function classifyInner(
   name: string,
   bytes: Uint8Array,
-  parsePdf: (b: Uint8Array, name: string) => Promise<ThreeB>,
+  parsePdf: (b: Uint8Array, name: string) => Promise<PdfParsed>,
 ): Promise<InFile[]> {
   const lower = realName(name).toLowerCase();
   if (lower.endsWith('.zip')) {
@@ -166,6 +167,21 @@ async function classifyInner(
   if (lower.endsWith('.pdf')) {
     try {
       const t = await parsePdf(bytes, name);
+      if (isOneAPdf(t)) {
+        const sm = t.oneA;
+        const bad = checkSummary(sm).filter(c => c.level === 'bad');
+        return [
+          {
+            name,
+            kind: 'GSTR-1',
+            json: toJson(sm),
+            gstin: sm.gstin,
+            period: sm.fp,
+            fy: fyOfPeriod(sm.fp),
+            note: `GSTR-1A${sm.quarterly ? ' (quarter)' : ''}: ${sm.lines.length} line(s) of table totals read from the PDF${bad.length ? ' · ' + bad.length + ' problem(s)' : ''}`,
+          },
+        ];
+      }
       return [
         {
           name,
@@ -311,7 +327,7 @@ async function classifyInner(
           gstin: j.gstin,
           period: String(j.fp),
           fy: fyOfPeriod(String(j.fp)),
-          ...(is1AName(name) ? { note: 'GSTR-1A' } : {}),
+          ...(is1AName(name) || j.gstr1a_summary ? { note: 'GSTR-1A' } : {}),
         },
       ];
     return [
