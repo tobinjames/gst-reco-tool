@@ -55,8 +55,13 @@ export function assess(f: InFile, reg?: RegInfo): Assessment {
   });
   const fnl = f.name.toLowerCase();
   switch (f.kind) {
-    case 'GSTR-2B':
     case 'GSTR-1':
+      if (f.note === 'GSTR-1A')
+        return A('GSTR-1A', 'medium', [
+          'the contents are a GSTR-1 style JSON and the file name says GSTR-1A: it adds to / amends the GSTR-1 of the same month and does not replace it. Nothing inside the file tells GSTR-1A from GSTR-1, so check the name',
+        ]);
+      return A(f.kind, 'high', [`the contents are a ${f.kind} download (found by its fields, not by the file name)`]);
+    case 'GSTR-2B':
     case 'GSTR-9 (portal)':
     case 'GSTR-9 8A (portal)':
     case 'GSTR-9C (filed)':
