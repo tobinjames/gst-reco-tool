@@ -191,6 +191,7 @@ export function helpHtml(): string {
     <h2>Revenue reco: books, GSTR-1 and GSTR-3B</h2>
     <p><b>Purpose:</b> show that turnover and output tax in the books agree with what was reported in GSTR-1 and paid through GSTR-3B for the year, and give the reason for every difference.</p>
     <p><b>Files:</b> GSTR-1 JSON or ZIP for every month of the year (and April to October of the next year, to catch invoices reported late), GSTR-3B PDFs, and the books: a <b>sales register</b> (preferred, with credit notes) or, if there is none, a day book / GL dump / detailed ledgers. Optionally a customer list (name and GSTIN).</p>
+    <p><b>GSTR-1A:</b> if a month has a GSTR-1A (the optional amendment return), add its JSON as well, <b>keeping 1A in the file name</b> (for example GSTR1A_082025.json): the file has the same layout as GSTR-1, so the name is the only sign. Its new invoices are added to the month, and its amendments change the invoice they amend (only the difference is counted). A GSTR-1A does not count as the month's GSTR-1, and its nil-rated, e-commerce and HSN totals are not read.</p>
     <h3>Books side</h3>
     <ul>
       <li>If a sales register is loaded it is used, and a GL dump is then only a control total.</li>
