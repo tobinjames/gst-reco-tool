@@ -1,0 +1,48 @@
+{
+  "gstin": "29AABCT1332L1ZD",
+  "fp": "082025",
+  "b2b": [
+    {
+      "ctin": "27AAACR5055K1Z7",
+      "inv": [
+        {
+          "inum": "INV-NEW-9",
+          "idt": "28-08-2025",
+          "val": 11800,
+          "pos": "27",
+          "rchrg": "N",
+          "inv_typ": "R",
+          "itms": [{ "num": 1, "itm_det": { "rt": 18, "txval": 10000, "iamt": 1800, "csamt": 0 } }]
+        }
+      ]
+    }
+  ],
+  "b2ba": [
+    {
+      "ctin": "27AAACR5055K1Z7",
+      "inv": [
+        {
+          "oinum": "INV-100",
+          "oidt": "05-08-2025",
+          "inum": "INV-100",
+          "idt": "05-08-2025",
+          "val": 59000,
+          "pos": "27",
+          "rchrg": "N",
+          "inv_typ": "R",
+          "itms": [{ "num": 1, "itm_det": { "rt": 18, "txval": 50000, "iamt": 9000, "csamt": 0 } }]
+        }
+      ]
+    }
+  ],
+  "b2csa": [
+    {
+      "omon": "082025",
+      "pos": "29",
+      "typ": "OE",
+      "sply_ty": "INTRA",
+      "itms": [{ "rt": 18, "txval": 2000, "camt": 180, "samt": 180, "csamt": 0 }]
+    }
+  ],
+  "nil": { "inv": [{ "sply_ty": "INTRB2B", "nil_amt": 500, "expt_amt": 0, "ngsup_amt": 0 }] }
+}

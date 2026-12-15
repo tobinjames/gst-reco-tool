@@ -5,7 +5,14 @@ import type { G1Advance, G1HsnLine, G1Item, Gstr1Json } from '../../types/gstn1'
 export interface G1File {
   name: string;
   json: Gstr1Json;
+  /** the file is a GSTR-1A (same JSON layout as GSTR-1; nothing inside the file says which it is). Left out: decided by the file name */
+  is1A?: boolean;
 }
+
+/** GSTR-1A is the optional amendment return of the same period (filed after GSTR-1, before GSTR-3B). Its JSON has the same
+ * keys as GSTR-1 (gstin, fp, b2b, b2ba, ...), so the only sign is the file name: "GSTR1A", "GSTR-1A", "R1A" */
+export const is1AName = (name: string | undefined) => /(^|[^a-z0-9])(gstr|r)[\s_.-]*1[\s_.-]*a(?![a-z0-9])/i.test(name ?? '');
+const is1A = (f: G1File) => f.is1A ?? is1AName(f.name);
 
 /** an HSN line as read from the return, with where it came from */
 export interface G1Hsn extends G1HsnLine {
@@ -34,6 +41,7 @@ interface Doc {
   amended?: boolean;
   orig?: string;
   omon?: string;
+  r1a?: boolean; // read from a GSTR-1A file
 }
 
 const sumItms = (itms: G1Item[] | undefined, nested = true): Amt =>
@@ -65,7 +73,7 @@ function extract(f: G1File): { docs: Doc[]; hsn: G1Hsn[] } {
     period = String(j.fp),
     rfy = fyOfPeriod(period),
     docs: Doc[] = [];
-  const base = { file: f.name, rfy, period };
+  const base = { file: f.name, rfy, period, r1a: is1A(f) };
   const push = (d: Partial<Doc>) =>
     docs.push({
       ...base,
@@ -233,7 +241,8 @@ function extract(f: G1File): { docs: Doc[]; hsn: G1Hsn[] } {
           amended,
           omon: p.omon,
         });
-  for (const it of j.nil?.inv || []) {
+  const r1a = is1A(f);
+  for (const it of r1a ? [] : j.nil?.inv || []) {
     for (const [k, lab] of [
       ['nil_amt', 'NIL'],
       ['expt_amt', 'EXEMPT'],
@@ -242,7 +251,7 @@ function extract(f: G1File): { docs: Doc[]; hsn: G1Hsn[] } {
       if (n(it[k]))
         push({ section: 'NIL', family: 'NIL', dtype: lab, num: it.sply_ty, dfy: rfy, amt: [r2(n(it[k])), 0, 0, 0, 0] });
   }
-  for (const r of j.supeco?.paytx || [])
+  for (const r of r1a ? [] : j.supeco?.paytx || [])
     push({
       section: 'SUPECO-PAYTX',
       family: 'ECO',
@@ -251,7 +260,7 @@ function extract(f: G1File): { docs: Doc[]; hsn: G1Hsn[] } {
       dfy: rfy,
       amt: [r2(n(r.suppval)), r2(n(r.cgst)), r2(n(r.sgst)), r2(n(r.igst)), r2(n(r.cess))],
     });
-  for (const r of j.supeco?.clttx || [])
+  for (const r of r1a ? [] : j.supeco?.clttx || [])
     push({
       section: 'SUPECO-CLTTX',
       family: 'ECO-TCS',
@@ -268,7 +277,7 @@ function extract(f: G1File): { docs: Doc[]; hsn: G1Hsn[] } {
     [h.hsn_b2b, 'B2B'],
     [h.hsn_b2c, 'B2C'],
   ] as const)
-    for (const r of arr || []) hsn.push({ ...r, period, tag, file: f.name });
+    if (!r1a) for (const r of arr || []) hsn.push({ ...r, period, tag, file: f.name });
   return { docs, hsn };
 }
 
@@ -326,7 +335,7 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
   const seen = new Map<string, Set<string>>();
   const sigOf = (d: Doc) => `${d.section}|${d.party}|${d.num}|${d.pos}|${d.rate}|${d.dtype}|${d.amt.join(',')}`;
   for (const f of files) {
-    const fp = `${f.json.gstin}|${f.json.fp}`;
+    const fp = `${f.json.gstin}|${f.json.fp}|${is1A(f) ? '1A' : '1'}`;
     const { docs, hsn } = extract(f);
     const sig = new Set(docs.map(sigOf));
     const prev = seen.get(fp);
@@ -343,6 +352,22 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
       sig.forEach(k => prev.add(k));
     } else seen.set(fp, sig);
     pushAll(all, docs);
+    if (is1A(f)) {
+      const j = f.json,
+        left = [
+          j.nil?.inv?.length ? 'nil-rated / exempt (Table 8)' : '',
+          j.supeco && Object.values(j.supeco).some((v: unknown) => Array.isArray(v) && v.length)
+            ? 'e-commerce supplies (Table 14)'
+            : '',
+          j.hsn && Object.values(j.hsn).some((v: unknown) => Array.isArray(v) && v.length) ? 'HSN summary (Table 12)' : '',
+        ].filter(Boolean);
+      if (left.length)
+        warns.push({
+          level: 'warn',
+          file: f.name,
+          msg: `GSTR-1A: ${left.join(', ')} not read. These are totals for the whole period and the portal does not say whether the GSTR-1A ones add to or replace the GSTR-1 ones: check them by hand`,
+        });
+    }
     if (Object.values(f.json.supecoa ?? {}).some((v: unknown) => Array.isArray(v) && v.length))
       warns.push({
         level: 'warn',
@@ -393,10 +418,15 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
         warns.push({
           level: 'warn',
           file: d.file,
-          msg: `${d.section} ${d.orig || d.num}: original document not found in loaded GSTR-1 files; excluded from 4K/4L`,
+          msg: d.r1a
+            ? `${d.section} ${d.orig || d.num} (GSTR-1A): the original is not in the loaded GSTR-1 files (load the GSTR-1 of ${d.period.slice(0, 2)}/${d.period.slice(2)}, which this GSTR-1A amends); the amendment is not counted`
+            : `${d.section} ${d.orig || d.num}: original document not found in loaded GSTR-1 files; excluded from 4K/4L`,
         });
       }
       orig.set(ok, { ...d, amt: d.amt }); // chain further amendments
+      // a later amendment names the document by its new number when the amendment changed it
+      if (d.num && d.num !== d.orig && !['B2CS', 'AT', 'TXP'].includes(d.family) && !orig.has(`${d.family}|${d.party}|${d.num}`))
+        orig.set(`${d.family}|${d.party}|${d.num}`, { ...d, amt: d.amt });
       if (key && isZero(amt)) key = '';
       if (key && d.rfy === cy) {
         // amendment differentials go to 4K / 4L (taxable) or 5J / 5K (non-taxable); B2CS/AT stay netted in their own rows
@@ -427,6 +457,8 @@ export function processGstr1(files: G1File[], cy: string, ny: string, warns: War
       if (key === '4A' && d.family === 'CDNUR') amt = d.dtype === 'CN' ? neg(amt) : amt;
       if (key === '4F' && d.family === 'TXP') amt = neg(amt);
     }
+    if (d.r1a)
+      note = (note ? note + ' | ' : '') + (d.amended ? 'GSTR-1A amendment of this period' : 'GSTR-1A: added to this period');
     if (key === '11-REVIEW') note = 'next-FY credit note - include in Table 11 only if it relates to this FY supplies';
     rows.push({
       key,
