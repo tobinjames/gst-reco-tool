@@ -283,7 +283,7 @@ assert.deepEqual(
 assert.equal(b.lines[1].cr, 100);
 console.log('zoho ok');
 
-// ---- a bill saved without a Bill Number is still a purchase (Zoho Bill ID stands in as the invoice no.)
+// ---- a bill saved without a Bill Number is still a purchase (numbered from date and supplier)
 {
   const hdr = [
     'Bill Date',
@@ -325,5 +325,24 @@ console.log('zoho ok');
   ]);
   const { n } = apply(rows);
   assert.equal(n.rows.length, 3, 'all three bills read, blank Bill Number or not');
-  assert.deepEqual(n.rows.map(r => String(r[1])).sort(), ['1001', '1002', 'Rent Oct']);
+  assert.deepEqual(n.rows.map(r => String(r[1])).sort(), [
+    'NO-NUMBER 03-04-2025 Landlord',
+    'NO-NUMBER 03-05-2025 Landlord',
+    'Rent Oct',
+  ]);
+}
+
+// ---- any register: a row with amounts, date and party but no invoice no. is kept and counted
+{
+  const hdr = ['Date', 'Invoice no', 'Supplier', 'GSTIN', 'Taxable', 'CGST', 'SGST', 'IGST'];
+  const rows = [
+    hdr,
+    ['03-04-2025', '', 'Landlord', GSTIN, 31500, 2835, 2835, 0],
+    ['03-04-2025', 'X/1', 'Beta', GSTIN, 100, 9, 9, 0],
+    ['', '', '', '', 131600, 2844, 2844, 0],
+  ];
+  const map = { date: 0, no: 1, party: 2, gstin: 3, taxable: 4, cgst: 5, sgst: 6, igst: 7 };
+  const n = normalise('purchases', rows, 0, map as any, dflt, '2025-26');
+  assert.equal(n.rows.length, 2, 'blank-number row kept, totals line (no date/party) not');
+  assert.equal(n.stats.noNumber, 1);
 }
