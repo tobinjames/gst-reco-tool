@@ -1,7 +1,7 @@
 // Zoho Books exports: Bills and Expenses are recognised by their headings and the register mapping is pre-filled; Manual Journals
 // are read as a books ledger. Rows are synthetic (made up, same headings as a real Zoho export).
 import assert from 'assert/strict';
-import { PURCHASE_FIELDS, colsOf, guessMappingFull, normalise } from '../src/engine/parse/register';
+import { Mapping, PURCHASE_FIELDS, colsOf, guessMappingFull, normalise } from '../src/engine/parse/register';
 import { isAutoHeader, zohoKind, zohoPrepare } from '../src/engine/parse/zoho';
 import { layoutOf, parseBooks } from '../src/engine/parse/flowbooks';
 
@@ -282,3 +282,67 @@ assert.deepEqual(
 );
 assert.equal(b.lines[1].cr, 100);
 console.log('zoho ok');
+
+// ---- a bill saved without a Bill Number is still a purchase (numbered from date and supplier)
+{
+  const hdr = [
+    'Bill Date',
+    'Bill ID',
+    'Bill Number',
+    'Vendor Name',
+    'Item Total',
+    'Tax Amount',
+    'Item Type',
+    'Source of Supply',
+    'Destination of Supply',
+    'GST Treatment',
+    'GST Identification Number (GSTIN)',
+    'ITC Eligibility',
+    'CGST',
+    'SGST',
+    'IGST',
+    'CESS',
+  ];
+  const base = {
+    'Vendor Name': 'Landlord',
+    'Item Total': '31500',
+    'Tax Amount': '5670',
+    'Item Type': 'service',
+    'Source of Supply': 'KL',
+    'Destination of Supply': 'KL',
+    'GST Treatment': 'business_gst',
+    'GST Identification Number (GSTIN)': GSTIN,
+    'ITC Eligibility': 'eligible',
+    CGST: '2835',
+    SGST: '2835',
+    IGST: '0',
+    CESS: '0',
+  };
+  const rows = mk(hdr, [
+    { ...base, 'Bill Date': '03-04-2025', 'Bill ID': '1001' },
+    { ...base, 'Bill Date': '03-05-2025', 'Bill ID': '1002' },
+    { ...base, 'Bill Date': '02-10-2025', 'Bill ID': '1003', 'Bill Number': 'Rent Oct' },
+  ]);
+  const { n } = apply(rows);
+  assert.equal(n.rows.length, 3, 'all three bills read, blank Bill Number or not');
+  assert.deepEqual(n.rows.map(r => String(r[1])).sort(), [
+    'NO-NUMBER 03-04-2025 Landlord',
+    'NO-NUMBER 03-05-2025 Landlord',
+    'Rent Oct',
+  ]);
+}
+
+// ---- any register: a row with amounts, date and party but no invoice no. is kept and counted
+{
+  const hdr = ['Date', 'Invoice no', 'Supplier', 'GSTIN', 'Taxable', 'CGST', 'SGST', 'IGST'];
+  const rows = [
+    hdr,
+    ['03-04-2025', '', 'Landlord', GSTIN, 31500, 2835, 2835, 0],
+    ['03-04-2025', 'X/1', 'Beta', GSTIN, 100, 9, 9, 0],
+    ['', '', '', '', 131600, 2844, 2844, 0],
+  ];
+  const map: Mapping = { date: 0, no: 1, party: 2, gstin: 3, taxable: 4, cgst: 5, sgst: 6, igst: 7 };
+  const n = normalise('purchases', rows, 0, map, dflt, '2025-26');
+  assert.equal(n.rows.length, 2, 'blank-number row kept, totals line (no date/party) not');
+  assert.equal(n.stats.noNumber, 1);
+}
