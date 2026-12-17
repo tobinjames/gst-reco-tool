@@ -87,9 +87,10 @@ export function zohoPrepare(rows: any[][], header: number): ZohoPrep | null {
     // taxable value: bills carry it as Item Total; an expense's Expense Amount is the total invoice value, so tax is taken out of it
     let taxable = c.item >= 0 ? n(g(r, c.item)) : n(g(r, c.exp));
     if (kind === 'expense') taxable = r2(taxable - n(g(r, c.taxAmt)));
-    // invoice no.: the supplier's number; for an expense Zoho's own entry number when it has none; non-GST expenses are left out
+    // invoice no.: the supplier's number (a bill with none keeps its Zoho Bill ID); for an expense Zoho's own entry number when it has none; non-GST expenses are left out
     let no = '';
-    if (kind === 'bill') no = String(g(r, idx('bill number')) ?? '').trim();
+    // Zoho lets a bill be saved without a Bill Number: its own Bill ID stands in (else the row was dropped as "no invoice no.")
+    if (kind === 'bill') no = String(g(r, idx('bill number')) ?? '').trim() || String(g(r, idx('bill id')) ?? '').trim();
     else if (!(treat === 'out_of_scope' && !regular && !rc)) no = String(g(r, c.ref) || g(r, c.entry) || '').trim();
     // reverse-charge tax has no amount column in Zoho: rate × value, CGST + SGST within the state, else IGST
     let rcC = '',
