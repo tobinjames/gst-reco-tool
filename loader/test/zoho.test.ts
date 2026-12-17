@@ -282,3 +282,48 @@ assert.deepEqual(
 );
 assert.equal(b.lines[1].cr, 100);
 console.log('zoho ok');
+
+// ---- a bill saved without a Bill Number is still a purchase (Zoho Bill ID stands in as the invoice no.)
+{
+  const hdr = [
+    'Bill Date',
+    'Bill ID',
+    'Bill Number',
+    'Vendor Name',
+    'Item Total',
+    'Tax Amount',
+    'Item Type',
+    'Source of Supply',
+    'Destination of Supply',
+    'GST Treatment',
+    'GST Identification Number (GSTIN)',
+    'ITC Eligibility',
+    'CGST',
+    'SGST',
+    'IGST',
+    'CESS',
+  ];
+  const base = {
+    'Vendor Name': 'Landlord',
+    'Item Total': '31500',
+    'Tax Amount': '5670',
+    'Item Type': 'service',
+    'Source of Supply': 'KL',
+    'Destination of Supply': 'KL',
+    'GST Treatment': 'business_gst',
+    'GST Identification Number (GSTIN)': GSTIN,
+    'ITC Eligibility': 'eligible',
+    CGST: '2835',
+    SGST: '2835',
+    IGST: '0',
+    CESS: '0',
+  };
+  const rows = mk(hdr, [
+    { ...base, 'Bill Date': '03-04-2025', 'Bill ID': '1001' },
+    { ...base, 'Bill Date': '03-05-2025', 'Bill ID': '1002' },
+    { ...base, 'Bill Date': '02-10-2025', 'Bill ID': '1003', 'Bill Number': 'Rent Oct' },
+  ]);
+  const { n } = apply(rows);
+  assert.equal(n.rows.length, 3, 'all three bills read, blank Bill Number or not');
+  assert.deepEqual(n.rows.map(r => String(r[1])).sort(), ['1001', '1002', 'Rent Oct']);
+}
