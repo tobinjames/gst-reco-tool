@@ -566,6 +566,8 @@ export interface Normalised {
     lines: number;
     docs: number;
     skipped: number;
+    /** rows kept with a made-up invoice no. because the register had none */
+    noNumber?: number;
     badDates: number;
     outsideFy: number;
     credit: number;
@@ -611,13 +613,23 @@ export function normalise(
   st.dateFmt = dateCol === undefined ? 'dmy' : dateOrder(rows.slice(headerRow + 1).map(r => r?.[dateCol]));
   for (const r of rows.slice(headerRow + 1)) {
     if (!r) continue;
-    const no = String(get(r, 'no') ?? '').trim();
+    let no = String(get(r, 'no') ?? '').trim();
     let tx = sum(r, 'taxable'),
       c = sum(r, 'cgst'),
       s = sum(r, 'sgst'),
       i = sum(r, 'igst'),
       cs = sum(r, 'cess');
     [tx, c, s, i, cs] = [tx, c, s, i, cs].map(x => Math.round(x * 100) / 100);
+    // a row with amounts, a date and a party but no invoice no. is still a document (suppliers and ERPs let it be left blank):
+    // it gets a made-up number from its date and party (the lines of one such bill share it), and is counted so it can be flagged
+    if (!no && (tx || c || s || i || cs)) {
+      const d0 = String(get(r, 'date') ?? '').trim(),
+        p0 = String(get(r, 'party') ?? '').trim();
+      if (d0 && p0) {
+        no = `NO-NUMBER ${parseDate(d0, st.dateFmt)} ${p0}`.slice(0, 60);
+        st.noNumber = (st.noNumber ?? 0) + 1;
+      }
+    }
     if (!no || (!tx && !c && !s && !i && !cs)) {
       if (no || tx) st.skipped++;
       continue;

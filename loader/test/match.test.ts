@@ -199,3 +199,12 @@ assert.match(hf[32], /LEFT\(\$?X\$?16,10\)<>"Ineligible"/);
   );
 }
 console.log('match.ts: all checks passed');
+
+// a books invoice with no number of its own (the loader numbers it "NO-NUMBER <date> <party>") still matches 2B on GSTIN + date + amount
+{
+  const b = [bk('NO-NUMBER 03-10-2026 Sup', '03-10-2026', 31500, 5670)];
+  const t = [tb('RENT/10', '03-10-2026', 31500, 5670)];
+  const r = reconPurchases(b, t, '2026-27', '2027-28', new Map(), new Map(), [], DEFAULT_MATCH, new Set());
+  assert.equal(r.stats.matched, 1);
+  assert.equal(r.stats.booksOnly, 0);
+}
