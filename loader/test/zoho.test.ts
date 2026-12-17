@@ -1,7 +1,7 @@
 // Zoho Books exports: Bills and Expenses are recognised by their headings and the register mapping is pre-filled; Manual Journals
 // are read as a books ledger. Rows are synthetic (made up, same headings as a real Zoho export).
 import assert from 'assert/strict';
-import { PURCHASE_FIELDS, colsOf, guessMappingFull, normalise } from '../src/engine/parse/register';
+import { Mapping, PURCHASE_FIELDS, colsOf, guessMappingFull, normalise } from '../src/engine/parse/register';
 import { isAutoHeader, zohoKind, zohoPrepare } from '../src/engine/parse/zoho';
 import { layoutOf, parseBooks } from '../src/engine/parse/flowbooks';
 
@@ -341,8 +341,8 @@ console.log('zoho ok');
     ['03-04-2025', 'X/1', 'Beta', GSTIN, 100, 9, 9, 0],
     ['', '', '', '', 131600, 2844, 2844, 0],
   ];
-  const map = { date: 0, no: 1, party: 2, gstin: 3, taxable: 4, cgst: 5, sgst: 6, igst: 7 };
-  const n = normalise('purchases', rows, 0, map as any, dflt, '2025-26');
+  const map: Mapping = { date: 0, no: 1, party: 2, gstin: 3, taxable: 4, cgst: 5, sgst: 6, igst: 7 };
+  const n = normalise('purchases', rows, 0, map, dflt, '2025-26');
   assert.equal(n.rows.length, 2, 'blank-number row kept, totals line (no date/party) not');
   assert.equal(n.stats.noNumber, 1);
 }
