@@ -89,6 +89,7 @@ export function zohoPrepare(rows: any[][], header: number): ZohoPrep | null {
     if (kind === 'expense') taxable = r2(taxable - n(g(r, c.taxAmt)));
     // invoice no.: the supplier's number; for an expense Zoho's own entry number when it has none; non-GST expenses are left out
     let no = '';
+    // a bill saved without a Bill Number stays blank here: the register reader numbers it from its date and supplier
     if (kind === 'bill') no = String(g(r, idx('bill number')) ?? '').trim();
     else if (!(treat === 'out_of_scope' && !regular && !rc)) no = String(g(r, c.ref) || g(r, c.entry) || '').trim();
     // reverse-charge tax has no amount column in Zoho: rate × value, CGST + SGST within the state, else IGST

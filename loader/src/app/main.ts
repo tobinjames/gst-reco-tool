@@ -1342,7 +1342,7 @@ function renderRegisters() {
         i === 0 && typeof v === 'number'
           ? new Date(Date.UTC(1899, 11, 30) + v * 86400000).toISOString().slice(0, 10).split('-').reverse().join('-')
           : (v ?? '');
-      prevHtml = `<p style="margin:6px 0">${n.stats.lines} lines → ${n.stats.docs} documents${n.stats.credit ? ` · ${n.stats.credit} credit / debit-note lines (taken as reductions)` : ''}${n.stats.dateFmt === 'mdy' ? ' · <b>dates read as month/day/year</b> (some days are above 12 in the second place)' : ''}${n.stats.skipped ? ` · ${n.stats.skipped} rows skipped (no number / no amount / totals)` : ''}
+      prevHtml = `<p style="margin:6px 0">${n.stats.lines} lines → ${n.stats.docs} documents${n.stats.credit ? ` · ${n.stats.credit} credit / debit-note lines (taken as reductions)` : ''}${n.stats.dateFmt === 'mdy' ? ' · <b>dates read as month/day/year</b> (some days are above 12 in the second place)' : ''}${n.stats.skipped ? ` · ${n.stats.skipped} rows skipped (no number / no amount / totals)` : ''}${n.stats.noNumber ? ` · <b>${n.stats.noNumber} line(s) have no invoice no.</b>: kept, numbered "NO-NUMBER date party" (matching to 2B will go by party, date and amount)` : ''}
         ${n.stats.grossOff ? ` · <span class="warn-error">${n.stats.grossOff} documents where taxable + tax (+ round off) ≠ gross total, e.g. ${n.stats.grossOffEg.map(esc).join(', ')}: a ledger column is probably missing or mapped twice</span>` : ''}
         ${n.stats.badDates ? ` · <span class="warn-error">${n.stats.badDates} unreadable dates</span>` : ''}${n.stats.outsideFy ? ` · <span class="warn-warn">${n.stats.outsideFy} lines dated outside FY ${esc($('fy').value)}</span>` : ''}</p>
         <p class="muted" style="margin:4px 0">Totals: ${(st.kind === 'sales'
