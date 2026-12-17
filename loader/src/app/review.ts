@@ -230,6 +230,8 @@ export class Review {
   private view: View = 'invoices';
   private f: Record<Side, Filters> = { purchases: newFilters(), sales: newFilters() };
   private sel = new Set<string>();
+  /** documents just separated by Unmatch: their rows stay in the list whatever the filters say (a status, month or match-rule filter would otherwise hide them) until a filter is changed */
+  private reveal = new Set<string>();
   /** suppliers ticked in the Suppliers view (GSTIN, or name when there is none) */
   private selSup = new Set<string>();
   private gstin = '';
@@ -292,6 +294,7 @@ export class Review {
       this.sig = sig;
       this.decisions = {};
       this.history = [];
+      this.reveal.clear();
       this.sel.clear();
       this.selSup.clear();
     }
@@ -357,6 +360,7 @@ export class Review {
     const from = isoToDay(f.from),
       to = isoToDay(f.to);
     let l = (this.items[this.side] || []).filter(x => {
+      if (this.reveal.size && [...x.bIds, ...x.rIds].some(id => this.reveal.has(id))) return true;
       if (f.groups.size && !f.groups.has(x.group)) return false;
       if (f.basis && (f.basis === '(none)' ? x.basis : x.basis !== f.basis)) return false;
       if (f.period && x.period !== f.period) return false;
@@ -517,6 +521,7 @@ export class Review {
     this.push(`Matched ${b.map(x => x.bno).join(' + ')} with ${r.map(x => x.rno).join(' + ')} (${code})`);
     const g = { b: new Set(b.flatMap(x => x.bIds)), r: new Set(r.flatMap(x => x.rIds)) };
     this.d().manual.set(code, g);
+    this.reveal.clear();
     this.sel.clear();
     this.refresh(0);
   }
@@ -534,6 +539,8 @@ export class Review {
       if (x.code && x.code !== 'X' && x.code !== 'RCM' && d.manual.has(x.code)) d.manual.delete(x.code);
       else [...x.bIds, ...x.rIds].forEach(id => d.keepApart.add(id));
     }
+    // the separated documents are listed again as "in books only" / "in 2B only", even under a filter that left them out
+    this.reveal = new Set(m.flatMap(x => [...x.bIds, ...x.rIds]));
     this.sel.clear();
     this.refresh(0);
   }
@@ -692,6 +699,7 @@ export class Review {
     if (!h) return;
     this.decisions[h.side] = h.prev;
     this.history.splice(i);
+    this.reveal.clear();
     this.sel.clear();
     this.refresh(0);
   }
@@ -1169,6 +1177,7 @@ export class Review {
           const g = el.dataset.kpi;
           const only = f.groups.size === 1 && f.groups.has(g);
           f.groups = only ? new Set() : new Set(g === 'matched' ? ['matched', 'other', 'manual'] : [g]);
+          this.reveal.clear();
           this.view = 'invoices';
           this.draw();
         }),
@@ -1178,6 +1187,7 @@ export class Review {
         (el.onclick = () => {
           const g = el.dataset.grp;
           f.groups.has(g) ? f.groups.delete(g) : f.groups.add(g);
+          this.reveal.clear();
           this.limit = 300;
           this.draw();
         }),
@@ -1185,6 +1195,7 @@ export class Review {
     q('[data-f]').forEach(el => {
       const k = el.dataset.f;
       const apply = () => {
+        this.reveal.clear();
         (f as any)[k] = el.type === 'checkbox' ? el.checked : k === 'minDiff' ? Math.max(0, +el.value || 0) : el.value;
         this.limit = 300;
         this.draw();
@@ -1209,6 +1220,7 @@ export class Review {
     if (clear)
       clear.onclick = () => {
         this.f[this.side] = newFilters();
+        this.reveal.clear();
         this.draw();
       };
     q('th[data-sort]').forEach(
