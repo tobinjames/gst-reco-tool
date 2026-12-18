@@ -370,19 +370,57 @@ export function contraOf(name: string, group: string): Contra {
   return 'party';
 }
 
-/** accounts in the loaded books with their totals, GST-looking ones first */
+/** voucher types by what they usually are: sales side (sales, receipts, credit notes), purchase side (purchases, bills, payments, expenses), the rest */
+const SALES_VT = /\b(sales?|receipt|export|proforma|credit note)\b/i;
+const PURCH_VT = /\b(purchase|bill|payment|expense)s?\b/i;
+/** accounts in the loaded books with their totals, GST-looking ones first; `pur` / `sal` = lines on purchase-side / sales-side voucher types */
 export function accountsOf(files: BookFile[]) {
-  const m = new Map<string, { name: string; lines: number; dr: number; cr: number; files: Set<string>; gst: boolean }>();
+  const m = new Map<
+    string,
+    { name: string; lines: number; dr: number; cr: number; files: Set<string>; gst: boolean; pur: number; sal: number }
+  >();
   for (const f of files)
     for (const l of f.lines) {
       const k = l.account;
       let a = m.get(k);
-      if (!a) m.set(k, (a = { name: k, lines: 0, dr: 0, cr: 0, files: new Set(), gst: isGstName(k) || f.format === 'ledger' }));
+      if (!a)
+        m.set(
+          k,
+          (a = { name: k, lines: 0, dr: 0, cr: 0, files: new Set(), gst: isGstName(k) || f.format === 'ledger', pur: 0, sal: 0 }),
+        );
       a.lines++;
       a.dr = r2(a.dr + l.dr);
       a.cr = r2(a.cr + l.cr);
       a.files.add(f.name);
+      if (SALES_VT.test(l.vchType || '')) a.sal++;
+      else if (PURCH_VT.test(l.vchType || '')) a.pur++;
     }
   return [...m.values()].sort((a, b) => +b.gst - +a.gst || a.name.localeCompare(b.name));
+}
+/** the name itself says which side (input / output / payable…): the behaviour of the account is not needed */
+const NAME_SAYS_SIDE =
+  /\b(input|itc|credit|output|rcm|reverse charge|payable|liability|refund|interest|penalty|late fee)\b|rec[ei]{1,2}vable|cash ledger/i;
+/**
+ * The suggested type of a GST account from its name AND how it is used: a rate-wise ledger (CGST 18%) that is mostly debited on purchase-side
+ * vouchers is input tax; one on sales-side vouchers (and hardly ever on purchases) is output tax; a mixed one is flagged `unsure` (the type stays Output).
+ */
+export function guessByUse(a: { name: string; lines: number; dr: number; cr: number; pur?: number; sal?: number }): AccGuess & {
+  unsure?: string;
+} {
+  const g = guessAccount(a.name);
+  if (!g.head || g.head === 'ALL' || NAME_SAYS_SIDE.test(a.name) || a.lines < 1 || a.pur === undefined) return g;
+  const tot = a.dr + a.cr;
+  if (tot < 1) return g;
+  const drShare = a.dr / tot;
+  const pur = a.pur / a.lines,
+    sal = (a.sal ?? 0) / a.lines;
+  if (drShare >= 0.85 && pur >= 0.5) return { type: 'input', head: g.head };
+  // on sales vouchers and (almost) never on purchases: output tax, whatever else (set-off journals) debits it
+  if (sal >= 0.5 && pur < 0.1) return { type: 'output', head: g.head };
+  const n = (x: number) => x.toLocaleString('en-IN', { maximumFractionDigits: 0 });
+  return {
+    ...g,
+    unsure: `Not sure: ${a.pur} lines on purchase vouchers, ${a.sal ?? 0} on sales vouchers, ${a.lines - a.pur - (a.sal ?? 0)} on others; debit ${n(a.dr)}, credit ${n(a.cr)}`,
+  };
 }
 export type { BookLine };

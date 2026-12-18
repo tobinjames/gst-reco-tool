@@ -272,6 +272,11 @@ function glVmBase(src: GlSource, mode: 'purchase' | 'sales', opts: { cls?: Recor
           strong: true,
           ok: r2(p.dumpInput - leftTotal) === invTax,
         },
+        {
+          label: 'of which ITC reversed on debit notes (purchase returns)',
+          value: sumTax(v => v.outcome === 'debit'),
+          note: 'taxable value and GST are negative: books ITC is shown net of returns',
+        },
         { label: 'of which blocked credit (17(5)): marked not claimable', value: sumTax(v => v.blocked && made(v)) },
         { label: 'of which reverse charge (not in 2B)', value: sumTax(v => v.rcm && made(v)) },
         { label: 'Invoices with no supplier GSTIN (matched to 2B by name)', value: String(p.noGstin) },
