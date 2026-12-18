@@ -6,7 +6,7 @@ import assert from 'assert/strict';
 import { accountsOf, guessByUse, parseBooks } from '../src/engine/parse/flowbooks';
 import { GlCtl, effectiveAccMap, purchasesFromGl, typeUse } from '../src/engine/books/glpurchases';
 import { isQrmp, isQuarterEnd } from '../src/engine/purchases/qrmp';
-import { NOT_A_SUPPLIER, isStrong, supplierSuggestions } from '../src/engine/purchases/suppliers';
+import { NOT_A_SUPPLIER, Supplier2B, isStrong, supplierSuggestions } from '../src/engine/purchases/suppliers';
 
 const H = ['voucher_id', 'vch_type', 'date', 'vouchernumber', 'partyname', 'gl_account', 'amount', 'narration'];
 // Tally: debit negative, credit positive
@@ -104,8 +104,7 @@ assert.ok(isStrong({ score: 0.8, invHits: 1, multi: false }));
 assert.ok(!isStrong({ score: 0.11, invHits: 1, multi: false }), 'invoice no. alone is not enough');
 assert.ok(!isStrong({ score: 0.95, invHits: 0, multi: false }), 'the name alone is not enough');
 assert.ok(!isStrong({ score: 0.9, invHits: 2, multi: true }), 'two GSTINs under the name');
-const sup = (gstin: string, name: string, nos: string[]) =>
-  [gstin, { gstin, name, nos: new Set(nos), docs: nos.length } as any] as const;
+const sup = (gstin: string, name: string, nos: string[]): [string, Supplier2B] => [gstin, { gstin, name, nos: new Set(nos) }];
 const sug = supplierSuggestions(
   [
     ['', 'A1', 'Debtor Control Account', '', 'B2B', '', '', '', '', '', '', '', '', 0, 0, 100, 0],
@@ -117,7 +116,7 @@ const sug = supplierSuggestions(
     sup('33AAACB1111A1Z2', 'Bajaj Finance Limited', ['B2']),
     sup('32AAACG2222A1Z1', 'Gamma Traders', ['C1']),
     sup('32AAACR3333A1Z1', 'REALME', ['A1']),
-  ]) as any,
+  ]),
 );
 assert.ok(!sug.some(s => /control/i.test(s.name)), 'a control account is never offered');
 const baj = sug.find(s => /bajaj/i.test(s.name))!;
