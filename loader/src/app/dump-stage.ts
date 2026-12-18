@@ -38,6 +38,8 @@ export interface DumpDeps {
     type: AccType;
     head: AccHead | '';
     confirmed?: boolean;
+    /** a mixed account: the tool does not know whether it is input or output tax (text shows the counts) */
+    unsure?: string;
   }[];
   setAccount: (name: string, patch: { type?: AccType; head?: AccHead | '' }) => void;
   confirmAccounts: (names: string[]) => void;
@@ -154,7 +156,8 @@ export class DumpStage {
   // ---------------------------------------------------------------- C: GST accounts (type and tax head of each books GST account)
   private accountsHtml() {
     const rows = this.d.accounts();
-    const unconf = rows.filter(a => !a.confirmed && a.type !== 'ignore');
+    const unconf = rows.filter(a => !a.confirmed && a.type !== 'ignore' && !a.unsure);
+    const unsure = rows.filter(a => !a.confirmed && a.type !== 'ignore' && a.unsure);
     const fmt = (v: number) => (v ? inr(v) : '–');
     const opt = (v: string, l: string, cur: string) =>
       `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`;
@@ -164,11 +167,11 @@ export class DumpStage {
         return `<tr><td><b>${esc(a.name)}</b></td><td class="r">${a.lines}</td><td class="r">${fmt(a.dr)}</td><td class="r">${fmt(a.cr)}</td>
         <td><select data-acct="${esc(a.name)}">${(Object.keys(ACC_TYPE_LABEL) as AccType[]).map(t => opt(t, ACC_TYPE_LABEL[t], a.type)).join('')}</select></td>
         <td><select data-acch="${esc(a.name)}" ${a.type === 'ignore' ? 'disabled' : ''}>${opt('', '— pick —', a.head)}${HEADS.map(h => opt(h, `${h} (${HEAD_LABEL[h]})`, a.head)).join('')}${opt('ALL', 'Not split by head', a.head)}</select>${needHead ? '<div class="warn-error" style="font-size:12px">pick the tax head</div>' : ''}</td>
-        <td>${a.type === 'ignore' ? '<span class="pill grey">Not GST</span>' : a.confirmed ? '<span class="pill ok">Confirmed</span>' : '<span class="pill warn">Suggested</span>'}</td></tr>`;
+        <td>${a.type === 'ignore' ? '<span class="pill grey">Not GST</span>' : a.confirmed ? '<span class="pill ok">Confirmed</span>' : a.unsure ? `<span class="pill bad">Not sure</span><div class="muted" style="font-size:12px">${esc(a.unsure)}. Pick what it is.</div>` : '<span class="pill warn">Suggested</span>'}</td></tr>`;
       })
       .join('');
     return `<p class="muted">What each GST account of the books is (input tax, output tax, cash, interest…) and its tax head. The tool suggests them from the names; change any that is wrong. Rate-wise ledgers (Output CGST 6%, 9%) are added up under their tax head. This is the same set-up GST ledger flow uses.</p>
-      <p>${unconf.length ? `<b>${unconf.length}</b> account(s) are still only suggested. <button type="button" class="small" data-accall>Confirm all ${unconf.length} as shown</button>` : 'All accounts confirmed.'}</p>
+      <p>${unconf.length ? `<b>${unconf.length}</b> account(s) are still only suggested. <button type="button" class="small" data-accall>Confirm all ${unconf.length} as shown</button>` : unsure.length ? '' : 'All accounts confirmed.'}${unsure.length ? ` <b>${unsure.length}</b> account(s) are used both ways (debited on purchases, credited on sales): say for each whether it is input or output tax. "Confirm all" leaves them out.` : ''}</p>
       <div class="tablewrap"><table class="fl"><tr><th>Account</th><th class="r">Lines</th><th class="r">Debit</th><th class="r">Credit</th><th>What it is</th><th>Tax head</th><th></th></tr>${body || '<tr><td colspan="7" class="muted">No GST accounts found in the books.</td></tr>'}</table></div>`;
   }
   private bindAccounts() {
@@ -195,7 +198,7 @@ export class DumpStage {
         this.d.confirmAccounts(
           this.d
             .accounts()
-            .filter(a => !a.confirmed && a.type !== 'ignore')
+            .filter(a => !a.confirmed && a.type !== 'ignore' && !a.unsure)
             .map(a => a.name),
         ),
       ),

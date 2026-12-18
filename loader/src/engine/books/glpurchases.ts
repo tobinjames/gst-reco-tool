@@ -3,7 +3,7 @@
 // the supplier is the party ledger on the other side, the tax is the input-GST lines, the taxable value is the rest of the debit side.
 // An optional ledger master (ledger, group, GSTIN) says which ledgers are suppliers and gives their GSTIN.
 import { AccHead, AccType, BookFile, BookLine, Head } from '../ledgers/types';
-import { accountsOf, contraOf, guessAccount, headOfName, isGstName } from '../parse/flowbooks';
+import { accountsOf, contraOf, guessAccount, guessByUse, headOfName, isGstName } from '../parse/flowbooks';
 import { alnumKey, r2, GSTIN_RE } from '../../lib/util';
 import { DocKind, isOutputTax, kindOf, mirrorLines, sideOf } from './moves';
 
@@ -22,15 +22,18 @@ export interface GlPurchases {
   /** every voucher that has input GST, with what became of it (also the skipped ones) */
   list: GlVoucher[];
   ledgers: GlLedger[];
-  types: { type: string; vouchers: number; withGst: number; out: boolean }[];
+  types: { type: string; vouchers: number; withGst: number; out: boolean; ret: boolean }[];
   /** net input GST of all vouchers with input GST in the dump (before anything is skipped) */
   dumpInput: number;
+  /** Purchase / bill vouchers that post to a GST-looking ledger (whatever its role): to warn when no invoice could be built */
+  purchaseGstVouchers: number;
 }
 
 /** vouchers that never carry purchase ITC */
 const NOT_PURCHASE = /\b(sales?|receipt|export|proforma|credit note|invoice - sales)\b/i;
 /** ledger names that are not suppliers (tax, salary, TDS, refund accounts) when no ledger master says otherwise */
-const NOT_SUPPLIER_NAME = /\b(salary|salaries|wages|payable|receivables?|refund|tds|tcs|provision|accrued|prepaid|suspense)\b/i;
+const NOT_SUPPLIER_NAME =
+  /\b(salary|salaries|wages|payable|receivables?|refund|round(?:ing)?[ -]?off|tds|tcs|provision|accrued|prepaid|suspense)\b/i;
 const SUPPLIER_GROUP = /creditor|supplier|vendor|payable|sundry|accounts_payable/i;
 const NOT_SUPPLIER_GROUP = /bank|cash|salary|salaries|staff|employee|loan|capital|duties|tax|tds|provision/i;
 
@@ -47,7 +50,10 @@ export function effectiveAccMap(files: BookFile[], saved: AccMap = {}): AccMap {
   for (const a of accountsOf(files.filter(f => f.format !== 'ledger'))) {
     const s = saved[a.name];
     if (s) out[a.name] = s;
-    else if (a.gst) out[a.name] = guessAccount(a.name);
+    else if (a.gst) {
+      const { type, head } = guessByUse(a);
+      out[a.name] = { type, head };
+    }
   }
   return out;
 }
@@ -73,8 +79,8 @@ export type VDecision = 'include' | 'exclude' | 'rcm' | 'blocked' | { supplier: 
 export interface GlCtl {
   /** ledger name → role chosen by the user */
   roles?: Record<string, PurRole>;
-  /** voucher type → whether it can create an invoice (default: sales-type vouchers out, the rest in) */
-  types?: Record<string, 'in' | 'out'>;
+  /** voucher type → whether it can create an invoice (default: sales-type vouchers out, debit notes 'return', the rest in); 'return' = a purchase return: GST on any GST ledger is ITC reversed */
+  types?: Record<string, 'in' | 'out' | 'return'>;
   /** voucher key (type|no|date) → decision for one voucher */
   vouchers?: Record<string, VDecision>;
   /** only vouchers dated from..to (dd-mm-yyyy) become invoices; the rest are listed as outside the period */
@@ -124,6 +130,12 @@ export interface GlLedger {
 export type GlRole = PurRole | 'input' | 'rcm' | 'gst' | 'unmapped';
 
 const SALES_TYPE_DEFAULT = (t: string) => NOT_PURCHASE.test(t);
+/** voucher types that are purchase returns by default: their GST reverses ITC whichever GST ledger it is posted to */
+const RETURN_TYPE_DEFAULT = (t: string) => /\b(debit note|purchase return)s?\b/i.test(t) && !NOT_PURCHASE.test(t);
+export type TypeUse = 'in' | 'out' | 'return';
+/** what a voucher type does: the user's choice, else the default from its name */
+export const typeUse = (ctl: GlCtl, t: string): TypeUse =>
+  ctl.types?.[t] || (SALES_TYPE_DEFAULT(t) ? 'out' : RETURN_TYPE_DEFAULT(t) ? 'return' : 'in');
 const ASSET_GROUP = /fixed asset|capital|plant|machinery|vehicle/i;
 const ASSET_NAME =
   /\b(motor (car|vehicle)|vehicles?|machinery|plant|computers?|laptops?|furniture|equipment|air condition|building)\b/i;
@@ -139,11 +151,28 @@ export function purchasesFromGl(
 ): GlPurchases {
   const am: AccMap = { ...(accMap ?? effectiveAccMap(files)) };
   const inputs = inputHeads(am);
-  const isInput = (name: string): Head | null => inputs.get(name) ?? null;
+  // a purchase return (Debit Note type, or a voucher the user made a debit note): GST on any input or output tax ledger reverses ITC
+  let retMode = false;
+  const reversalHead = (name: string): Head | null => {
+    const a = am[name] ?? (isGstName(name) ? guessAccount(name) : undefined);
+    if (!a || (a.type !== 'input' && a.type !== 'output')) return null;
+    return (a.head && a.head !== 'ALL' ? a.head : headOfName(name)) as Head | null;
+  };
+  const isInput = (name: string): Head | null => inputs.get(name) ?? (retMode ? reversalHead(name) : null);
   const rcmAcc = (name: string) => am[name]?.type === 'rcm_payable';
   const mm = ledgerMasterMap(master);
   const roles = ctl.roles ?? {};
-  const out: GlPurchases = { rows: [], nonInvoice: [], noGstin: 0, vouchers: 0, list: [], ledgers: [], types: [], dumpInput: 0 };
+  const out: GlPurchases = {
+    rows: [],
+    nonInvoice: [],
+    noGstin: 0,
+    vouchers: 0,
+    list: [],
+    ledgers: [],
+    types: [],
+    dumpInput: 0,
+    purchaseGstVouchers: 0,
+  };
   const byV = new Map<string, BookLine[]>();
   for (const f of files) {
     if (f.format === 'ledger') continue; // a single-ledger export has no other side
@@ -214,6 +243,11 @@ export function purchasesFromGl(
     const ts =
       typeStat.get(l0.vchType) || typeStat.set(l0.vchType, { type: l0.vchType, vouchers: 0, withGst: 0 }).get(l0.vchType)!;
     ts.vouchers++;
+    const key = voucherKey(l0);
+    const dec = ctl.vouchers?.[key];
+    const kind = kindOf(dec);
+    retMode = typeUse(ctl, l0.vchType) === 'return' || kind === 'debit_note';
+    const viaOutput = retMode && !ls.some(l => inputs.has(l.account));
     const gst = ls.filter(l => isInput(l.account));
     const net0 = r2(gst.reduce((a, l) => a + l.dr - l.cr, 0));
     for (const l of ls) {
@@ -246,11 +280,11 @@ export function purchasesFromGl(
         if (!g.gstAccount) g.gst = r2(g.gst + net0);
       }
     }
+    if (/\b(purchase|bill)s?\b/i.test(l0.vchType) && ls.some(l => isGstName(l.account) || am[l.account]))
+      out.purchaseGstVouchers++;
     if (!gst.length) continue;
     ts.withGst++;
     out.dumpInput = r2(out.dumpInput + net0);
-    const key = voucherKey(l0);
-    const dec = ctl.vouchers?.[key];
     const tax: Record<Head, number> = { IGST: 0, CGST: 0, SGST: 0, CESS: 0 };
     for (const l of gst) tax[isInput(l.account) as Head] = r2(tax[isInput(l.account) as Head] + l.dr - l.cr);
     const net = r2(tax.IGST + tax.CGST + tax.SGST + tax.CESS);
@@ -276,7 +310,6 @@ export function purchasesFromGl(
       v.outcome = outcome;
       v.reason = reason;
     };
-    const kind = kindOf(dec);
     if (dec === 'exclude' || kind === 'exclude') {
       skip('Excluded by you');
       continue;
@@ -285,7 +318,7 @@ export function purchasesFromGl(
       skip('Moved to the sales register by you');
       continue;
     }
-    const typeOut = ctl.types?.[l0.vchType] ? ctl.types[l0.vchType] === 'out' : SALES_TYPE_DEFAULT(l0.vchType);
+    const typeOut = typeUse(ctl, l0.vchType) === 'out';
     if (typeOut && !dec) {
       skip(`Voucher type "${l0.vchType}" is not used for purchases`);
       continue;
@@ -401,13 +434,16 @@ export function purchasesFromGl(
           ? 'Blocked credit (17(5)): not claimable'
           : sign * fl > 0
             ? 'Purchase invoice'
-            : 'Debit note';
+            : viaOutput
+              ? 'Debit note (purchase return)'
+              : 'Debit note';
     if (confirmed && (several || (!picked && !cand))) v.reason += ' (confirmed by you)';
   }
   out.ledgers = [...ledgers.values()].sort((a, b) => Math.abs(b.gst) - Math.abs(a.gst) || b.vouchers - a.vouchers);
   out.types = [...typeStat.values()].map(t => ({
     ...t,
-    out: ctl.types?.[t.type] ? ctl.types[t.type] === 'out' : SALES_TYPE_DEFAULT(t.type),
+    out: typeUse(ctl, t.type) === 'out',
+    ret: typeUse(ctl, t.type) === 'return',
   }));
   return out;
 }

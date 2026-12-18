@@ -26,6 +26,7 @@ import {
   MANUAL_FIELDS,
   accountsOf,
   guessAccount,
+  guessByUse,
   isGstName,
   layoutOf,
   manualLayoutOf,
@@ -173,7 +174,7 @@ export class FlowTab {
     const accs = accountsOf(books);
     for (const a of accs)
       if (!this.acc[a.name] && a.gst) {
-        const g = guessAccount(a.name);
+        const g = guessByUse(a);
         this.acc[a.name] = {
           type: isGstName(a.name) || books.some(b => b.format === 'ledger' && b.ledger === a.name) ? g.type : 'ignore',
           head: g.head,
@@ -194,6 +195,8 @@ export class FlowTab {
         dr: a.dr,
         cr: a.cr,
         ...(this.acc[a.name] ?? { type: 'ignore' as AccType, head: '' as AccHead | '' }),
+        // a mixed account (debited on purchases and credited on sales) is not guessed: the user has to say what it is
+        unsure: this.acc[a.name]?.confirmed ? undefined : guessByUse(a).unsure,
       }));
   }
   /** set the type and/or head of a books account (logged like the old accounts screen did) */

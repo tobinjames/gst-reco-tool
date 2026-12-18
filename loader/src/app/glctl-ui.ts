@@ -37,6 +37,8 @@ export interface VmType {
   vouchers: number;
   withGst: number;
   out: boolean;
+  /** a purchase return (debit note): GST on any GST ledger reverses ITC */
+  ret?: boolean;
 }
 export interface Vm {
   /** "purchase" / "sales" for the wording */
@@ -70,7 +72,7 @@ export interface Vm {
 }
 export interface Api {
   setRole(names: string[], role: string | null): void;
-  setType(type: string, use: 'in' | 'out' | null): void;
+  setType(type: string, use: 'in' | 'out' | 'return' | null): void;
   setVoucher(keys: string[], decision: string | { supplier: string } | { as: string } | null): void;
   /** the period filter, dd-mm-yyyy; '' = none */
   period: { from: string; to: string };
@@ -242,10 +244,10 @@ export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api, 
     const rows = vm.types
       .map(
         t => `<tr><td>${esc(t.type)}</td><td class="gln">${t.vouchers}</td><td class="gln">${t.withGst}</td>
-        <td><select class="small" data-ltype="${esc(t.type)}"><option value="in" ${t.out ? '' : 'selected'}>Can make ${vm.doc}s</option><option value="out" ${t.out ? 'selected' : ''}>Exclude</option></select></td></tr>`,
+        <td><select class="small" data-ltype="${esc(t.type)}"><option value="in" ${t.out || t.ret ? '' : 'selected'}>Can make ${vm.doc}s</option>${vm.noun === 'sales' ? '' : `<option value="return" ${t.ret ? 'selected' : ''}>Purchase return: GST on any GST ledger reverses ITC (debit note)</option>`}<option value="out" ${t.out ? 'selected' : ''}>Exclude</option></select></td></tr>`,
       )
       .join('');
-    return `<div class="muted">The voucher types found in the dump. A voucher of an excluded type never becomes a ${vm.doc} (you can still bring one voucher in from the vouchers list).</div>
+    return `<div class="muted">The voucher types found in the dump. A purchase return (Debit Note by default) turns the GST on any GST ledger, input or output, into ITC reversed. A voucher of an excluded type never becomes a ${vm.doc} (you can still bring one voucher in from the vouchers list).</div>
       <table class="glt"><tr><th>Voucher type</th><th class="gln">Vouchers</th><th class="gln">With ${vm.noun === 'sales' ? 'output' : 'input'} GST</th><th>Use</th></tr>${rows}</table>
       <div class="gl-bar"><b>Only vouchers dated</b> from <input data-pfrom value="${esc(api.period.from)}" placeholder="dd-mm-yyyy" size="10"> to <input data-pto value="${esc(api.period.to)}" placeholder="dd-mm-yyyy" size="10"> <button class="small" data-pset>Set</button>
       <span class="muted">Empty = every date in the dump. Vouchers outside are listed as "outside the period".</span></div>`;
@@ -518,7 +520,7 @@ export function mountGlControl(host: HTMLElement, id: string, vm: Vm, api: Api, 
     );
     // voucher types, period
     on('[data-ltype]', 'change', (_, el) =>
-      api.setType((el as HTMLSelectElement).dataset.ltype!, (el as HTMLSelectElement).value as 'in' | 'out'),
+      api.setType((el as HTMLSelectElement).dataset.ltype!, (el as HTMLSelectElement).value as 'in' | 'out' | 'return'),
     );
     on('[data-pset]', 'click', () =>
       api.setPeriod(one<HTMLInputElement>('[data-pfrom]')!.value.trim(), one<HTMLInputElement>('[data-pto]')!.value.trim()),

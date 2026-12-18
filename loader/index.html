@@ -4033,6 +4033,20 @@
           <label>GSTIN<input id="gstin" placeholder="detected from files" /></label>
           <label style="flex: 1">Legal name<input id="legal" placeholder="detected from GSTR-3B" style="width: 100%" /></label>
         </div>
+        <label
+          style="
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            text-transform: none;
+            letter-spacing: 0;
+            font-weight: 300;
+            margin-top: 8px;
+          "
+        >
+          <input type="checkbox" id="qrmp" style="min-width: 0" /> Quarterly filer (QRMP): GSTR-2B is expected for the quarter-end
+          months only (Jun, Sep, Dec, Mar). Switched on by itself when only those months are loaded.
+        </label>
       </section>
       <section class="card" id="c-dump" data-tabs="itc flow revenue">
         <h2><span class="num">3</span> Ledger dump</h2>
