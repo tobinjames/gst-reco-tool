@@ -16,7 +16,7 @@ import {
 } from '../../engine/ledgers/section';
 import { monthsOf, type BookFile, type PortalLedger } from '../../engine/ledgers/types';
 import type { ThreeB } from '../../engine/parse/gstr3b';
-import { accountsOf, guessAccount, isGstName } from '../../engine/parse/flowbooks';
+import { accountsOf, guessByUse, isGstName } from '../../engine/parse/flowbooks';
 import type { Need } from '../../types/section';
 
 export interface LedgersParsed {
@@ -57,7 +57,7 @@ export const ledgersSection: Section<LedgersInputs, LedgersResult> = {
     const accMap: Record<string, AccMapEntry> = {};
     for (const a of accountsOf(p.books)) {
       if (!a.gst) continue;
-      const g = guessAccount(a.name);
+      const g = guessByUse(a);
       const isLedger = p.books.some(b => b.format === 'ledger' && b.ledger === a.name);
       if (isGstName(a.name) || isLedger) accMap[a.name] = { type: g.type, head: g.head } as AccMapEntry;
     }
