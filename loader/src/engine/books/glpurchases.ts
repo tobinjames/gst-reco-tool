@@ -313,7 +313,15 @@ export function purchasesFromGl(
     v.candidates = [...new Set(cands.filter(x => x.rank >= 2).map(x => x.l.account))];
     const named = l0.party && !isInput(l0.party) && !isGstName(l0.party) && !NOT_SUPPLIER_NAME.test(l0.party) ? l0.party : '';
     const picked = dec && typeof dec === 'object' && 'supplier' in dec ? dec.supplier : '';
-    const supplier = picked || cand?.l.account || named;
+    // "Make it an invoice" (or a purchase type chosen on the registers) is the user's confirmation: a voucher that needed a look is then a plain document
+    const confirmed = dec === 'include' || (!!kind && sideOf(kind) === 'purchase');
+    // a voucher the user confirmed but that names no supplier (a bank payment with several expense ledgers): the party is not
+    // known, so the document is kept under the ledger it was mostly spent on, marked so it can be told apart and matched by hand
+    const spent = others
+      .filter(l => (sign > 0 ? l.dr > 0 : l.cr > 0) && !isGstName(l.account) && !am[l.account])
+      .sort((a, b) => (sign > 0 ? b.dr - a.dr : b.cr - a.cr))[0];
+    const noParty = !picked && !cand?.l.account && !named && confirmed && !!spent;
+    const supplier = picked || cand?.l.account || named || (noParty ? `No supplier: ${spent!.account}` : '');
     if (!supplier) {
       const rcmJournal = others.some(l => rcmAcc(l.account)) || gst.some(l => /\b(rcm|reverse charge)\b/i.test(l.account));
       const taxOnly = others.every(l => isGstName(l.account) || !!am[l.account]);
@@ -381,8 +389,6 @@ export function purchasesFromGl(
     ]);
     const several =
       !picked && v.candidates.length > 1 && !(cand && cand.rank >= 3 && cands.filter(x => x.rank >= 3).length === 1);
-    // "Make it an invoice" (or a type chosen on the registers) is the user's confirmation: a voucher that needed a look is then a plain document
-    const confirmed = dec === 'include' || (!!kind && sideOf(kind) === 'purchase');
     const look = (several || (!picked && !cand)) && !confirmed;
     v.outcome = look ? 'review' : sign * fl > 0 ? 'invoice' : 'debit';
     v.reason = look
