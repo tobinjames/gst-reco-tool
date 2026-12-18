@@ -82,7 +82,7 @@ assert.equal(L2('Office Expenses').gst, 90 + 90 + 360 + 90, 'input GST on the vo
 // voucher types
 assert.deepEqual(
   g.types.find(t => t.type === 'Sales'),
-  { type: 'Sales', vouchers: 1, withGst: 1, out: true },
+  { type: 'Sales', vouchers: 1, withGst: 1, out: true, ret: false },
 );
 
 // the user's choices

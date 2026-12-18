@@ -110,6 +110,8 @@ export interface Candidate {
   name: string;
   score: number;
   invHits: number;
+  /** 2B has more than one GSTIN under this name (two states, say): the name alone does not say which */
+  multi: boolean;
 }
 export interface Suggestion {
   key: string;
@@ -123,13 +125,19 @@ export interface Suggestion {
  * books suppliers without a GSTIN, with 2B candidates.
  * rows: Books_Purchase rows (B no, C name, D GSTIN, N..Q tax). Names that match exactly (normalised, one GSTIN) get `exact`.
  */
+/** ledgers that are never a supplier: control accounts, cash and bank accounts, round off */
+export const NOT_A_SUPPLIER =
+  /control\s*(a\/?c|account)|^(sundry\s+)?(debtors?|creditors?)$|\bround(?:ing)?[ -]?off\b|^(cash|petty cash|cash in hand)\b|\bcash\s*(a\/?c|account|in hand|ledger)\b|\bbank\s*(a\/?c|account)\b/i;
+/** a suggestion the user may confirm in bulk: the name is close (70% or more) AND an invoice number agrees AND 2B has one GSTIN under the name */
+export const isStrong = (c?: { score: number; invHits: number; multi: boolean }) =>
+  !!c && c.invHits > 0 && c.score >= 0.7 && !c.multi;
 export function supplierSuggestions(rows: any[][], sup: Map<string, Supplier2B>, minScore = 0.55): Suggestion[] {
   const by = new Map<string, { name: string; nos: Set<string>; tax: number }>();
   for (const r of rows) {
     if (String(r[3] ?? '').trim()) continue;
     if (/^IMP/.test(String(r[4] ?? ''))) continue;
     const k = nameKey(r[2]);
-    if (!k) continue;
+    if (!k || NOT_A_SUPPLIER.test(String(r[2]))) continue;
     if (!by.has(k)) by.set(k, { name: String(r[2]), nos: new Set(), tax: 0 });
     const e = by.get(k)!;
     e.nos.add(normNo(r[1]));
@@ -142,7 +150,13 @@ export function supplierSuggestions(rows: any[][], sup: Map<string, Supplier2B>,
     const cands = keyed
       .map(s => {
         const invHits = [...e.nos].filter(n => n && s.nos.has(n)).length;
-        return { gstin: s.gstin, name: s.name, score: nameScore(k, s.key), invHits };
+        return {
+          gstin: s.gstin,
+          name: s.name,
+          score: nameScore(k, s.key),
+          invHits,
+          multi: keyed.filter(t => t.key === s.key).length > 1,
+        };
       })
       .filter(c => c.score >= minScore || c.invHits > 0)
       .sort((x, y) => (y.invHits > 0 ? 1 : 0) - (x.invHits > 0 ? 1 : 0) || y.score - x.score || y.invHits - x.invHits)

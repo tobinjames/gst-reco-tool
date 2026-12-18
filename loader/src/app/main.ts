@@ -47,7 +47,8 @@ import { AccMap, GlPurchases, effectiveAccMap, purchasesFromGl } from '../engine
 import { readCtl } from '../engine/books/glshared';
 import { accountsOf, guessAccount } from '../engine/parse/flowbooks';
 import { ACC_TYPE_LABEL, AccType, BookFile } from '../engine/ledgers/types';
-import { applyAliases, nameKey, supplierSuggestions, suppliersFrom2B } from '../engine/purchases/suppliers';
+import { isQrmp, isQuarterEnd } from '../engine/purchases/qrmp';
+import { applyAliases, isStrong, nameKey, supplierSuggestions, suppliersFrom2B } from '../engine/purchases/suppliers';
 import { ReversalsCard } from './reversalsui';
 import { LOADER_VERSION as APP_VERSION } from '../lib/version';
 import {
@@ -490,6 +491,10 @@ const periodsOf = (fy: string) =>
   [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(
     m => String(m).padStart(2, '0') + (m >= 4 ? fy.slice(0, 4) : String(+fy.slice(0, 4) + 1)),
   );
+// QRMP (quarterly) filers: GSTR-2B comes for Jun, Sep, Dec and Mar only. On by the user's tick, or by itself when every 2B month loaded is a quarter end.
+const QRMP_KEY = () => `jjqrmp:${clientGstin() || '-'}`;
+const qrmpManual = () => !!store.get(QRMP_KEY());
+const qrmpOn = (g2: Set<string>, fy: string) => isQrmp(g2, periodsOf(fy), qrmpManual());
 /** periods a file covers (quarterly GSTR-1 covers the 3 months of its quarter) */
 function covered(f: InFile): string[] {
   if (!f.period) return [];
@@ -551,7 +556,9 @@ function renderCoverage() {
     const loaded = ps.filter(p => g2.has(p));
     const first = ps.indexOf(loaded[0]),
       last = ps.indexOf(loaded[loaded.length - 1]);
-    const gaps = loaded.length ? ps.slice(first, last + 1).filter(p => !g2.has(p)) : [];
+    const qrmp = qrmpOn(g2, fy);
+    ($('qrmp') as HTMLInputElement).checked = qrmpManual();
+    const gaps = loaded.length ? ps.slice(first, last + 1).filter(p => !g2.has(p) && (!qrmp || isQuarterEnd(p))) : [];
     const regs = files.filter(f => f.kind === 'Register').length;
     let glNote = '';
     if (!regs && files.some(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger')) {
@@ -563,13 +570,14 @@ function renderCoverage() {
       const g = glPurch;
       if (g)
         glNote = `<div class="gaps"><span class="ok-text">No purchase register: ${g.rows.length} purchase invoices built from the GL dump (${g.vouchers} vouchers with input GST).</span>
+          ${!g.rows.length && g.purchaseGstVouchers ? `<br><span class="warn-error">0 invoices were built, but ${g.purchaseGstVouchers} Purchase voucher(s) post to GST ledgers. Their GST ledgers are probably not set as Input tax: open Ledger dump, C · GST accounts.</span>` : ''}
           ${g.rows.length && g.noGstin ? `<br><span class="warn-warn">${g.noGstin} of them have no supplier GSTIN: add the Tally ledger master (ledger, group, GSTIN) to match by GSTIN. Until then they are matched to 2B by supplier name.</span>` : ''}
           ${g.nonInvoice.length ? `<br><span class="warn-warn">${g.nonInvoice.length} voucher(s) with input GST have no supplier (tax set-off, refunds, adjustments between GST ledgers) and are left out (net ${inr(Math.abs(g.nonInvoice.reduce((a, x) => a + x.tax, 0)))} tax).</span>` : ''}
           <br><span class="muted">The GL has no supplier invoice number, so the voucher number is used: matching goes by supplier, amount and date.</span><br><button type="button" class="small" data-godump>Check how the dump is read: open the Ledger dump step</button></div>`;
     }
     el.innerHTML = `<table class="cov"><tr><th class="cvl">Return</th>${MONTHS.map(m => `<th class="cvh">${m}</th>`).join('')}</tr>
-      <tr><th class="cvl">GSTR-2B<span>${fy}</span></th>${ps.map((p, i) => (g2.has(p) ? `<td class="cv ok">✓</td>` : i > first && i < last ? `<td class="cv miss">✕</td>` : `<td class="cv na">·</td>`)).join('')}</tr></table>
-      <div class="gaps">${!loaded.length ? '<span class="warn-error">Add the GSTR-2B JSON for the month(s) you are reconciling.</span>' : gaps.length ? `<span class="warn-error">Gap in 2B months:</span> ${gaps.map(p => MONTHS[ps.indexOf(p)]).join(', ')}` : `<span class="ok-text">2B loaded for ${loaded.map(p => MONTHS[ps.indexOf(p)]).join(', ')}.</span>`}
+      <tr><th class="cvl">GSTR-2B<span>${fy}</span></th>${ps.map((p, i) => (g2.has(p) ? `<td class="cv ok">✓</td>` : i > first && i < last && (!qrmp || isQuarterEnd(p)) ? `<td class="cv miss">✕</td>` : `<td class="cv na">·</td>`)).join('')}</tr></table>
+      <div class="gaps">${!loaded.length ? '<span class="warn-error">Add the GSTR-2B JSON for the month(s) you are reconciling.</span>' : gaps.length ? `<span class="warn-error">Gap in 2B months:</span> ${gaps.map(p => MONTHS[ps.indexOf(p)]).join(', ')}` : `<span class="ok-text">2B loaded for ${loaded.map(p => MONTHS[ps.indexOf(p)]).join(', ')}.</span>`}${qrmp ? ' <span class="muted">Quarterly (QRMP) filer: only quarter-end months are expected.</span>' : ''}
       ${regs || glNote ? '' : ' · <span class="warn-error">Add the purchase register, or the GL dump.</span>'}</div>${glNote}${othHtml}`;
     el
       .querySelector('button[data-godump]')
@@ -609,6 +617,8 @@ function renderCoverage() {
     { label: 'GSTR-1', sub: `${py} · optional`, set: g1, fy: py, window: 12, optional: true },
   ];
   const gaps: string[] = [];
+  const qrmpAnn = qrmpOn(g2, fy);
+  ($('qrmp') as HTMLInputElement).checked = qrmpManual();
   const body = rows
     .map(r => {
       const ps = periodsOf(r.fy);
@@ -616,6 +626,8 @@ function renderCoverage() {
       const cells = ps
         .map((p, i) => {
           if (i >= r.window) return `<td class="cv na" title="Not needed">·</td>`;
+          if (r.label === 'GSTR-2B' && r.fy === fy && qrmpAnn && !isQuarterEnd(p) && !r.set.has(p))
+            return `<td class="cv na" title="Quarterly (QRMP) filer: 2B comes for quarter-end months only">·</td>`;
           if (r.set.has(p)) return `<td class="cv ok" title="${MONTHS[i]} ${p.slice(2)} loaded">✓</td>`;
           missing.push(MONTHS[i]);
           return r.optional
@@ -1532,7 +1544,8 @@ function renderSuppliers() {
     .map(x => {
       const conf = al[x.key];
       const cur = conf || supPick.get(x.key) || x.cands[0]?.gstin || '';
-      const strong = x.cands[0] && (x.cands[0].invHits > 0 || x.cands[0].score >= 0.9);
+      const strong = isStrong(x.cands[0]);
+      const multi = x.cands[0]?.multi;
       const candSet = new Set(x.cands.map(c => c.gstin));
       // suggestions first, then every other 2B supplier so the user can pair names the system did not suggest
       const opts =
@@ -1553,12 +1566,12 @@ function renderSuppliers() {
           ? `<span class="tag no-tag">No match</span> <button class="link" data-undo="${esc(x.key)}">undo</button>`
           : `<button class="small" data-ok="${esc(x.key)}">Confirm</button> <button class="link" data-no="${esc(x.key)}">${x.cands.length ? 'Not this supplier' : 'Not in 2B'}</button>`;
       return `<tr class="${conf ? 'confirmed' : ''}"><td><b>${esc(x.name)}</b><div class="muted">${x.docs} invoice(s) · ITC ${fmtN(x.tax)}</div></td>
-      <td><select data-pick="${esc(x.key)}" ${conf !== undefined ? 'disabled' : ''}>${opts}</select>${strong && conf === undefined ? '<div class="ok-text" style="font-size:12px">Strong match</div>' : !x.cands.length && conf === undefined ? '<div class="muted" style="font-size:12px">No similar name found: pick the supplier yourself if it is in 2B</div>' : ''}</td><td class="act">${state}</td></tr>`;
+      <td><select data-pick="${esc(x.key)}" ${conf !== undefined ? 'disabled' : ''}>${opts}</select>${strong && conf === undefined ? '<div class="ok-text" style="font-size:12px">Strong match</div>' : multi && conf === undefined ? '<div class="warn-warn" style="font-size:12px">2B has more than one GSTIN under this name: pick the right one, or leave it to match by invoice no. and amount</div>' : !x.cands.length && conf === undefined ? '<div class="muted" style="font-size:12px">No similar name found: pick the supplier yourself if it is in 2B</div>' : ''}</td><td class="act">${state}</td></tr>`;
     })
     .join('');
   const pending = approx.filter(x => al[x.key] === undefined && x.cands.length);
   const unsuggested = approx.filter(x => !x.cands.length).length;
-  const strongPending = pending.filter(x => x.cands[0].invHits > 0 || x.cands[0].score >= 0.9);
+  const strongPending = pending.filter(x => isStrong(x.cands[0]));
   box.innerHTML = `${exact.length ? `<p class="ok-text" style="margin:0 0 10px">${exact.length} supplier name(s) match a 2B supplier exactly and get its GSTIN automatically.</p>` : ''}
     ${
       approx.length
@@ -1774,6 +1787,7 @@ setStateProvider(t => {
     const { claimFy: _c, ...d } = st.d;
     if (Object.keys(d).length) keys[dKeyOf(st)] = d;
   }
+  if (qrmpManual()) keys[QRMP_KEY()] = true;
   const ft = store.get(FTYPE_KEY) || {};
   const rk = Object.fromEntries(act.filter(f => typeChoosable(f) && ft[f.name]).map(f => [f.name, ft[f.name]]));
   if (Object.keys(rk).length) keys[FTYPE_KEY] = rk;
@@ -1796,6 +1810,11 @@ setStateProvider(t => {
   };
 });
 
+$('qrmp').addEventListener('change', () => {
+  if (($('qrmp') as HTMLInputElement).checked) store.set(QRMP_KEY(), true);
+  else store.del(QRMP_KEY());
+  render();
+});
 setTab(tab);
 if (WIZ) {
   initTableSearch();
