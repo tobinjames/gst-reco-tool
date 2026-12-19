@@ -24,6 +24,8 @@ export const glCtlKey = (g: string) => `jjgl:${g || '-'}`;
 export const accKey = (g: string) => `jjflow:acc:${g || '-'}`;
 export const clsKey = (g: string) => `jjrev:cls:${g || '-'}`;
 export const readCtl = (g: string): GlCtl => (store.get(glCtlKey(g)) as GlCtl) || {};
+/** the set-up for the sales side: on the Annual return tab the Revenue reco workpaper's voucher types are kept apart (see main.ts) */
+export const readSalesCtl = (g: string): GlCtl => ({ ...readCtl(g), ...((store.get(`jjglrev:${g}`) as GlCtl) ?? {}) });
 export function saveCtl(g: string, c: GlCtl) {
   for (const k of ['roles', 'types', 'vouchers'] as const) if (c[k] && !Object.keys(c[k]!).length) delete c[k];
   if (!c.from) delete c.from;
