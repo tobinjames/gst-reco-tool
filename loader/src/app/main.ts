@@ -44,7 +44,8 @@ import { attachFullscreen } from '../ui/fullscreen';
 import { attachColResize } from '../ui/colresize';
 import { isAutoHeader, zohoPrepare, ZohoKind } from '../engine/parse/zoho';
 import { AccMap, GlPurchases, effectiveAccMap, purchasesFromGl } from '../engine/books/glpurchases';
-import { readCtl } from '../engine/books/glshared';
+import { glDocs, type RevClass } from '../engine/books/revledgers';
+import { readCtl, readSalesCtl } from '../engine/books/glshared';
 import { accountsOf, guessAccount } from '../engine/parse/flowbooks';
 import { ACC_TYPE_LABEL, AccType, BookFile } from '../engine/ledgers/types';
 import { isQrmp, isQuarterEnd } from '../engine/purchases/qrmp';
@@ -464,6 +465,9 @@ function render() {
   for (const f of files)
     if (f.fy && (f.kind === 'GSTR-3B' || f.kind === 'GSTR-9 (portal)'))
       counts[f.fy] = (counts[f.fy] || 0) + (f.kind === 'GSTR-9 (portal)' && f.fy === latest9 ? 100 : 1);
+  // a saved workpaper knows its year: its returns can cover the next year's months too (an Input Reco workpaper holds the
+  // 2B / 3B of April-October after the year), which must not outvote the year it was made for
+  for (const f of files) if (f.saved?.fy) counts[f.saved.fy] = (counts[f.saved.fy] || 0) + 100;
   if (!Object.keys(counts).length) for (const f of files) if (f.fy) counts[f.fy] = (counts[f.fy] || 0) + 1;
   const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
   const sel = $('fy') as HTMLSelectElement,
@@ -853,6 +857,18 @@ let restored: Restored | null = null;
 async function restoreWorkpaper(wp: InFile) {
   const st = wp.saved!;
   await step('Restoring the saved workpaper…', undefined, wp.name);
+  // The voucher types chosen in the Revenue reco workpaper mean "not a sale" (Purchase, Payment ... are marked out); the Input Reco
+  // workpaper's mean "not a purchase". One shared setting cannot be both, so on the Annual return tab the Revenue reco ones
+  // are kept apart (jjglrev:) and used for the sales only, while an Input Reco workpaper without any (all standard) clears
+  // what an earlier session left in this browser, so that the purchases are not switched off.
+  if (tab === 'annual' && st.tab === 'revenue')
+    for (const k of Object.keys(st.keys))
+      if (k.startsWith('jjgl:')) {
+        store.set(`jjglrev:${k.slice(5)}`, st.keys[k]);
+        delete st.keys[k];
+      }
+  if (tab === 'annual' && st.tab === 'itc' && !Object.keys(st.keys).some(k => k.startsWith('jjgl:')))
+    store.del(`jjgl:${st.gstin || '-'}`);
   restored = applyState(wp.name, st);
   // on the Annual return tab, the Input Reco workpaper's matching settings are the ones its match codes were made with
   if (tab === 'annual' && st.tab === 'itc' && st.keys['jjset:itc'] && !files.some(f => f.saved?.tab === 'annual')) {
@@ -1484,9 +1500,13 @@ let glPurch: GlPurchases | null = null;
 /** normalised register rows per kind, for the build */
 function registerRows(fy: string, lenient = false, t: Tab = tab) {
   const out: { sales?: any[][]; purchases?: any[][] } = {};
+  // Annual return from workpapers: the purchases are the Input Reco workpaper's, so a purchase register that came out of
+  // another workpaper (the Revenue reco one may carry a stray one) does not count
+  const itcWp = t === 'annual' ? activeFiles(t).find(f => f.saved?.tab === 'itc') : undefined;
   for (const f of activeFiles(t).filter(x => x.kind === 'Register')) {
     const st = regState.get(f);
     if (!st) continue;
+    if (itcWp && st.kind === 'purchases' && f.fromWp && f.fromWp !== itcWp.name) continue;
     if (fieldsOf(st.kind).some(x => x.required && !isMapped(st.map[x.id]))) {
       if (lenient) continue;
       throw new Error(
@@ -1498,7 +1518,7 @@ function registerRows(fy: string, lenient = false, t: Tab = tab) {
   }
   // no purchase register on the ITC tab: build the invoices from a GL dump (with the ledger master, if one is loaded)
   glPurch = null;
-  if (!out.purchases && t === 'itc') {
+  if (!out.purchases && (t === 'itc' || t === 'annual')) {
     const gl = activeFiles(t).filter(f => f.kind === 'Books ledger' && f.books && f.books.format !== 'ledger');
     if (gl.length) {
       const g = purchasesFromGl(
@@ -1510,6 +1530,25 @@ function registerRows(fy: string, lenient = false, t: Tab = tab) {
       );
       if (g.rows.length) out.purchases = g.rows;
       glPurch = g;
+    }
+  }
+  // Annual return, no sales register: the revenue ledgers of the GL dump, classed as in the Revenue reco tab
+  if (!out.sales && t === 'annual') {
+    const gl = activeFiles(t).filter(f => f.kind === 'Books ledger' && f.books);
+    if (gl.length) {
+      const g = clientGstin() || '-';
+      const r = glDocs(
+        gl.map(f => f.books!),
+        (store.get(`jjrev:cls:${g}`) as Record<string, RevClass>) || {},
+        fy,
+        {
+          acc: (store.get(`jjflow:acc:${g}`) as AccMap) || {},
+          master: activeFiles(t).flatMap(f => f.master ?? []),
+          ctl: readSalesCtl(clientGstin()),
+        },
+      );
+      const rows = r.docs.filter(d => d.cls !== 'nosupply').map(d => d.row.slice(0, 16));
+      if (rows.length) out.sales = rows;
     }
   }
   // supplier names the user confirmed against 2B → their GSTIN
@@ -1770,6 +1809,7 @@ const revenue = new RevenueTab(() => ({
   legal: String($('legal').value || '').trim(),
   active: tab === 'revenue' || tab === 'annual',
   salesRows: () => registerRows($('fy').value, true, tab === 'annual' ? 'annual' : 'revenue').sales,
+  glCtl: g => (tab === 'annual' ? readSalesCtl(g) : readCtl(g)),
   match: () => settings.get(tab === 'annual' ? 'annual' : 'revenue').match,
   cust: () => settings.get('revenue').cust,
 }));
