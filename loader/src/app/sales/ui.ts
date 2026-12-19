@@ -41,7 +41,7 @@ import {
 } from '../../engine/sales/engine';
 import { ACC_TYPE_LABEL, AccType } from '../../engine/ledgers/types';
 import { accountsOf } from '../../engine/parse/flowbooks';
-import { AccMap, effectiveAccMap } from '../../engine/books/glpurchases';
+import { AccMap, GlCtl, effectiveAccMap } from '../../engine/books/glpurchases';
 import { readCtl } from '../../engine/books/glshared';
 import { GlResult, REV_CLASSES, REV_CLASS_LABEL, RevClass, glDocs } from '../../engine/books/revledgers';
 import { ITEMS_SHEET, RevAudit, readItemsSheet, revenueWorkbook } from '../../reports/revworkbook';
@@ -73,6 +73,8 @@ export interface RevCtx {
   active: boolean;
   /** sales register rows mapped in "Map register columns" (undefined = none, or not mapped yet) */
   salesRows: () => any[][] | undefined;
+  /** the GL set-up for the sales side (on the Annual return tab, the Revenue reco workpaper's) */
+  glCtl?: (gstin: string) => GlCtl;
   match?: () => MatchOptions | undefined;
   /** how customers without a GSTIN get one (Matching settings) */
   cust?: () => CustSettings | undefined;
@@ -339,7 +341,7 @@ export class RevenueTab {
       ? glDocs(bookFiles, this.cls, c.fy, {
           acc: this.accSaved(c),
           master: c.files.flatMap(f => f.master ?? []),
-          ctl: readCtl(c.gstin || ''),
+          ctl: (c.glCtl ?? readCtl)(c.gstin || ''),
         })
       : null;
     if (reg && reg.length) {
