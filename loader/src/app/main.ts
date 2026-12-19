@@ -44,7 +44,7 @@ import { attachFullscreen } from '../ui/fullscreen';
 import { attachColResize } from '../ui/colresize';
 import { isAutoHeader, zohoPrepare, ZohoKind } from '../engine/parse/zoho';
 import { AccMap, GlPurchases, effectiveAccMap, purchasesFromGl } from '../engine/books/glpurchases';
-import { glDocs } from '../engine/books/revledgers';
+import { glDocs, type RevClass } from '../engine/books/revledgers';
 import { readCtl, readSalesCtl } from '../engine/books/glshared';
 import { accountsOf, guessAccount } from '../engine/parse/flowbooks';
 import { ACC_TYPE_LABEL, AccType, BookFile } from '../engine/ledgers/types';
@@ -1539,7 +1539,7 @@ function registerRows(fy: string, lenient = false, t: Tab = tab) {
       const g = clientGstin() || '-';
       const r = glDocs(
         gl.map(f => f.books!),
-        (store.get(`jjrev:cls:${g}`) as any) || {},
+        (store.get(`jjrev:cls:${g}`) as Record<string, RevClass>) || {},
         fy,
         {
           acc: (store.get(`jjflow:acc:${g}`) as AccMap) || {},
