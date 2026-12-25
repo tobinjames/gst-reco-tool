@@ -1,4 +1,4 @@
-// GSTR-1A as table totals (the portal's filed PDF is a summary, not an invoice list). Real PDF fixture (one amendment line,
+// GSTR-1A as table totals (the portal's filed PDF is a summary, not an invoice list). PDF fixture (one amendment line,
 // Table 10) + synthetic text items for the other tables + entry sheet / paste + the merge into the month.
 // Run: npx tsx test/gstr1a-summary.test.ts
 import { readFileSync } from 'fs';
@@ -19,18 +19,18 @@ import { isGstr1, is1AFile, processGstr1, type G1File } from '../src/engine/pars
 import type { Warn } from '../src/lib/util';
 
 type Pg = { items: TextItem[] };
-// 1. the real PDF
+// 1. the PDF fixture (fictional taxpayer, laid out like the portal PDF)
 const data = new Uint8Array(readFileSync(new URL('./fixtures/gstn/gstr1a_summary_q4.pdf', import.meta.url)));
 const doc = await pdfjs.getDocument({ data: data.slice() }).promise;
 const pages: Pg[] = [];
 for (let i = 1; i <= doc.numPages; i++) pages.push((await (await doc.getPage(i)).getTextContent()) as unknown as Pg);
 const real = parseOneAItems(pages).oneA;
-assert.equal(real.gstin, '32ADNFS5508F1Z3');
+assert.equal(real.gstin, '32AAACJ1234K1Z5');
 assert.equal(real.fp, '032026', 'Jan-Mar 2025-26 is kept under March 2026');
 assert.equal(real.quarterly, true);
-assert.equal(real.arn, 'AA320326881869M');
+assert.equal(real.arn, 'AA320326123456X');
 assert.equal(real.filed, true);
-assert.deepEqual(real.lines, [{ id: '10', n: 1, v: -20464.2, i: 0, c: 5280.94, s: 5280.94, cs: 0 }]);
+assert.deepEqual(real.lines, [{ id: '10', n: 1, v: -1234.5, i: 0, c: 222.21, s: 222.21, cs: 0 }]);
 assert.ok(
   checkSummary(real).some(c => c.level === 'info' && /Total liability/.test(c.msg)),
   'ties to the Total liability row',
